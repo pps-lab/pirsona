@@ -1,4 +1,4 @@
-# ZK Passkeys
+# Prover-of-Personhood
 
 
 ## TODOs
