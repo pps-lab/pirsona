@@ -1,7 +1,13 @@
 # Prover-of-Personhood
 
+## High-level description
 
-## TODOs
+For now just ask me (Boyan), or see [intro presentation](https://docs.google.com/presentation/d/18ryxeKsO_EQYx3ZTe3tkHtVp1FkdR9TCyd3kmgLw_QQ/edit)
+
+
+
+
+<!-- ## TODOs
 
 Write more documentation about what's going on here, as it's finished.
 
@@ -23,4 +29,4 @@ Write more documentation about what's going on here, as it's finished.
 ### Protocol
 
 - Finish intro slides
-- Specify all key protocol functions/handoffs in Rust
+- Specify all key protocol functions/handoffs in Rust -->
