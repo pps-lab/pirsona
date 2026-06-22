@@ -3,3 +3,5 @@
 
 mod tree_pir;
 mod merkle_tree;
+
+pub mod server;
