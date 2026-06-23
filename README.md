@@ -5,7 +5,9 @@
 For now just ask me (Boyan), or see [intro presentation](https://docs.google.com/presentation/d/18ryxeKsO_EQYx3ZTe3tkHtVp1FkdR9TCyd3kmgLw_QQ/edit)
 
 
+## Notes
 
+- I use ```usize``` for indexing so if the database ever has more than 2^32 elements on a 32-bit architecture this code won't work.
 
 <!-- ## TODOs
 
@@ -30,3 +32,9 @@ Write more documentation about what's going on here, as it's finished.
 
 - Finish intro slides
 - Specify all key protocol functions/handoffs in Rust -->
+
+
+### Resources
+(for Boyan so he doesn't forget)
+
+- [Rust Benchmarking](https://www.compilenrun.com/docs/language/rust/rust-testing/rust-benchmark-tests/)
