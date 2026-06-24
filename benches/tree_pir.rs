@@ -1,9 +1,10 @@
 use zk_passkeys::tree_pir::server::*;
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use pprof::criterion::{Output, PProfProfiler};
 
 pub fn server_side_coloring_comparison(c: &mut Criterion) {
     // Benchmarks on databases of various sizes
-    for h in (20..27).step_by(2) {
+    for h in (10..21).step_by(2) {
         // Compares the two implementations of TreePIR's indexing
         let mut group = c.benchmark_group(format!("server coloring comparison for height {}", h));
 
@@ -19,7 +20,13 @@ pub fn server_side_coloring_comparison(c: &mut Criterion) {
         
         group.finish();
     }
+    // c.bench_function("Server-side coloring testing", |b| b.iter(|| get_coloring_original(black_box(16))));
 }
 
-criterion_group!(benches, server_side_coloring_comparison);
+criterion_group!(
+    name=benches;
+    config = Criterion::default()
+        .with_profiler(PProfProfiler::new(100000, Output::Flamegraph(None)));
+    targets = server_side_coloring_comparison
+);
 criterion_main!(benches);

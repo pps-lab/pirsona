@@ -130,11 +130,11 @@ impl MerkleTree {
 
     /// TODO: how do I want to make this compatible with also storing other db information?
     /// I could make it take a file writing buffer instead of a filepath?
-    pub fn from_file(filepath: &OsStr) -> Self {
+    pub fn from_file(_filepath: &OsStr) -> Self {
         todo!()
     }
 
-    pub fn to_file(&self, filepath: &OsStr) {
+    pub fn to_file(&self, _filepath: &OsStr) {
         todo!()
     }
 }

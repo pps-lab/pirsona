@@ -1,7 +1,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use crate::tree_pir::{SubDbIdx, TreeColoring};
+use crate::tree_pir::{TreeColoring};
 use crate::merkle_tree::MerkleTree;
 
 type CredentialID = Vec<u8>;
@@ -27,7 +27,7 @@ struct Database {
 }
 
 impl Database {
-    pub fn add_user (user_creds: Credential) {
+    pub fn add_user (_user_creds: Credential) {
         todo!()
 
         // TODO: remember to add in a conversion from a Merkle Hash to a PIR Plaintext here
@@ -35,27 +35,27 @@ impl Database {
         // Remember to re-do server-side colorings when doubling database size
     }
 
-    pub fn remove (leaf_idx: usize){
+    pub fn remove (_leaf_idx: usize){
         todo!()
 
         // TODO: Do I need to update the sub-databases as well? 
         // Remember to update ancestral hashes as well. Is it better to integrate this functionality within the Merkle Tree?
     }
 
-    pub fn from_file(filepath: &OsStr) -> Self {
+    pub fn from_file(_filepath: &OsStr) -> Self {
         todo!()
     }
 
-    pub fn to_file(&self, filepath: &OsStr) {
+    pub fn to_file(&self, _filepath: &OsStr) {
         todo!()
     }
 
 
-    pub fn process_keyword_pir_request (request: KeywordPIRRequest) -> KeywordPIRResponse {
+    pub fn process_keyword_pir_request (_request: KeywordPIRRequest) -> KeywordPIRResponse {
         todo!()
     }
 
-    pub fn process_tree_pir_request (request: PIRRequest) -> PIRResponse {
+    pub fn process_tree_pir_request (_request: PIRRequest) -> PIRResponse {
         todo!()
     }
 }

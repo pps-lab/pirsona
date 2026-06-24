@@ -4,13 +4,22 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+pprof = "0.14"
 sha2 = "0.11.0"
 
+[profile.release]
+debug = true
+
+[profile.bench]
+debug = true
 
 [[bench]]
 name = "tree_pir"
 harness = false
 
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
+
 [dev-dependencies]
-criterion = { version = "0.3", features = ["html_reports"] }
-pprof = { version = "0.4", features = ["flamegraph", "criterion","protobuf"] }
+criterion = { version = "0.5", features = ["html_reports"] }
+pprof = { version = "0.14", features = ["flamegraph", "criterion","protobuf"] }

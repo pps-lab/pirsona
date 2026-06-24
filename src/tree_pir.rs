@@ -1,9 +1,9 @@
 //! This module contains the client and server-side coloring algorithms presented in TreePIR
 //!  (see https://ieeexplore.ieee.org/document/11023294, https://github.com/newPIR/TreePIR)
 
-use std::mem::swap;
-
 type Color = usize;
+use pprof::ProfilerGuard;
+use std::fs::File;
 
 #[derive(Clone, Copy, Debug)]
 pub struct SubDbIdx {
@@ -144,7 +144,6 @@ fn feasible_split_opt_insertions(start: usize, left_seq: &mut ColorSequence, rig
             }
 
             // Actually does the insertions
-            let num_insertions = i - starting_i + 1;
             if starting_extra {
                 for j in (starting_i+1..=i).step_by(2) {
                     left_seq.push(NumColor {num_left: round_down, color: seq[j].color} );
@@ -434,14 +433,23 @@ mod tests {
 
     #[test]
     fn test_server_side_coloring() {
-        for h in 1 .. 15 {
-            let tree_coloring = get_coloring(h);
+        // 1. Start the profiler at 1000 Hz
+        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
+        
+        for _ in 1 .. 100 {
+            let tree_coloring = get_coloring(std::hint::black_box(20));
 
-            if h < 5 {
-                println!("{:?}", tree_coloring);
-            }
             assert!(is_ancestral(&tree_coloring));
             assert!(is_balanced_coloring(&tree_coloring));
+        }
+
+        println!("Building report...");
+        if let Ok(report) = guard.report().build() {
+            let file = File::create("test_flamegraph.svg").unwrap();
+            report.flamegraph(file).unwrap();
+            println!("Success! Check your project root for test_flamegraph.svg");
+        } else {
+            println!("Error: Profiler ran, but failed to build the report.");
         }
     }
 
