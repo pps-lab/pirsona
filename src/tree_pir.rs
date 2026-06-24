@@ -42,6 +42,9 @@ fn get_color_seq(height: u8) -> ColorSequence{
     seq
 }
 
+// Generates index in the swapped Merkle tree
+fn swapped_idx(idx: usize) -> usize {idx ^ 0b1}
+
 //-------------------------------
 //------- Feasible Split --------
 //-------------------------------
@@ -231,7 +234,7 @@ fn feasible_split_opt_sort(seq: ColorSequence) -> (ColorSequence, ColorSequence)
 //------------------------------------------------
 
 pub mod server {
-    use crate::tree_pir::{ColorSequence, SubDbIdx, TreeColoring, feasible_split_original, get_color_seq, feasible_split_opt_sort};
+    use crate::tree_pir::{ColorSequence, SubDbIdx, TreeColoring, feasible_split_original, get_color_seq, feasible_split_opt_sort, swapped_idx};
 
     /// Uses original feasible_split function
     fn color_splitting_recursive_original (root_node_idx: usize, height: u8, color_seq: ColorSequence,
@@ -246,19 +249,19 @@ pub mod server {
         let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
 
         if height == 1 { // This is the final level coloring 
-            tree_coloring[left_child-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
 
-            tree_coloring[right_child-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
         } else {
             let (left_seq, right_seq) = feasible_split_original(color_seq);
             color_splitting_recursive_original(left_child, height-1, left_seq, color_indices, tree_coloring);
 
-            tree_coloring[left_child-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
 
-            tree_coloring[right_child-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
 
             color_splitting_recursive_original(right_child, height-1, right_seq, color_indices, tree_coloring);
@@ -289,19 +292,19 @@ pub mod server {
         let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
 
         if height == 1 { // This is the final level coloring 
-            tree_coloring[left_child-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
 
-            tree_coloring[right_child-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
         } else {
             let (left_seq, right_seq) = feasible_split_opt_sort(color_seq);
             color_splitting_recursive(left_child, height-1, left_seq, color_indices, tree_coloring);
 
-            tree_coloring[left_child-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
 
-            tree_coloring[right_child-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
 
             color_splitting_recursive(right_child, height-1, right_seq, color_indices, tree_coloring);
@@ -383,9 +386,9 @@ mod tests {
         if  (1 << (node_level + 1)) - 2 == path_colors.len() {return true;}// This is a leaf node
         
         let left_child = node_idx << 1;
-        let left_color = coloring[left_child - 2].color;
+        let left_color = coloring[swapped_idx(left_child) - 2].color;
         let right_child = left_child + 1;
-        let right_color = coloring[right_child - 2].color;
+        let right_color = coloring[swapped_idx(right_child) - 2].color;
 
         if path_colors[left_color] {return false;} // Color was already used, so this isn't ancestral
         if path_colors[right_color] {return false;} // Color was already used, so this isn't ancestral
@@ -401,7 +404,7 @@ mod tests {
         true
     }
 
-    // Checks if a given coloring is ancestral. Assumes colors are 0 .. height
+    // Checks if a given coloring is an ancestral coloring of the swapped merkle tree. Assumes colors are 0 .. height
     fn is_ancestral(coloring: &TreeColoring) -> bool {
         let path_colors = vec![false; coloring.len()];
 
@@ -422,30 +425,27 @@ mod tests {
     }
 
     #[test]
-    fn test_feasible_split() {
-        // let seq: ColorSequence = vec![
-        //     NumColor {color: 0, num_left: 4}
-        // ];
-
-        // split_seq = 
-        todo!()
-    }
-
-    #[test]
     fn test_server_side_coloring() {
-        // 1. Start the profiler at 1000 Hz
-        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
-        
-        for _ in 1 .. 100 {
-            let tree_coloring = get_coloring(std::hint::black_box(20));
+        for h in 1 .. 18 {
+            let tree_coloring = get_coloring(h);
 
             assert!(is_ancestral(&tree_coloring));
             assert!(is_balanced_coloring(&tree_coloring));
         }
+    }
+
+    #[test]
+    fn profile_server_side_coloring() {
+        // Starts profiler
+        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
+        
+        for _ in 1 .. 100 {
+            let tree_coloring = get_coloring(std::hint::black_box(20));
+        }
 
         println!("Building report...");
         if let Ok(report) = guard.report().build() {
-            let file = File::create("test_flamegraph.svg").unwrap();
+            let file = File::create("treepir_server_coloring.svg").unwrap();
             report.flamegraph(file).unwrap();
             println!("Success! Check your project root for test_flamegraph.svg");
         } else {
