@@ -329,7 +329,7 @@ pub mod client {
         todo!()
     }
 
-    pub fn get_sub_indices() {
+    pub fn get_sub_indices(height: u8, leaf_idx: u8) {
         todo!()
     }
 }
