@@ -1,9 +1,11 @@
 //! This module contains the client and server-side coloring algorithms presented in TreePIR
 //!  (see https://ieeexplore.ieee.org/document/11023294, https://github.com/newPIR/TreePIR)
 
+use std::cmp::Ordering;
+
 type Color = usize;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SubDbIdx {
     color: Color,
     idx: usize
@@ -178,10 +180,16 @@ fn feasible_split_opt_insertions(start: usize, left_seq: &mut ColorSequence, rig
 
 
 #[inline]
-// Inserts the given NumColor into a sorted vector
+// Inserts the given NumColor into the leftmost valid position in a sorted vector
 fn insert_sorted(seq: &mut ColorSequence, item: NumColor) {
     let pos = seq
-        .binary_search_by_key(&item.num_left, |&a| a.num_left)
+        .binary_search_by(|&probe| 
+            match probe.num_left.cmp(&item.num_left) {
+                Ordering::Less => Ordering::Less,
+                Ordering::Equal => Ordering::Greater,
+                Ordering::Greater => Ordering::Greater
+            }
+        )
         .unwrap_or_else(|e| e);
 
     seq.insert(pos, item);
@@ -218,10 +226,10 @@ fn feasible_split_opt_sort(seq: ColorSequence) -> (ColorSequence, ColorSequence)
 
             feasible_split_opt_insertions(3, &mut left_seq, &mut right_seq, &seq);
 
-            insert_sorted(&mut left_seq, NumColor { num_left: left_first, color: seq[1].color});
             insert_sorted(&mut left_seq, NumColor { num_left:left_second, color: seq[2].color});
-            insert_sorted(&mut right_seq, NumColor { num_left: right_first, color: seq[0].color});
+            insert_sorted(&mut left_seq, NumColor { num_left: left_first, color: seq[1].color});
             insert_sorted(&mut right_seq, NumColor { num_left: right_second, color: seq[2].color});
+            insert_sorted(&mut right_seq, NumColor { num_left: right_first, color: seq[0].color});
         }
     }
 
@@ -250,7 +258,7 @@ pub mod server {
         if height == 1 { // This is the final level coloring 
             tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
-
+            
             tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
         } else {
@@ -259,7 +267,7 @@ pub mod server {
 
             tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
-
+            
             tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
             color_indices[right_color] += 1;
 
@@ -290,9 +298,7 @@ pub mod server {
         let left_color = color_seq[0].color;
         let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
 
-        if height == 1 { // This is the final level coloring 
-            // NOTE: in the case where left and right color are the same, the indices here are assigned opposite of the original paper.
-            // But the client-side algorithm is also adjusted accordingly and I think this makes the code simpler overall.
+        if height == 1 { // This is the final level coloring
             tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
             color_indices[left_color] += 1;
 
@@ -329,9 +335,7 @@ pub mod server {
 //------------------------------------------------
 
 pub mod client {
-    use pprof::flamegraph::color;
-
-use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split_original, get_color_seq, swapped_idx};
+    use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split_opt_sort, get_color_seq};
     /// Returns a vector of the sub-database indices the client should query, in the
     ///  order of the Merkle path (starting at the root, going to the leaf)
     pub fn get_sub_indices(height: u8, leaf_idx: usize) -> Vec<SubDbIdx> {
@@ -348,7 +352,7 @@ use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split_original, get_color
             let left_color = color_seq[0].color;
             let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
 
-            let (left_seq, right_seq) = feasible_split_original(color_seq);
+            let (left_seq, right_seq) = feasible_split_opt_sort(color_seq);
 
             let node_color;
             if remaining_path % 2 == 0 { // We go left in the tree
@@ -385,9 +389,11 @@ use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split_original, get_color
 mod tests {
     use std::collections::HashMap;
     use crate::tree_pir::server::get_tree_coloring;
+    use crate::tree_pir::client::get_sub_indices;
     use super::*;
     use pprof::ProfilerGuard;
     use std::fs::File;
+    use rand::{self, RngExt};
     
     //-------------------------------------------------------
     //------- Utilities for testing and verification --------
@@ -457,9 +463,24 @@ mod tests {
         is_ancestral_recursive(1, path_colors, coloring)
     }
 
+    // Returns the node indices of the items along the Merkle path (not including the root)
+    fn merkle_path(height: u8, leaf_idx: usize) -> Vec<usize> {
+        let mut node_idx = leaf_idx + (1 << height);
+        let mut result = Vec::with_capacity(height as usize);
+        
+        for _ in 0..height {
+            result.push(swapped_idx(node_idx));
+            node_idx = node_idx >> 1;
+        }
+
+        result.reverse();
+        result
+    }
+
     //--------------------------------------------------
     //------- The actual tests and verification --------
     //--------------------------------------------------
+    
     #[test]
     fn test_get_coloring() {
         for h in 1..10 {
@@ -481,6 +502,31 @@ mod tests {
     }
 
     #[test]
+    fn test_client_coloring_agrees() {
+        let mut rng = rand::rng();
+
+        for height in 1 .. 20 {
+            let max_leaf_idx = 1 << height;
+            let tree_coloring = get_tree_coloring(height);
+
+            for _ in 0 .. 100  { // Performs 100 trials per database size
+                let leaf_idx = rng.random_range(0..max_leaf_idx);
+                let client_coloring = get_sub_indices(height, leaf_idx);
+                let client_path_indices = merkle_path(height, leaf_idx);
+
+                // Checks the sub-database indices generated are the same
+                for i in 0 .. height as usize {
+                    assert_eq!(tree_coloring[client_path_indices[i] - 2], client_coloring[i]);
+                }
+            }
+        }
+    }
+
+    //------------------------------------------
+    //------- Profiling and Flamegraphs --------
+    //------------------------------------------
+
+    #[test]
     fn profile_server_side_coloring() {
         // Starts profiler
         let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
@@ -500,13 +546,22 @@ mod tests {
     }
 
     #[test]
-    fn test_client_side_coloring_small_db() {
+    fn profile_client_side_coloring () {
+        // Starts profiler
+        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
         
-    }
+        let height = 20;
+        for _ in 1 .. 10000 {
+            let _ = get_sub_indices(std::hint::black_box(height), (1 << height) - 1 );
+        }
 
-    #[test]
-    fn test_colorings_agree() {
-
+        println!("Building report...");
+        if let Ok(report) = guard.report().build() {
+            let file = File::create("treepir_server_coloring.svg").unwrap();
+            report.flamegraph(file).unwrap();
+            println!("Success! Check your project root for test_flamegraph.svg");
+        } else {
+            println!("Error: Profiler ran, but failed to build the report.");
+        }
     }
 }
-

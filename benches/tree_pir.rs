@@ -36,6 +36,6 @@ criterion_group!(
     name=benches;
     config = Criterion::default()
         .with_profiler(PProfProfiler::new(100000, Output::Flamegraph(None)));
-    targets = server_side_coloring_comparison, client_side_coloring
+    targets = client_side_coloring
 );
 criterion_main!(benches);
