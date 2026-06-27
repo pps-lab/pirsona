@@ -2,6 +2,7 @@ node_modules/
 
 
 *flamegraph*.svg
+*.svg
 
 # Added by cargo
 
