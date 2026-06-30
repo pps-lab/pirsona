@@ -11,7 +11,9 @@
 
 use std::ffi::OsStr;
 use sha2::{Digest, Sha256};
+use crate::tree_indexing::*;
 pub type MerkleHash = [u8; 32];
+pub type MerklePath = Vec<MerkleHash>;
 
 /// Performs the hash that will be used for the Merkle tree.
 /// TODO: Change this from SHA256 to either Poseidon/Sinsemilla
@@ -32,7 +34,7 @@ macro_rules! merkle_hash {
 const MERKLE_LEAF_DEFAULT_HASH_VALUE: MerkleHash = [0u8; 32];
 
 pub struct MerkleTree {
-    height: u8,
+    height: usize,
     tree: Vec<MerkleHash>,                // A list of the hashes in the Merkle tree
     free_indices: Vec<usize>,           // A list of leaf indices that aren't currently storing a passkey
     leaf_idx_end: usize,                // One more than the last leaf index which corresponds to a passkey
@@ -40,12 +42,38 @@ pub struct MerkleTree {
 
 impl MerkleTree {
     pub fn empty_tree() -> Self {
-        return MerkleTree {
+        MerkleTree {
             height: 0,
             tree: Vec::from([merkle_hash!(&[0])]),
             free_indices: Vec::new(),
             leaf_idx_end: 0,
-        };
+        }
+    }
+
+    // Generates a Merkle tree with the given leaves, in that order
+    pub fn from_leaves(leaves: Vec<[u8; 32]>) -> Self {
+        let height = (usize::BITS - (leaves.len() - 1).leading_zeros()) as usize;
+        
+        let tree_len = (1 << (height + 1)) - 1;
+        let mut tree = vec![MERKLE_LEAF_DEFAULT_HASH_VALUE; tree_len];
+        
+        // Sets the layer of leaves
+        let leaf_offset = (1 << height) - 1;
+        for i in 0..leaves.len() {
+            tree[i + leaf_offset] = merkle_hash!(&leaves[i]);
+        }
+
+        // Sets remaining merkle hashes
+        for node_idx in (1..(1 << height)).rev() {
+            tree[node_idx - 1] = merkle_hash!(&tree[(node_idx << 1) - 1], &tree[node_idx << 1]);
+        }
+
+        MerkleTree { 
+            height,
+            tree,
+            free_indices: Vec::new(),
+            leaf_idx_end: leaves.len()
+        }
     }
 
     /// Updates the hashes of all ancestors of the thing at the current node index.
@@ -99,14 +127,14 @@ impl MerkleTree {
     /// Inserts an item into the Merkle tree, returning the leaf index at which it was inserted
     pub fn insert(&mut self, item: &[u8]) -> usize {
         let insertion_node_idx= if let Some(leaf_idx) = self.free_indices.pop() {
-            leaf_idx + (1 << self.height) // We take an index from the list of freed indices
+            node_idx(leaf_idx, self.height) // We take an index from the list of freed indices
         } else {
             if self.leaf_idx_end >= (1 << self.height) {
                 self.double_capacity();
             }
 
             self.leaf_idx_end += 1;
-            self.leaf_idx_end + (1 << self.height) - 1
+            node_idx(self.leaf_idx_end - 1, self.height)
         };
 
         self.tree[insertion_node_idx - 1] = merkle_hash!(item);
@@ -121,11 +149,31 @@ impl MerkleTree {
             return;
         }
 
-        let node_idx = leaf_idx + (1 << self.height);
+        let node_idx = node_idx(leaf_idx, self.height);
         self.tree[node_idx - 1] = MERKLE_LEAF_DEFAULT_HASH_VALUE;
 
         self.update_ancestor_hashes(node_idx);
         self.free_indices.push(leaf_idx);
+    }
+
+    pub fn get_height(&self) -> usize {self.height}
+    pub fn get_tree_vec(&self) -> &Vec<MerkleHash> {&self.tree}
+
+    pub fn valid_path(&self, path: MerklePath, item: &[u8], leaf_idx: usize) -> bool {
+        let mut cur_hash = merkle_hash!(item);
+        let mut dirs = leaf_idx + (1 << self.height);
+
+        for level_hash in path.iter().rev(){
+            if dirs % 2 == 0 {
+                cur_hash = merkle_hash!(&cur_hash, level_hash);
+            } else {
+                cur_hash = merkle_hash!(level_hash, &cur_hash);
+            }
+
+            dirs >>= 1;
+        }
+        
+        cur_hash == self.tree[0]
     }
 
     /// TODO: how do I want to make this compatible with also storing other db information?
@@ -165,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    // Checks the merkle hash function against sha256sum
+    // Checks the merkle hash function against sha256sum. TODO: fix this and figure out what's going on
     fn merkle_hash_is_sha256() {
         assert_eq!(
             merkle_hash!(&[0; 32]),
@@ -252,6 +300,4 @@ mod tests {
         assert!(tree.free_indices.is_empty());
         assert_eq!(tree.tree, get_height_3_merkle_tree(layer_3_hashes));
     }
-
-
 }

@@ -7,9 +7,7 @@ edition = "2024"
 pprof = "0.14"
 rand = "0.10.1"
 sha2 = "0.11.0"
-
-[profile.release]
-debug = true
+spiral-rs = {version = "0.2.0", features = ["server"]}
 
 [profile.bench]
 debug = true
@@ -17,9 +15,6 @@ debug = true
 [[bench]]
 name = "tree_pir"
 harness = false
-
-[target.x86_64-unknown-linux-gnu]
-rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

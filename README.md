@@ -5,6 +5,8 @@
 For now just ask me (Boyan), or see [intro presentation](https://docs.google.com/presentation/d/18ryxeKsO_EQYx3ZTe3tkHtVp1FkdR9TCyd3kmgLw_QQ/edit)
 
 
+
+
 ## Notes
 
 - I use ```usize``` for indexing so if the database ever has more than 2^32 elements on a 32-bit architecture this code won't work.
@@ -38,3 +40,4 @@ Write more documentation about what's going on here, as it's finished.
 (for Boyan so he doesn't forget)
 
 - [Rust Benchmarking](https://www.compilenrun.com/docs/language/rust/rust-testing/rust-benchmark-tests/)
+- [Comparison of PIR Schemes](https://github.com/0xalizk/PIR-Eng-Notes/blob/main/research/Group.1a.Stateless.Client.Stateful.Server/whispir_2024/WhisPIR_2024_notes.md#toc)

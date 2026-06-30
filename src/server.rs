@@ -1,8 +1,13 @@
-
+// #[cfg(feature = "server")]
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use crate::tree_pir::{TreeColoring};
+use crate::tree_pir::{TreeColoring, server::get_tree_coloring};
 use crate::merkle_tree::MerkleTree;
+use std::thread;
+use spiral_rs::{client::{Query, PublicParameters}, server::process_query, params::Params, util::{CFG_20_256, params_from_json}};
+use crate::client::{TreePirQuery, TreePirResponse, PirResponse};
+use rand::{self, RngExt};
+
 
 type CredentialID = Vec<u8>;
 
@@ -10,23 +15,75 @@ type CredentialID = Vec<u8>;
 struct PIRPlaintext; 
 struct KeywordPIRRequest;
 struct KeywordPIRResponse;
-struct PIRRequest;
-struct PIRResponse;
 
+#[derive(Clone, Debug)]
 struct Credential {
-    id: CredentialID,
     tree_leaf_index: usize,
-    public_key: [u64; 4]
+    public_key: [u8; 32]
 }
 
 struct Database {
     tree: MerkleTree,
     tree_coloring: TreeColoring,
-    index_mappings: HashMap<CredentialID, Credential>,    
-    sub_databases: Vec<Vec<PIRPlaintext>> // First index is the color of the sub-database, second index is sub-database index
+    index_mappings: HashMap<CredentialID, Credential>,
+
+    // Spiral Parameters
+    spiral_params: Params,
+    sub_databases: Vec<Vec<u64>> // First index is the color of the sub-database, second index is sub-database index
 }
 
 impl Database {
+    pub fn new() -> Self {
+        todo!()
+    }
+
+    // Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
+    fn gen_sub_databases(&mut self){
+        self.sub_databases = Vec::with_capacity(self.tree.get_height());
+
+        let tree_vec: &Vec<[u8; 32]> = self.tree.get_tree_vec();
+
+        //TODO: do I need to pad the databases sizes to be a power of 2? What does the TreePIR paper/example implementation do?
+        for i in 1..tree_vec.len() {
+            todo!()
+        }
+    }
+
+    // Generates a random (NOT cryptographically random) database populated with random credentials
+    pub fn random_db(size: usize) -> Self{
+        let mut public_keys: Vec<[u8; 32]> = Vec::with_capacity(size);
+        let mut index_mappings: HashMap<CredentialID, Credential> = HashMap::new();
+        
+        let mut rng = rand::rng();
+
+        // Generates random credentials
+        for i in 0..size{
+            let cred_id =  Vec::from(rng.random::<[u8; 64]>());
+            let cred = Credential{
+                tree_leaf_index: i,
+                public_key: rng.random()
+            };
+
+            public_keys.push(cred.public_key);
+            index_mappings.insert(cred_id, cred);
+        }
+
+        let tree = MerkleTree::from_leaves(public_keys); // Sets up Merkle tree
+        let tree_coloring = get_tree_coloring(tree.get_height()); // TreePIR coloring
+        let spiral_params = get_spiral_params(tree.get_height()); // Spiral Initialization
+
+        let mut db = Database {
+            tree,
+            tree_coloring,
+            index_mappings,
+            spiral_params,
+            sub_databases: Vec::new()
+        };
+        db.gen_sub_databases();
+
+        db
+    }
+
     pub fn add_user (_user_creds: Credential) {
         todo!()
 
@@ -42,6 +99,7 @@ impl Database {
         // Remember to update ancestral hashes as well. Is it better to integrate this functionality within the Merkle Tree?
     }
 
+    // TODO: is it better to create functionality for serialization?
     pub fn from_file(_filepath: &OsStr) -> Self {
         todo!()
     }
@@ -55,7 +113,73 @@ impl Database {
         todo!()
     }
 
-    pub fn process_tree_pir_request (_request: PIRRequest) -> PIRResponse {
+    fn process_sub_db_query(&self, sub_db_idx: usize, query: &Query, client_params: &PublicParameters) ->  PirResponse {
+        process_query(&self.spiral_params, client_params, query, self.sub_databases[sub_db_idx].as_slice())
+    }
+
+    pub fn process_tree_pir_query (&self, request: TreePirQuery) -> TreePirResponse {
+        let height = self.tree.get_height();
+        assert_eq!(height, request.sub_db_queries.len());
+
+        let mut result: TreePirResponse = vec![vec![]; height]; // Initializes response with dummy values
+        let public_params = &request.public_params;
+
+        thread::scope(|s| {
+            for (i, slot) in result.iter_mut().enumerate() {
+                let query = &request.sub_db_queries[i];
+                s.spawn(move || {
+                    *slot = self.process_sub_db_query(i, query, public_params);
+                });
+            }
+        });
+
+        result
+    }
+}
+
+/// Hardcoded parameters to use for various database sizes.
+pub fn get_spiral_params(height: usize) -> Params{
+    // TODO: actually do good parameter selection here. In particular for these default parameters the database size makes no sense.
+    params_from_json(CFG_20_256)
+}
+
+#[cfg(test)]
+mod tests {
+    use spiral_rs::client::Client;
+    use crate::{client::*, server::{Database, get_spiral_params}, tree_pir::client::get_sub_indices};
+
+    #[test]
+    fn test_treepir_query() {
+        let height= 15; // Database Height
+        let db = Database::random_db(1 << height);
+
+        // Picks an arbitrary database element
+        let (item, cred) = db.index_mappings.iter().next().unwrap();
+
+        // Client Setup
+        let params = get_spiral_params(height);
+        let mut spiral_client = Client::init(&params);
+
+        let sub_db_indices = get_sub_indices(height, cred.tree_leaf_index);
+
+        let query = make_query(&mut spiral_client, &sub_db_indices);
+
+        // Processes query
+        let response = db.process_tree_pir_query(query);
+
+        // Processes response
+        let merkle_path = parse_treepir_response(spiral_client, sub_db_indices, response);
+        
+        assert!(db.tree.valid_path(merkle_path, item, cred.tree_leaf_index))
+    }
+
+    #[test]
+    fn profile_process_treepir_query() {
+        todo!()
+    }
+
+    #[test]
+    fn test_end_to_end_protocol() {
         todo!()
     }
 }

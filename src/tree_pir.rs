@@ -1,14 +1,13 @@
 //! This module contains the client and server-side coloring algorithms presented in TreePIR
 //!  (see https://ieeexplore.ieee.org/document/11023294, https://github.com/newPIR/TreePIR)
-
-use std::cmp::Ordering;
+use crate::tree_indexing::*;
 
 type Color = usize;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SubDbIdx {
-    color: Color,
-    idx: usize
+    pub color: Color,
+    pub idx: usize
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -25,26 +24,22 @@ pub type ColorIndices = Vec<usize>; // Indices for each color
 //-------------------------------
 
 /// Returns a balanced, feasible, and sorted ColorSequence for a tree with the given height, which uses the colors 0 to height-1
-fn get_color_seq(height: u8) -> ColorSequence{
-    let u_height= height as usize;
-    let num_nodes: usize = (1 << (u_height + 1)) - 2;
-    let color_small_num = num_nodes/u_height;
-    let num_nodes_large_color = num_nodes - color_small_num * u_height;
+fn get_color_seq(height: usize) -> ColorSequence{
+    let num_nodes: usize = (1 << (height + 1)) - 2;
+    let color_small_num = num_nodes/height;
+    let num_nodes_large_color = num_nodes - color_small_num * height;
 
-    let mut seq: ColorSequence = Vec::with_capacity(u_height);
-    for i in 0..u_height - num_nodes_large_color {
+    let mut seq: ColorSequence = Vec::with_capacity(height);
+    for i in 0..height - num_nodes_large_color {
         seq.push(NumColor { color: i, num_left: color_small_num });
     }
 
-    for i in u_height - num_nodes_large_color..u_height {
+    for i in height - num_nodes_large_color..height {
         seq.push(NumColor { color: i , num_left: color_small_num + 1});
     }
 
     seq
 }
-
-// Generates index in the swapped Merkle tree
-fn swapped_idx(idx: usize) -> usize {idx ^ 0b1}
 
 //-------------------------------
 //------- Feasible Split --------
@@ -125,7 +120,7 @@ pub mod server {
     use crate::tree_pir::{ColorSequence, SubDbIdx, TreeColoring, feasible_split, get_color_seq, swapped_idx, ColorIndices};
 
     /// Uses original feasible_split function
-    fn color_splitting_recursive (root_node_idx: usize, height: u8, color_seq: ColorSequence,
+    fn color_splitting_recursive (root_node_idx: usize, height: usize, color_seq: ColorSequence,
         color_indices: &mut ColorIndices, tree_coloring: &mut TreeColoring) { //color_indices stores the sub-database indices so far for each color.
         if height <= 0 {return;}
 
@@ -156,7 +151,7 @@ pub mod server {
         }
     }
 
-    pub fn get_tree_coloring(height: u8) -> TreeColoring {
+    pub fn get_tree_coloring(height: usize) -> TreeColoring {
         let color_seq = get_color_seq(height);
 
         let len = (1 << (height + 1)) - 2;
@@ -176,11 +171,11 @@ pub mod client {
     use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split, get_color_seq};
     /// Returns a vector of the sub-database indices the client should query, in the
     ///  order of the Merkle path (starting at the root, going to the leaf)
-    pub fn get_sub_indices(height: u8, leaf_idx: usize) -> Vec<SubDbIdx> {
+    pub fn get_sub_indices(height: usize, leaf_idx: usize) -> Vec<SubDbIdx> {
         let mut color_seq = get_color_seq(height);
         
-        let mut count: ColorIndices = vec![0; height as usize];
-        let mut result = Vec::with_capacity(height as usize);
+        let mut count: ColorIndices = vec![0; height];
+        let mut result = Vec::with_capacity(height);
 
         // Will give us "directions" for which directions to take to get to the leaf represented by node_idx;
         let mut remaining_path = leaf_idx.reverse_bits() >> (usize::BITS - (height as u32));
@@ -302,9 +297,9 @@ mod tests {
     }
 
     // Returns the node indices of the items along the Merkle path (not including the root)
-    fn merkle_path(height: u8, leaf_idx: usize) -> Vec<usize> {
-        let mut node_idx = leaf_idx + (1 << height);
-        let mut result = Vec::with_capacity(height as usize);
+    fn merkle_path(height: usize, leaf_idx: usize) -> Vec<usize> {
+        let mut node_idx = node_idx(leaf_idx, height);
+        let mut result = Vec::with_capacity(height);
         
         for _ in 0..height {
             result.push(swapped_idx(node_idx));
@@ -353,7 +348,7 @@ mod tests {
                 let client_path_indices = merkle_path(height, leaf_idx);
 
                 // Checks the sub-database indices generated are the same
-                for i in 0 .. height as usize {
+                for i in 0 .. height {
                     assert_eq!(tree_coloring[client_path_indices[i] - 2], client_coloring[i]);
                 }
             }
