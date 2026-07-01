@@ -129,13 +129,13 @@ impl Database {
         assert_eq!(height, request.sub_db_queries.len());
 
         let mut result: TreePirResponse = vec![vec![]; height]; // Initializes response with dummy values
-        let public_params = &request.public_params;
+        let pub_params = &request.pub_params;
 
         thread::scope(|s| {
             for (i, slot) in result.iter_mut().enumerate() {
                 let query = &request.sub_db_queries[i];
                 s.spawn(move || {
-                    *slot = self.process_sub_db_query(i, query, public_params);
+                    *slot = self.process_sub_db_query(i, query, pub_params);
                 });
             }
         });
@@ -146,8 +146,8 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-    use spiral_rs::client::Client;
-    use crate::{client::*, server::{Database}, tree_pir::client::get_sub_indices};
+    use crate::client::*;
+    use crate::server::*;
     use crate::spiral_db_utils::get_spiral_params;
 
     #[test]
@@ -160,17 +160,15 @@ mod tests {
 
         // Client Setup
         let params = get_spiral_params(height);
-        let mut spiral_client = Client::init(&params);
+        let mut client = Client::init(&params, height);
 
-        let sub_db_indices = get_sub_indices(height, cred.tree_leaf_index);
-
-        let query = make_query(&mut spiral_client, &sub_db_indices);
+        let query = client.make_treepir_query(cred.tree_leaf_index);
 
         // Processes query
         let response = db.process_tree_pir_query(query);
 
         // Processes response
-        let merkle_path = parse_treepir_response(spiral_client, sub_db_indices, response);
+        let merkle_path = client.parse_treepir_response(response);
         
         assert!(db.tree.valid_path(merkle_path, item, cred.tree_leaf_index))
     }
