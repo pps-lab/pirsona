@@ -1,5 +1,6 @@
+use crate::spiral_db_utils::{extract_hash_from_response, get_query_idx};
 use crate::tree_pir::SubDbIdx;
-use crate::merkle_tree::{MerklePath, MerkleHash};
+use crate::merkle_tree::{MerklePath};
 use spiral_rs::client::{Client, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
 
@@ -31,7 +32,7 @@ pub fn make_query<'a>(client: &'a mut Client, sub_db_indices: &Vec<SubDbIdx>) ->
     let mut result: TreePirQuery = TreePirQuery::new(pub_params);
 
     for sub_db_idx in sub_db_indices {
-        result.sub_db_queries[sub_db_idx.color] = client.generate_query(sub_db_idx.idx);
+        result.sub_db_queries[sub_db_idx.color] = client.generate_query(get_query_idx(client.params, sub_db_idx.idx));
     }
 
     result
@@ -43,20 +44,18 @@ pub fn parse_treepir_response(client: Client, sub_db_indices: Vec<SubDbIdx>, res
 
     for sub_db_idx in sub_db_indices {
         result.push(
-            *client.decode_response(&response[sub_db_idx.color]).as_array().unwrap()
+            extract_hash_from_response(client.params, client.decode_response(&response[sub_db_idx.color]), sub_db_idx.idx)
         );
     }
     
     result
 }
 
-
-
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::tree_pir::client::get_sub_indices;
-    use crate::server::{get_spiral_params};
+    use crate::spiral_db_utils::{get_spiral_params};
 
     #[test]
     fn check_query_serialization() {

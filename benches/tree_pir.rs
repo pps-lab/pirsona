@@ -1,7 +1,8 @@
+//! Benchmarks for the core client and server-side algorithms presented by TreePIR
+
 use zk_passkeys::tree_pir::server::*;
 use zk_passkeys::tree_pir::client::get_sub_indices;
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use pprof::criterion::{Output, PProfProfiler};
 
 pub fn server_side_coloring(c: &mut Criterion) {
     // Benchmarks server-side coloring on databases of various sizes
@@ -23,9 +24,8 @@ pub fn client_side_coloring(c: &mut Criterion){
 }
 
 criterion_group!(
-    name=benches;
-    config = Criterion::default()
-        .with_profiler(PProfProfiler::new(100000, Output::Flamegraph(None)));
+    name=tree_pir_benches;
+    config = Criterion::default();
     targets = server_side_coloring, client_side_coloring
 );
-criterion_main!(benches);
+criterion_main!(tree_pir_benches);

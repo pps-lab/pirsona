@@ -4,9 +4,11 @@ use std::ffi::OsStr;
 use crate::tree_pir::{TreeColoring, server::get_tree_coloring};
 use crate::merkle_tree::MerkleTree;
 use std::thread;
+use spiral_rs::aligned_memory::AlignedMemory64;
 use spiral_rs::{client::{Query, PublicParameters}, server::process_query, params::Params, util::{CFG_20_256, params_from_json}};
 use crate::client::{TreePirQuery, TreePirResponse, PirResponse};
 use rand::{self, RngExt};
+use crate::spiral_db_utils::{get_spiral_params, make_empty_db, set_hash_at_idx};
 
 
 type CredentialID = Vec<u8>;
@@ -29,7 +31,7 @@ struct Database {
 
     // Spiral Parameters
     spiral_params: Params,
-    sub_databases: Vec<Vec<u64>> // First index is the color of the sub-database, second index is sub-database index
+    sub_databases: Vec<AlignedMemory64> // First index is the color of the sub-database, second index is sub-database index
 }
 
 impl Database {
@@ -40,12 +42,17 @@ impl Database {
     // Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
     fn gen_sub_databases(&mut self){
         self.sub_databases = Vec::with_capacity(self.tree.get_height());
+        for _ in 0..self.tree.get_height() {
+            self.sub_databases.push(make_empty_db(&self.spiral_params));
+        }
 
         let tree_vec: &Vec<[u8; 32]> = self.tree.get_tree_vec();
 
-        //TODO: do I need to pad the databases sizes to be a power of 2? What does the TreePIR paper/example implementation do?
         for i in 1..tree_vec.len() {
-            todo!()
+            let color = self.tree_coloring[i-1].color;
+            let idx = self.tree_coloring[i-1].idx;
+
+            set_hash_at_idx(&self.spiral_params, &mut self.sub_databases[color], tree_vec[i], idx);  
         }
     }
 
@@ -137,16 +144,11 @@ impl Database {
     }
 }
 
-/// Hardcoded parameters to use for various database sizes.
-pub fn get_spiral_params(height: usize) -> Params{
-    // TODO: actually do good parameter selection here. In particular for these default parameters the database size makes no sense.
-    params_from_json(CFG_20_256)
-}
-
 #[cfg(test)]
 mod tests {
     use spiral_rs::client::Client;
-    use crate::{client::*, server::{Database, get_spiral_params}, tree_pir::client::get_sub_indices};
+    use crate::{client::*, server::{Database}, tree_pir::client::get_sub_indices};
+    use crate::spiral_db_utils::get_spiral_params;
 
     #[test]
     fn test_treepir_query() {
