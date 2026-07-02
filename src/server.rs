@@ -24,7 +24,7 @@ struct Credential {
     public_key: [u8; 32]
 }
 
-struct Database {
+pub struct Database {
     tree: MerkleTree,
     tree_coloring: TreeColoring,
     index_mappings: HashMap<CredentialID, Credential>,
@@ -35,6 +35,9 @@ struct Database {
 }
 
 impl Database {
+    /// Initializes an empty database with capacity for up to 2^15 users. 
+    /// Below 2^15 users simply sending the entire Merkle tree to every user has smaller communication costs than our protocol, so
+    ///     we ignore that use case 
     pub fn new() -> Self {
         todo!()
     }
@@ -147,7 +150,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use crate::client::*;
-    use crate::server::*;
+    use super::*;
     use crate::spiral_db_utils::get_spiral_params;
 
     #[test]

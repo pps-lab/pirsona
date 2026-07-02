@@ -1,10 +1,9 @@
-use crate::spiral_db_utils::{extract_hash_from_response, get_query_idx};
+use crate::spiral_db_utils::{extract_hash_from_response, get_query_idx, get_spiral_params};
 use crate::tree_pir::SubDbIdx;
 use crate::merkle_tree::{MerklePath};
 use crate::tree_pir::client::get_sub_indices;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
-use crate::spiral_db_utils::get_spiral_params;
 
 pub struct TreePirQuery<'a> {
     pub sub_db_queries: Vec<SpiralQuery<'a>>,
@@ -104,10 +103,15 @@ impl<'a> Client<'a> {
     }
 }
 
+/// TODO: figure out a better way to organize client-side code so that this isn't necessary.
+pub fn get_spiral_params_client(height: usize) -> Params {
+    get_spiral_params(height)
+}
+
 #[cfg(test)]
 mod test {
+    use crate::spiral_db_utils::get_spiral_params;
     use super::*;
-    use crate::tree_pir::client::get_sub_indices;
 
     #[test]
     fn check_query_serialization() {

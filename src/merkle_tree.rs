@@ -35,7 +35,7 @@ const MERKLE_LEAF_DEFAULT_HASH_VALUE: MerkleHash = [0u8; 32];
 
 pub struct MerkleTree {
     height: usize,
-    tree: Vec<MerkleHash>,                // A list of the hashes in the Merkle tree
+    tree: Vec<MerkleHash>,              // A list of the hashes in the Merkle tree
     free_indices: Vec<usize>,           // A list of leaf indices that aren't currently storing a passkey
     leaf_idx_end: usize,                // One more than the last leaf index which corresponds to a passkey
 }

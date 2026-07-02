@@ -16,6 +16,14 @@ debug = true
 name = "tree_pir"
 harness = false
 
+[[bench]]
+name = "database"
+harness = false
+
+[[bench]]
+name = "full_protocol"
+harness = false
+
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
 pprof = { version = "0.14", features = ["flamegraph", "criterion","protobuf"] }
