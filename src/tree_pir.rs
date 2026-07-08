@@ -372,7 +372,7 @@ mod tests {
         if let Ok(report) = guard.report().build() {
             let file = File::create("treepir_server_coloring.svg").unwrap();
             report.flamegraph(file).unwrap();
-            println!("Success! Check your project root for test_flamegraph.svg");
+            println!("Success!");
         } else {
             println!("Error: Profiler ran, but failed to build the report.");
         }
@@ -392,7 +392,7 @@ mod tests {
         if let Ok(report) = guard.report().build() {
             let file = File::create("treepir_server_coloring.svg").unwrap();
             report.flamegraph(file).unwrap();
-            println!("Success! Check your project root for test_flamegraph.svg");
+            println!("Success!");
         } else {
             println!("Error: Profiler ran, but failed to build the report.");
         }

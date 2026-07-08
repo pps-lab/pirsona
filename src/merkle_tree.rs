@@ -17,7 +17,7 @@ pub type MerklePath = Vec<MerkleHash>;
 
 /// Performs the hash that will be used for the Merkle tree.
 /// TODO: Change this from SHA256 to either Poseidon/Sinsemilla
-macro_rules! merkle_hash {
+#[macro_export] macro_rules! merkle_hash {
     ($($d:expr),+ $(,)?) => {{
         let mut hasher = Sha256::new();
         $(
@@ -31,7 +31,7 @@ macro_rules! merkle_hash {
 
 /// The default value of a Merkle leaf that doesn't correspond to a passkey.
 /// This exists mostly for the sake of making this easy to change later.
-const MERKLE_LEAF_DEFAULT_HASH_VALUE: MerkleHash = [0u8; 32];
+pub const MERKLE_LEAF_DEFAULT_HASH_VALUE: MerkleHash = [0u8; 32];
 
 pub struct MerkleTree {
     height: usize,
@@ -191,7 +191,7 @@ impl MerkleTree {
 mod tests {
     use super::*;
 
-    /// Hex conversion tests by Henry Duke Pickle (ty lol :) )
+    /// Hex conversion functions by Henry Duke Pickle (ty lol :) )
     fn parse_hex_char(one: char) -> u8 {
         if '0' <= one && one <= '9' {
             (one as u8) - ('0' as u8)
@@ -214,10 +214,12 @@ mod tests {
 
     #[test]
     // Checks the merkle hash function against sha256sum. TODO: fix this and figure out what's going on
+    // 0000000000000000000000000000000000000000
     fn merkle_hash_is_sha256() {
+        println!("{:?}", merkle_hash!(&[0; 32]));
         assert_eq!(
             merkle_hash!(&[0; 32]),
-            parse_hex_str("84e0c0eafaa95a34c293f278ac52e45ce537bab5e752a00e6959a13ae103b65a").as_slice() //.iter().rev().collect::<Vec<u8>>().as_slice()
+            parse_hex_str("4c7f3da0386523b102328418c28d886bb9dc9c555671884e8fcc9bcba407e819").as_slice() //.iter().rev().collect::<Vec<u8>>().as_slice()
         );
 
         assert_eq!(

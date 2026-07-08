@@ -71,11 +71,16 @@ impl<'a> Client<'a> {
 
         let pub_params = self.spiral_client.generate_keys();
         let mut query: TreePirQuery = TreePirQuery::new(pub_params);
-
+        
+        let mut sorted_indices = vec![0; self.height];
         for sub_db_idx in self.sub_db_indices.as_ref().unwrap() {
-            query.sub_db_queries[sub_db_idx.color] = self.spiral_client.generate_query(
-                get_query_idx(self.params, sub_db_idx.idx)
-            );
+            sorted_indices[sub_db_idx.color] = sub_db_idx.idx;
+        }
+
+        for idx in sorted_indices {
+            query.sub_db_queries.push(self.spiral_client.generate_query(
+                get_query_idx(self.params, idx)
+            ));
         }
 
         query
@@ -95,7 +100,7 @@ impl<'a> Client<'a> {
             result.push(
                 extract_hash_from_response(
                     self.params, 
-                    self.spiral_client.decode_response(&response[sub_db_idx.color]), sub_db_idx.idx)
+                    &self.spiral_client.decode_response(&response[sub_db_idx.color]), sub_db_idx.idx)
             );
         }
         
