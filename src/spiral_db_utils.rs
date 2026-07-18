@@ -1,5 +1,4 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
-
 use spiral_rs::{aligned_memory::{AlignedMemory, AlignedMemory64}, arith::{log2_ceil, recenter_mod}, params::Params, poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt, to_ntt}, server::PACKED_OFFSET_2, util::{CFG_20_256, calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits}};
 use crate::merkle_tree::MerkleHash;
 
@@ -9,7 +8,6 @@ pub const HEIGHT_20: &'static str = r#"
     'nu_2': 4,
     'p': 256,
     'q2_bits': 20,
-    's_e': 87.62938774292914,
     't_gsw': 8,
     't_conv': 4,
     't_exp_left': 8,
@@ -23,7 +21,6 @@ pub const TESTING_HARD: &'static str = r#"
     'nu_2': 6,
     'p': 128,
     'q2_bits': 20,
-    's_e': 87.62938774292914,
     't_gsw': 8,
     't_conv': 4,
     't_exp_left': 8,
@@ -31,14 +28,13 @@ pub const TESTING_HARD: &'static str = r#"
     'instances': 1}
 "#;
 
-/// Note: this is equal to CFG_20_256
-pub const HEIGHT_27: &'static str = r#"
+/// Note: this is equal to CFG_20_256 from Spiral's code
+pub const HEIGHT_26: &'static str = r#"
     {'n': 2,
     'nu_1': 9,
     'nu_2': 6,
     'p': 256,
     'q2_bits': 20,
-    's_e': 87.62938774292914,
     't_gsw': 8,
     't_conv': 4,
     't_exp_left': 8,
@@ -47,14 +43,14 @@ pub const HEIGHT_27: &'static str = r#"
     'db_item_size': 8192 }
 "#;
 
-/// Hardcoded parameters to use for various sub-database sizes
+/// Hardcoded parameters to use for various sub-database sizes.
 pub fn get_spiral_params(height: usize) -> Params {
     let param_str = match height {
         20 => HEIGHT_20,
-        _ => CFG_20_256,
+        26 => HEIGHT_26,
+        _ => panic!("Should be testing on height 20 parameters"),
         // _ => todo!("Default parameter sets for this height have not yet been chosen")
     };
-    // TODO: actually do good parameter selection here. In particular for these default parameters the database size makes no sense.
     params_from_json(&param_str.replace("'", "\""))
 }
 
@@ -267,7 +263,7 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
 
         for z in 0..params.poly_len {
             db[memory_idx] = poly_ntt.data[z]
-                | (poly_ntt.data[params.poly_len + z] << PACKED_OFFSET_2);
+               | (poly_ntt.data[params.poly_len + z] << PACKED_OFFSET_2);
 
             memory_idx += num_per * dim0;
         }
@@ -285,7 +281,7 @@ mod test {
     /// These assumptions are stronger than those Spiral makes.
     #[test]
     fn check_valid_params() {
-        for height in 15..35 {
+        for height in 20..35 {
             let params = get_spiral_params(height);
             
             // Verifies assumptions about the amount of data we can pack into a matrix 
@@ -295,7 +291,7 @@ mod test {
             let result_bytes = sample_result.len();
             
             let matrix_bytes = p_bits * params.instances * params.n * params.n * params.poly_len / 8; // pt_modulus bits * rows * cols * coefficients per poly
-            assert!(result_bytes >= matrix_bytes); // Result vector should be at least as large as our matrix data
+            assert!(result_bytes >= matrix_bytes, "result bytes: {}, matrix bytes: {}", result_bytes, matrix_bytes); // Result vector should be at least as large as our matrix data
             assert_eq!(matrix_bytes, params.db_item_size); // Things get weird when the item size is smaller than what we can pack into a matrix
 
             // I implicitly assume this about how .to_vec works
@@ -323,6 +319,9 @@ mod test {
             for modulus in params.moduli {
                 assert!(modulus < (1 << 32));
             }
+
+            let mem_gb = ((1 << (params.db_dim_1 + params.db_dim_2)) * params.poly_len * params.n * params.n * params.instances * 8 * height) as f64 / (10_usize.pow(9) * height) as f64;
+            println!("Database will take up {}GB in memory", mem_gb);
         }
     }
 
@@ -405,6 +404,28 @@ mod test {
     #[test]
     fn test_database_creation_hard_params() {
         let params = params_from_json(&TESTING_HARD.replace("'", "\""));
+        test_database_creation(params);
+    }
+
+    #[test]
+    fn test_database_creation_small_moduli() {
+        let params = Params::init(
+            2048,
+            &vec![11272193, 11304961],
+            6.4,
+            1,
+            16,
+            20,
+            4,
+            8,
+            56,
+            8,
+            true,
+            6,
+            6,
+            1,
+            1024
+        );
         test_database_creation(params);
     }
 }

@@ -1357,6 +1357,7 @@ dependencies = [
  "criterion",
  "pprof",
  "rand 0.10.1",
+ "rayon",
  "sha2 0.11.0",
  "spiral-rs",
 ]

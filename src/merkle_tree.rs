@@ -33,6 +33,7 @@ pub type MerklePath = Vec<MerkleHash>;
 /// This exists mostly for the sake of making this easy to change later.
 pub const MERKLE_LEAF_DEFAULT_HASH_VALUE: MerkleHash = [0u8; 32];
 
+#[derive(PartialEq, Debug)]
 pub struct MerkleTree {
     height: usize,
     tree: Vec<MerkleHash>,              // A list of the hashes in the Merkle tree
@@ -51,7 +52,7 @@ impl MerkleTree {
     }
 
     // Generates a Merkle tree with the given leaves, in that order
-    pub fn from_leaves(leaves: Vec<[u8; 32]>) -> Self {
+    pub fn from_leaves(leaves: &Vec<[u8; 32]>) -> Self {
         let height = (usize::BITS - (leaves.len() - 1).leading_zeros()) as usize;
         
         let tree_len = (1 << (height + 1)) - 1;
@@ -79,12 +80,11 @@ impl MerkleTree {
     /// Updates the hashes of all ancestors of the thing at the current node index.
     /// Assumes node_idx has already been updated.
     #[inline]
-    fn update_ancestor_hashes(&mut self, node_idx: usize) {
-        let mut next_idx = node_idx;
-        while next_idx > 1 {
-            next_idx = next_idx >> 1;
-            self.tree[next_idx - 1] =
-                merkle_hash!(&self.tree[(next_idx << 1) - 1], &self.tree[next_idx << 1])
+    fn update_ancestor_hashes(&mut self, mut node_idx: usize) {
+        while node_idx > 1 {
+            node_idx = node_idx >> 1;
+            self.tree[arr_idx(node_idx)] =
+                merkle_hash!(&self.tree[(node_idx << 1) - 1], &self.tree[node_idx << 1])
         }
     }
 
@@ -137,7 +137,7 @@ impl MerkleTree {
             node_idx(self.leaf_idx_end - 1, self.height)
         };
 
-        self.tree[insertion_node_idx - 1] = merkle_hash!(item);
+        self.tree[arr_idx(insertion_node_idx)] = merkle_hash!(item);
         self.update_ancestor_hashes(insertion_node_idx);
 
         return insertion_node_idx - (1 << self.height);

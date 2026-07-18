@@ -4,6 +4,7 @@ use crate::merkle_tree::{MerklePath};
 use crate::tree_pir::client::get_sub_indices;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
+use rayon::prelude::*;
 
 pub struct TreePirQuery<'a> {
     pub sub_db_queries: Vec<SpiralQuery<'a>>,
@@ -29,8 +30,8 @@ impl <'a> TreePirQuery<'a> {
     pub fn deserialize(params: &'a Params, height: usize, mut data: &[u8]) -> Self{
         let mut sub_db_queries: Vec<SpiralQuery<'a>> = Vec::with_capacity(height);
 
-        for i in 0..height {
-            sub_db_queries[i] = SpiralQuery::deserialize(params, data);
+        for _ in 0..height {
+            sub_db_queries.push(SpiralQuery::deserialize(params, &data[..params.query_bytes()]));
             data = &data[params.query_bytes()..]; // Advances the slide of data
         }
         
@@ -43,6 +44,14 @@ impl <'a> TreePirQuery<'a> {
 pub type PirResponse = Vec<u8>;
 pub type TreePirResponse = Vec<PirResponse>;
 
+pub fn serialize_response(params: Params, response: TreePirResponse) -> Vec<u8> {
+    todo!()
+}
+
+pub fn deserialize_response(params: Params, height: usize, mut data: &[u8]) -> TreePirResponse {
+    todo!()
+}
+
 pub struct Client<'a> {
     params: &'a Params,
     spiral_client: SpiralClient<'a>,
@@ -54,10 +63,10 @@ pub struct Client<'a> {
 
 impl<'a> Client<'a> {
     pub fn init(params: &'a Params, height: usize) -> Self {
-        let spiral_client = SpiralClient::init(&params);
+        let spiral_client = SpiralClient::init(params);
 
         Client {
-            params: &params,
+            params,
             spiral_client,
             height,
             query_leaf_idx: None,
@@ -77,12 +86,15 @@ impl<'a> Client<'a> {
             sorted_indices[sub_db_idx.color] = sub_db_idx.idx;
         }
 
-        for idx in sorted_indices {
-            query.sub_db_queries.push(self.spiral_client.generate_query(
-                get_query_idx(self.params, idx)
-            ));
-        }
+        // We create this extra struct with Option fields to allow for parallel iteration
+        let mut sub_db_queries: Vec<Option<SpiralQuery>> = Vec::with_capacity(self.height);
+        for _ in 0..self.height {sub_db_queries.push(None);}
 
+        sub_db_queries.par_iter_mut().enumerate().for_each(|(i, query)| 
+            *query = Some(self.spiral_client.generate_query(get_query_idx(self.params, sorted_indices[i])))
+        );
+
+        query.sub_db_queries = sub_db_queries.into_iter().map(Option::unwrap).collect();
         query
     }
 
@@ -120,7 +132,7 @@ mod test {
 
     #[test]
     fn check_query_serialization() {
-        let height= 15;
+        let height= 20;
         let leaf_idx = (1 << height) - 1;
         let params = get_spiral_params(height);
 

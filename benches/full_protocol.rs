@@ -5,14 +5,18 @@
 
 use criterion::{criterion_group, criterion_main, Criterion, BatchSize};
 use rand::RngExt;
+use spiral_rs::server::process_query;
+use zk_passkeys::merkle_tree::MerkleHash;
 use zk_passkeys::server::*;
 use zk_passkeys::client::*;
+use zk_passkeys::spiral_db_utils::make_db_with_hashes;
+use spiral_rs::client::Client as SpiralClient;
 
-/// An end-to-end benchmark of the time it takes to make a TreePIR query with our database structure  
+/// An end-to-end benchmark of the time it takes to make and respond to a TreePIR query with our database structure  
 fn treepir_query(c: &mut Criterion) {
     let mut rng = rand::rng();
 
-    for height in 15..20 {
+    for height in 15..=30 {
         let max_idx = 1 << height;
         let db = Database::random_db(max_idx);
 
@@ -61,17 +65,59 @@ fn treepir_query(c: &mut Criterion) {
     }
 }
 
+/// Simulates the time it will take to run a query to a single TreePIR sub-database.
+///   running the full `treepir_query` test can require prohibitively large amounts of memory
+///   (ex ~50GB for 2^26 users), so this test only generates and measures the cost of one query.
+fn tree_pir_sub_db_simulation(c: &mut Criterion) {
+    for height in 20..=20 {
+        let params = get_spiral_params_client(height);        
+        let sub_db = make_db_with_hashes(&params, &vec![]);
+
+        let mut group = c.benchmark_group(format!("TreePIR sub-database query for height {}", height));
+
+        // Client Setup Benchmarking
+        group.bench_function("client_setup", |b| {
+            b.iter(|| {
+                let mut client = SpiralClient::init(&params);
+                client.generate_keys();
+            });
+        });
+
+        let mut client = SpiralClient::init(&params);
+        let public_params = client.generate_keys();
+
+        // Query Generation Benchmarking
+        group.bench_function("query_gen", |b| {
+            b.iter(|| client.generate_query(0));
+        });
+
+        let query = client.generate_query(0);
+
+        // Server Query Evaluation Benchmarking
+        group.bench_function("server_eval", |b| {
+            b.iter(|| process_query(&params, &public_params, &query, sub_db.as_slice()))
+        });
+
+        let spiral_pir_response = process_query(&params, &public_params, &query, sub_db.as_slice());
+
+        // Response Processing Benchmarking
+        group.bench_function("decode", |b| {
+            b.iter(|| client.decode_response(&spiral_pir_response));
+        });
+    }
+}
+
 fn zk_proof_generation(c: &mut Criterion) {
-    todo!()
+    // todo!()
 }
 
 fn keyword_query(c: &mut Criterion) {
-    todo!()
+    // todo!()
 }
 
 criterion_group!(
     name=server_benches;
     config = Criterion::default();
-    targets = treepir_query, zk_proof_generation, keyword_query
+    targets = tree_pir_sub_db_simulation //, treepir_query, zk_proof_generation, keyword_query
 );
 criterion_main!(server_benches);
