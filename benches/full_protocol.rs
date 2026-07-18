@@ -6,17 +6,18 @@
 use criterion::{criterion_group, criterion_main, Criterion, BatchSize};
 use rand::RngExt;
 use spiral_rs::server::process_query;
-use zk_passkeys::merkle_tree::MerkleHash;
 use zk_passkeys::server::*;
 use zk_passkeys::client::*;
 use zk_passkeys::spiral_db_utils::make_db_with_hashes;
 use spiral_rs::client::Client as SpiralClient;
 
+const TEST_RANGE: std::ops::RangeInclusive<usize> = 20..=20;
+
 /// An end-to-end benchmark of the time it takes to make and respond to a TreePIR query with our database structure  
 fn treepir_query(c: &mut Criterion) {
     let mut rng = rand::rng();
 
-    for height in 15..=30 {
+    for height in TEST_RANGE {
         let max_idx = 1 << height;
         let db = Database::random_db(max_idx);
 
@@ -69,7 +70,7 @@ fn treepir_query(c: &mut Criterion) {
 ///   running the full `treepir_query` test can require prohibitively large amounts of memory
 ///   (ex ~50GB for 2^26 users), so this test only generates and measures the cost of one query.
 fn tree_pir_sub_db_simulation(c: &mut Criterion) {
-    for height in 20..=20 {
+    for height in TEST_RANGE {
         let params = get_spiral_params_client(height);        
         let sub_db = make_db_with_hashes(&params, &vec![]);
 

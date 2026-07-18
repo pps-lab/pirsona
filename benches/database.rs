@@ -3,15 +3,17 @@
 //! - Time to remove a credential from the database
 //! - Time to rescale database to be twice as large (not including coloring time; this is counted in the tree_pir benchmarks)
 
-use std::{collections::btree_set::Intersection, time::{Duration, Instant}};
+use std::time::{Duration, Instant};
 
-use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use rand::RngExt;
-use zk_passkeys::server::{Credential, Database, PublicKey};
+use zk_passkeys::server::{CredentialId, Database, PublicKey};
+
+const TEST_RANGE: std::ops::RangeInclusive<usize> = 20..=20;
 
 /// Inserting a credential, without rescaling
 pub fn insert_credential(c: &mut Criterion) {
-    for height in 20..=20 {
+    for height in TEST_RANGE {
         let max_idx = 1 << height;
         let mut db = Database::random_db(max_idx);
         let mut rng = rand::rng();
@@ -38,15 +40,57 @@ pub fn insert_credential(c: &mut Criterion) {
             }
         ));
     }
-    todo!()
 }
 
 pub fn remove_credential(c: &mut Criterion) {
-    
+    for height in TEST_RANGE {
+        let max_idx = 1 << height;
+        let mut db = Database::random_db(max_idx - 1);
+        let mut rng = rand::rng();
+
+        c.bench_function(&format!("database removal height {}", height), |b| 
+            b.iter_custom(|iters| {
+                let mut setup_time = Duration::ZERO;
+                let total_time = Instant::now();
+
+                for _ in 0..iters{
+                    let setup_timer = Instant::now();
+
+                    let new_cred_id= Vec::from(rng.random::<[u8; 64]>());
+                    let pub_key = rng.random::<PublicKey>();
+                    db.add_user(new_cred_id.clone(), pub_key.clone());
+
+                    let (cred_id, _) = db.get_cred_mappings().iter().next().unwrap();
+                    setup_time += setup_timer.elapsed();
+                    
+                    db.remove(&cred_id.clone());
+                }
+
+                total_time.elapsed() - setup_time
+            }
+        ));
+    }
 }
 
 pub fn rescale_database(c: &mut Criterion) {
-    todo!()
+    for height in TEST_RANGE {
+        let max_idx = 1 << height;
+        let mut rng = rand::rng();
+
+        c.bench_function(&format!("database rescaling height {}", height), |b|
+            b.iter_batched(|| {
+                    let db = Database::random_db(max_idx);
+                    let public_key: PublicKey = rng.random();
+                    let cred_id: CredentialId = Vec::from(rng.random::<[u8; 32]>());
+                    (db, public_key, cred_id)
+                }, 
+                |(mut db, public_key, cred_id)| {
+                    db.add_user(cred_id, public_key);
+                },
+                criterion::BatchSize::PerIteration
+            )
+        );
+    }
 }
 
 criterion_group!(

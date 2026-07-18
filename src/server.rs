@@ -139,12 +139,13 @@ impl Database {
             node_idx >>= 1;
         }
 
+        // Actually updates the sub-databases
         self.sub_databases.par_iter_mut().enumerate().for_each(
             |(color, sub_db)| {
             let (hash, sub_db_idx) = updates[color].unwrap();
             set_hash_at_idx(
                 &self.spiral_params,
-                sub_db, 
+                sub_db,
                 hash,
                 sub_db_idx
             );
