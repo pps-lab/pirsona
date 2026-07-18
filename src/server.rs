@@ -126,20 +126,29 @@ impl Database {
         let tree = self.tree.get_tree_vec();
         let height = self.tree.get_height();
         
-        // TODO: Runs the updates in parallel. First makes a list of the necessary updates.
+        // Runs the updates in parallel. First makes a list of the necessary updates
+        let mut updates: Vec<Option<(MerkleHash, usize)>>  = Vec::with_capacity(height); // Index 0 = color 0, etc.
+        for _ in 0 .. height {updates.push(None);}
+
         let mut node_idx = node_idx(tree_leaf_idx, height); // We'll constantly update the hash at this node
         for _ in 0..height {
             let color = self.tree_coloring[node_idx - 2].color;
             let sub_db_idx = self.tree_coloring[node_idx - 2].idx;
 
-            set_hash_at_idx(
-                &self.spiral_params,
-                &mut self.sub_databases[color], 
-                tree[arr_idx(node_idx)],
-                sub_db_idx
-            );
+            updates[color] = Some((tree[arr_idx(node_idx)], sub_db_idx)); 
             node_idx >>= 1;
         }
+
+        self.sub_databases.par_iter_mut().enumerate().for_each(
+            |(color, sub_db)| {
+            let (hash, sub_db_idx) = updates[color].unwrap();
+            set_hash_at_idx(
+                &self.spiral_params,
+                sub_db, 
+                hash,
+                sub_db_idx
+            );
+        });
     }
 
     /// Adds a user to the database
