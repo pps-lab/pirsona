@@ -1,4 +1,5 @@
-// #[cfg(feature = "server")]
+//! The server for our protocol. Primarily implemented around the Database struct
+
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use crate::tree_indexing::{arr_idx, node_idx, swapped_idx};
@@ -121,35 +122,25 @@ impl Database {
         Database::from_creds(users)
     }
 
-    // Updates the hashes of all ancestors of the given leaf index (including the leaf)
+    /// Updates the hashes of all ancestors of the given leaf index (including the leaf)
     fn update_ancestor_hashes(&mut self, tree_leaf_idx: usize) {
         let tree = self.tree.get_tree_vec();
         let height = self.tree.get_height();
         
-        // Runs the updates in parallel. First makes a list of the necessary updates
-        let mut updates: Vec<Option<(MerkleHash, usize)>>  = Vec::with_capacity(height); // Index 0 = color 0, etc.
-        for _ in 0 .. height {updates.push(None);}
-
+        // Updates ancestor hashes
         let mut node_idx = node_idx(tree_leaf_idx, height); // We'll constantly update the hash at this node
         for _ in 0..height {
             let color = self.tree_coloring[node_idx - 2].color;
             let sub_db_idx = self.tree_coloring[node_idx - 2].idx;
 
-            updates[color] = Some((tree[arr_idx(node_idx)], sub_db_idx)); 
-            node_idx >>= 1;
-        }
-
-        // Actually updates the sub-databases
-        self.sub_databases.par_iter_mut().enumerate().for_each(
-            |(color, sub_db)| {
-            let (hash, sub_db_idx) = updates[color].unwrap();
             set_hash_at_idx(
                 &self.spiral_params,
-                sub_db,
-                hash,
+                &mut self.sub_databases[color], 
+                tree[arr_idx(node_idx)],
                 sub_db_idx
             );
-        });
+            node_idx >>= 1;
+        }
     }
 
     /// Adds a user to the database
@@ -185,15 +176,7 @@ impl Database {
         &self.index_mappings
     }
 
-    // TODO: is it better to create functionality for serialization?
-    pub fn from_file(_filepath: &OsStr) -> Self {
-        todo!()
-    }
-
-    pub fn to_file(&self, _filepath: &OsStr) {
-        todo!()
-    }
-
+    /// Processes a PIR query to a sub-database
     fn process_sub_db_query(&self, sub_db_idx: usize, query: &Query, client_params: &PublicParameters) ->  PirResponse {
         process_query(&self.spiral_params, client_params, query, self.sub_databases[sub_db_idx].as_slice())
     }
@@ -210,6 +193,20 @@ impl Database {
         );
 
         result
+    }
+    
+    /// Verifies whether a zero-knowledge proof of being in the database is valid.
+    pub fn valid_inclusion_proof() -> bool {
+        todo!()
+    }
+
+    // TODO: is it better to create functionality for serialization?
+    pub fn from_file(_filepath: &OsStr) -> Self {
+        todo!()
+    }
+
+    pub fn to_file(&self, _filepath: &OsStr) {
+        todo!()
     }
 
     pub fn process_keyword_pir_request (_request: KeywordPirRequest) -> KeywordPirResponse {
