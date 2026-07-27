@@ -150,7 +150,7 @@ impl MerkleTree {
         }
 
         let node_idx = node_idx(leaf_idx, self.height);
-        self.tree[node_idx - 1] = MERKLE_LEAF_DEFAULT_HASH_VALUE;
+        self.tree[arr_idx(node_idx)] = MERKLE_LEAF_DEFAULT_HASH_VALUE;
 
         self.update_ancestor_hashes(node_idx);
         self.free_indices.push(leaf_idx);

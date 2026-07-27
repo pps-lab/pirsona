@@ -1,7 +1,7 @@
 use crate::spiral_db_utils::{extract_hash_from_response, get_query_idx, get_spiral_params};
 use crate::tree_pir::SubDbIdx;
-use crate::merkle_tree::{MerkleHash, MerklePath};
-use crate::tree_pir::client::get_sub_indices;
+use crate::merkle_tree::{MerklePath};
+use crate::tree_pir::client_coloring::get_sub_indices;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
 use rayon::prelude::*;

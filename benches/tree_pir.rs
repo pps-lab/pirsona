@@ -1,8 +1,6 @@
 //! Benchmarks for the core client and server-side algorithms presented by TreePIR
-
-use rayon::array::IntoIter;
-use zk_passkeys::tree_pir::server::*;
-use zk_passkeys::tree_pir::client::get_sub_indices;
+use zk_passkeys::tree_pir::server_coloring::*;
+use zk_passkeys::tree_pir::client_coloring::get_sub_indices;
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 
 const TEST_RANGE: [usize; 6]  = [20, 22, 24, 26, 28, 30];

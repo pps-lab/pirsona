@@ -1,6 +1,5 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
-use rayon::result;
-use spiral_rs::{aligned_memory::{AlignedMemory, AlignedMemory64}, arith::{log2_ceil, recenter_mod}, params::Params, poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt, to_ntt}, server::PACKED_OFFSET_2, util::{CFG_20_256, calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits}};
+use spiral_rs::{aligned_memory::{AlignedMemory, AlignedMemory64}, arith::{log2_ceil, recenter_mod}, params::Params, poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt, to_ntt}, server::PACKED_OFFSET_2, util::{calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits}};
 use crate::merkle_tree::MerkleHash;
 
 pub const HEIGHT_20: &'static str = r#"
@@ -303,7 +302,7 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
     let num_polys = hashes.len().div_ceil(hashes_per_poly); // Number of polynomials we have to pack into the database.
     for _ in 0..num_polys {
         let mut hash_bytes = vec![0u8; (params.poly_len * p_bits).div_ceil(8) + 64]; // TODO: figure out if I can get rid of the +64 while still using read_arbitrary_bits
-        
+
         // ------------- Collects all the hash data for this polynomial -------------
         let mut hash_bytes_idx = 0;
         for _ in 0.. hashes_per_poly.min(hashes.len() - hash_idx) {
@@ -345,7 +344,7 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
 
 #[cfg(test)]
 mod test {
-    use spiral_rs::{arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc}, server::process_query};
+    use spiral_rs::{arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc}, server::process_query, util::CFG_20_256};
     use super::*;
 
     #[test]

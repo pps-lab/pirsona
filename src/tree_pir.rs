@@ -116,7 +116,7 @@ fn feasible_split(seq: ColorSequence) -> (ColorSequence, ColorSequence){
 //------- Server-side coloring algorithms --------
 //------------------------------------------------
 
-pub mod server {
+pub mod server_coloring {
     use crate::tree_pir::{ColorSequence, SubDbIdx, TreeColoring, feasible_split, get_color_seq, swapped_idx, ColorIndices};
 
     /// Uses original feasible_split function
@@ -167,7 +167,7 @@ pub mod server {
 //------- Client-side coloring algorithms --------
 //------------------------------------------------
 
-pub mod client {
+pub mod client_coloring {
     use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split, get_color_seq};
     /// Returns a vector of the sub-database indices the client should query, in the
     ///  order of the Merkle path (starting at the root, going to the leaf)
@@ -221,8 +221,8 @@ pub mod client {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
-    use crate::tree_pir::server::get_tree_coloring;
-    use crate::tree_pir::client::get_sub_indices;
+    use crate::tree_pir::server_coloring::get_tree_coloring;
+    use crate::tree_pir::client_coloring::get_sub_indices;
     use super::*;
     use pprof::ProfilerGuard;
     use std::fs::File;

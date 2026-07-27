@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::RngExt;
-use spiral_rs::arith::rescale;
 use zk_passkeys::server::{CredentialId, Database, PublicKey};
 
 const TEST_RANGE: [usize; 2] = [20, 22];

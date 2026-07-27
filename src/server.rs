@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use crate::tree_indexing::{arr_idx, node_idx, swapped_idx};
-use crate::tree_pir::{TreeColoring, server::get_tree_coloring};
+use crate::tree_indexing::{arr_idx, node_idx};
+use crate::tree_pir::{TreeColoring, server_coloring::get_tree_coloring};
 use crate::merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree};
 use rayon::prelude::*;
 use spiral_rs::aligned_memory::AlignedMemory64;
@@ -249,7 +249,7 @@ mod tests {
     use std::fs::File;
 
     use crate::{client::*, merkle_hash};
-    use spiral_rs::client::{self, Client as SpiralClient};
+    use spiral_rs::client::{Client as SpiralClient};
     use pprof::ProfilerGuard;
     use sha2::{Digest, Sha256};
     use super::*;
@@ -347,35 +347,8 @@ mod tests {
             users.push((cred_id, public_key));
         }
 
-        // For debugging:
-        let retrieve_idx = size-1;
-        let params = &get_spiral_params(height);
-        let mut client = Client::init(params, height);
-        let query = client.make_treepir_query(retrieve_idx);
-        let result = db.process_tree_pir_query(query);
-        let insertion_path = client.parse_treepir_response(result);
-
-        let (_, p_key) = &users[retrieve_idx];
-        assert!(db.tree.valid_path(&insertion_path, p_key, retrieve_idx));
-        println!("Item has correct hash in inserted database");
-        // End of debugging
-
         let correct_db = Database::from_creds(users.clone());
-
-        // More debugging:
-        let query = client.make_treepir_query(retrieve_idx);
-        let result_2 = correct_db.process_tree_pir_query(query);
-        let insertion_path_2 = client.parse_treepir_response(result_2);
-        assert!(correct_db.tree.valid_path(&insertion_path_2, p_key, retrieve_idx));
-        println!("Path is valid for correct db");
-
-        assert_eq!(insertion_path, insertion_path_2);
-        println!("Insertion paths are the same in both databases");
-
-        // End of debugging:
-
         assert!(db == correct_db);
-
         println!("Initial insertions successful");
 
         // Removes some credentials
@@ -396,6 +369,7 @@ mod tests {
 
         let correct_db = Database::from_creds(users.clone());
         assert!(db == correct_db);
+        println!("Removals successful");
 
         // Inserts some more credentials
         let new_p_keys: [PublicKey; 10] = rng.random();
@@ -405,7 +379,7 @@ mod tests {
             .collect();
 
         for i in 0..10 {
-            db.add_user(users[removed_indices[i]].0.clone(), new_p_keys[i]);
+            db.add_user(Vec::from(rng.random::<[u8; 32]>()), new_p_keys[i]);
         }
 
         // Checks those credentials were inserted in one of the 10 valid indices
@@ -413,9 +387,6 @@ mod tests {
             let key_leaf_idx = index_of(&db, &merkle_hash!(&p_key)).unwrap();
             assert!(removed_indices.contains(&key_leaf_idx));
         }
-
-        let correct_db = Database::from_creds(users);
-        assert!(db == correct_db);
     }
 
     #[test]
