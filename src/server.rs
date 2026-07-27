@@ -148,7 +148,7 @@ impl Database {
         let old_height = self.tree.get_height();
         let tree_leaf_idx = self.tree.insert(&public_key);
 
-        println!("insertion leaf index is {}", tree_leaf_idx);
+        // println!("insertion leaf index is {}", tree_leaf_idx);
         self.index_mappings.insert(cred_id, Credential {tree_leaf_idx, public_key});
 
         let new_height = self.tree.get_height();
@@ -232,7 +232,7 @@ impl PartialEq for Database {
 
             for j in 0..self.sub_databases[i].len() {
                 if self.sub_databases[i][j] != other.sub_databases[i][j] {
-                    println!("Sub-database {} differs at index {}", i, j);
+                    println!("Sub-database {} differs at index {} since {} != {}", i, j, self.sub_databases[i][j], other.sub_databases[i][j]);
                     return false;
                 }
             }
@@ -249,6 +249,7 @@ mod tests {
     use std::fs::File;
 
     use crate::{client::*, merkle_hash};
+    use spiral_rs::client::{self, Client as SpiralClient};
     use pprof::ProfilerGuard;
     use sha2::{Digest, Sha256};
     use super::*;
@@ -273,6 +274,7 @@ mod tests {
 
         // Picks an arbitrary database element
         let (_, cred) = db.index_mappings.iter().next().unwrap();
+        println!("Retrieving credential at index {}", cred.tree_leaf_idx);
 
         // Client Setup
         let params = get_spiral_params(height);
@@ -294,9 +296,32 @@ mod tests {
         // Processes response
         let merkle_path = client.parse_treepir_response(response);
         
-        assert!(db.tree.valid_path(merkle_path, &cred.public_key, cred.tree_leaf_idx));
+        assert!(db.tree.valid_path(&merkle_path, &cred.public_key, cred.tree_leaf_idx));
     }
 
+    #[test]
+    fn find_network_costs() {
+        for height in [20, 22, 24, 26] {
+            let params = get_spiral_params(height);
+            let mut spiral_client = SpiralClient::init(&params);
+            let public_params = spiral_client.generate_keys();
+
+            let query_bytes = public_params.serialize().len() + params.query_bytes() * height;
+            println!("public parameters for height {} require {} bytes", height, public_params.serialize().len());
+            println!("sub-database queries for height {} require {} bytes", height, params.query_bytes() * height);
+            println!("query for height {} requires {} bytes", height, query_bytes);
+
+            let query = spiral_client.generate_query(0);
+            let sub_db = make_db_with_hashes(&params, &vec![]);
+            let response = process_query(&params, &public_params, &query, sub_db.as_slice());
+
+            let response_bytes = response.len() * height;
+            println!("response for height {} requires {} bytes", height, response_bytes);
+            println!("total network costs for height {} are {} bytes", height, query_bytes + response_bytes);
+        }
+    }
+
+    /// Tests inserting, then removing, then inserting 10 items.
     #[test]
     fn test_user_insertions_removals () {
         let height = 20;
@@ -314,7 +339,7 @@ mod tests {
         let mut db = Database::from_creds(users.clone());
         
         // Inserts more credentials
-        for _ in 0..1 {
+        for _ in 0..10 {
             let cred_id =  Vec::from(rng.random::<[u8; 64]>());
             let public_key =  rng.random::<PublicKey>();
             
@@ -322,7 +347,33 @@ mod tests {
             users.push((cred_id, public_key));
         }
 
+        // For debugging:
+        let retrieve_idx = size-1;
+        let params = &get_spiral_params(height);
+        let mut client = Client::init(params, height);
+        let query = client.make_treepir_query(retrieve_idx);
+        let result = db.process_tree_pir_query(query);
+        let insertion_path = client.parse_treepir_response(result);
+
+        let (_, p_key) = &users[retrieve_idx];
+        assert!(db.tree.valid_path(&insertion_path, p_key, retrieve_idx));
+        println!("Item has correct hash in inserted database");
+        // End of debugging
+
         let correct_db = Database::from_creds(users.clone());
+
+        // More debugging:
+        let query = client.make_treepir_query(retrieve_idx);
+        let result_2 = correct_db.process_tree_pir_query(query);
+        let insertion_path_2 = client.parse_treepir_response(result_2);
+        assert!(correct_db.tree.valid_path(&insertion_path_2, p_key, retrieve_idx));
+        println!("Path is valid for correct db");
+
+        assert_eq!(insertion_path, insertion_path_2);
+        println!("Insertion paths are the same in both databases");
+
+        // End of debugging:
+
         assert!(db == correct_db);
 
         println!("Initial insertions successful");
@@ -383,16 +434,6 @@ mod tests {
     }
 
     #[test]
-    fn test_zk_proof() {
-        todo!()
-    }
-
-    #[test]
-    fn profile_zk_proof() {
-        todo!()
-    }
-
-    #[test]
     fn test_end_to_end_protocol() {
         todo!()
     }
@@ -405,9 +446,9 @@ mod tests {
         ($s:literal, $c:expr) => {
         
             // Starts profiler
-            let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
+            let guard = ProfilerGuard::new(1000).expect("OS Blocked Profiler. Try changing paranoid level with sudo sysctl -w kernel.perf_event_paranoid=-1");
             
-            $c
+            $c;
 
             println!("Building report...");
             if let Ok(report) = guard.report().build() {
@@ -422,9 +463,17 @@ mod tests {
 
     /// Actually profiles the random_db function; to find rescaling time should look at the specific time taken by the gen_sub_databases function
     #[test]
-    fn profile_db_rescaling() {
+    fn profile_db_mutations() {
         let height = 20;
-        profile_func!("db_rescaling", {let _ = Database::random_db(1 << height);});
+        let mut db = Database::random_db((1 << height) - 1);
+
+        // let to_remove = db.index_mappings.iter().map(|(id, _)| id.clone()).next().unwrap();
+        // profile_func!("db_removal", db.remove(&to_remove));
+
+        profile_func!("db_insertion", db.add_user(vec![0], [0; 32]));
+
+        // NOTE: this is a rescaling up to height h+1
+        // profile_func!("db_rescaling", {db.add_user(vec![1], [1; 32]);});
     }
 
     #[test]

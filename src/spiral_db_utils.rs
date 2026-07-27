@@ -1,4 +1,5 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
+use rayon::result;
 use spiral_rs::{aligned_memory::{AlignedMemory, AlignedMemory64}, arith::{log2_ceil, recenter_mod}, params::Params, poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt, to_ntt}, server::PACKED_OFFSET_2, util::{CFG_20_256, calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits}};
 use crate::merkle_tree::MerkleHash;
 
@@ -28,6 +29,58 @@ pub const TESTING_HARD: &'static str = r#"
     'instances': 1}
 "#;
 
+pub const HEIGHT_21: &'static str = r#"
+    {'n': 1,
+    'nu_1': 7,
+    'nu_2': 5,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const HEIGHT_22: &'static str = r#"
+    {'n': 1,
+    'nu_1': 8,
+    'nu_2': 5,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const HEIGHT_23: &'static str = r#"
+    {'n': 1,
+    'nu_1': 8,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const HEIGHT_24: &'static str = r#"
+    {'n': 1,
+    'nu_1': 9,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
 /// Note: this is equal to CFG_20_256 from Spiral's code
 pub const HEIGHT_26: &'static str = r#"
     {'n': 2,
@@ -39,14 +92,18 @@ pub const HEIGHT_26: &'static str = r#"
     't_conv': 4,
     't_exp_left': 8,
     't_exp_right': 56,
-    'instances': 1,
-    'db_item_size': 8192 }
+    'instances': 1
+    }
 "#;
 
 /// Hardcoded parameters to use for various sub-database sizes.
 pub fn get_spiral_params(height: usize) -> Params {
     let param_str = match height {
         20 => HEIGHT_20,
+        21 => HEIGHT_21,
+        22 => HEIGHT_22,
+        23 => HEIGHT_23,
+        24 => HEIGHT_24,
         26 => HEIGHT_26,
         _ => panic!("Should be testing on height 20 parameters"),
         // _ => todo!("Default parameter sets for this height have not yet been chosen")
@@ -67,7 +124,6 @@ pub fn get_query_idx(params: &Params, sub_db_idx: usize) -> usize {
 pub fn extract_hash_from_response (params: &Params, spiral_pir_response: &Vec<u8>, sub_db_idx: usize)-> MerkleHash {
     let hashes_per_db_item = hashes_per_db_item(params);
     let mut sub_location = sub_db_idx % hashes_per_db_item; // Index of the hash within the database item
-
 
     let rows = params.instances * params.n;
     let cols = params.n;
@@ -111,6 +167,53 @@ fn uncenter_mod(val: u64, small_modulus: u64, large_modulus: u64) -> u64 {
     }
 }
 
+/// Retrieves the polynomial stored in the database at the given row, col, ii and j offsets.
+/// Will return this as a 1 by 1 PolyMatrix
+fn get_db_poly<'a>(params: &'a Params, db: &AlignedMemory64, row: usize, col: usize, ii: usize, j: usize) -> PolyMatrixNTT<'a> {
+    let rows = params.instances * params.n;
+    let cols = params.n;
+    let dim0 = 1 << params.db_dim_1;
+    let num_per = 1 << params.db_dim_2;
+
+    let mut result = PolyMatrixNTT::zero(params, 1, 1);
+
+    let mask = (1 << PACKED_OFFSET_2) - 1;
+    let mut memory_idx = calc_index(
+        &[row, col, 0, ii, j],
+        &[rows, cols, params.poly_len, num_per, dim0],
+    );
+
+    for z in 0..params.poly_len {
+        result.data[z] = db[memory_idx] & mask;
+        result.data[params.poly_len + z] = (db[memory_idx] >> PACKED_OFFSET_2) & mask;
+
+        memory_idx += num_per * dim0;
+    }
+    result
+}
+
+/// Sets a polynomial at the provided index within the database. Polynomial input provided as a 1 by 1 PolyMatrixNTT
+fn set_db_poly(params: &Params, poly: &PolyMatrixNTT, db: &mut AlignedMemory64, row: usize, col: usize, ii: usize, j: usize) {
+    assert!(poly.rows == 1);
+    assert!(poly.cols == 1);
+
+    let rows = params.instances * params.n;
+    let cols = params.n;
+    let dim0 = 1 << params.db_dim_1;
+    let num_per = 1 << params.db_dim_2;
+
+    let mut memory_idx =  calc_index(
+        &[row, col, 0, ii, j],
+        &[rows, cols, params.poly_len, num_per, dim0],
+    );
+
+    for z in 0.. params.poly_len {
+        db[memory_idx] = poly.data[z]
+            | (poly.data[params.poly_len + z] << PACKED_OFFSET_2);
+        memory_idx += num_per * dim0;
+    }
+}
+
 /// Sets the memory in db corresponding to the data at the index to be the specified hash. Assumes index is a valid index within the database 
 pub fn set_hash_at_idx(params: &Params, db: &mut AlignedMemory64, hash: MerkleHash, hash_idx: usize) {
     // Computing sub-indices
@@ -127,26 +230,12 @@ pub fn set_hash_at_idx(params: &Params, db: &mut AlignedMemory64, hash: MerkleHa
     let col = sub_location % cols;
     let row = sub_location / cols;
 
-    let dim0 = 1 << params.db_dim_1;
     let num_per = 1 << params.db_dim_2;
     let ii = db_item_idx % num_per;
     let j = db_item_idx / num_per;
 
     // ------------- Extracts item from the database -------------
-    let mut db_item_ntt = PolyMatrixNTT::zero(params, 1, 1);
-
-    let mask = (1 << PACKED_OFFSET_2) - 1;
-    let mut memory_idx = calc_index(
-        &[row, col, 0, ii, j],
-        &[rows, cols, params.poly_len, num_per, dim0],
-    );
-
-    for z in 0..params.poly_len {
-        db_item_ntt.data[z] = db[memory_idx] & mask;
-        db_item_ntt.data[params.poly_len + z] = (db[memory_idx] >> PACKED_OFFSET_2) & mask;
-
-        memory_idx += num_per * dim0;
-    }
+    let mut db_item_ntt = get_db_poly(params, db, row, col, ii, j);
 
     // ------------- Converts to raw form -------------
     let mut db_item_raw = PolyMatrixRaw::zero(params, 1, 1);
@@ -191,16 +280,7 @@ pub fn set_hash_at_idx(params: &Params, db: &mut AlignedMemory64, hash: MerkleHa
     to_ntt(&mut db_item_ntt, &db_item_raw);
 
     // ------------- Writes polynomial back into the database -------------
-    let mut memory_idx =  calc_index(
-        &[row, col, 0, ii, j],
-        &[rows, cols, params.poly_len, num_per, dim0],
-    );
-
-    for z in 0.. params.poly_len {
-        db[memory_idx] = db_item_ntt.data[z]
-            | (db_item_ntt.data[params.poly_len + z] << PACKED_OFFSET_2);
-        memory_idx += num_per * dim0;
-    }
+    set_db_poly(params, &db_item_ntt, db, row, col, ii, j);
 }
 
 /// Makes a database with the given hashes. No guarantees for what the data outside of the provided hashes will be.
@@ -218,11 +298,12 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
     let hashes_per_poly = hashes_per_db_item / rows / cols;
     let p_bits = log2_ceil(params.pt_modulus) as usize;
     
-    let mut hash_bytes = vec![0u8; (params.poly_len * p_bits).div_ceil(8) + 64]; // TODO: figure out if I can get rid of the +64 while still using read_arbitrary_bits
     let mut hash_idx = 0;
 
     let num_polys = hashes.len().div_ceil(hashes_per_poly); // Number of polynomials we have to pack into the database.
-    for poly in 0..num_polys {
+    for _ in 0..num_polys {
+        let mut hash_bytes = vec![0u8; (params.poly_len * p_bits).div_ceil(8) + 64]; // TODO: figure out if I can get rid of the +64 while still using read_arbitrary_bits
+        
         // ------------- Collects all the hash data for this polynomial -------------
         let mut hash_bytes_idx = 0;
         for _ in 0.. hashes_per_poly.min(hashes.len() - hash_idx) {
@@ -246,7 +327,7 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
         // ------------- Converts to NTT form -------------
         let poly_ntt = poly_raw.ntt();
 
-        // Computes indices
+        // Computes indices for where to place the polynomial
         let poly_loc = (hash_idx - 1) / hashes_per_poly;
 
         let db_item_idx = poly_loc / rows / cols;
@@ -256,17 +337,7 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
         let j = db_item_idx / num_per;
 
         // ------------- Writes polynomial back into the database -------------
-        let mut memory_idx = calc_index(
-            &[row, col, 0, ii, j],
-            &[rows, cols, params.poly_len, num_per, dim0],
-        );
-
-        for z in 0..params.poly_len {
-            db[memory_idx] = poly_ntt.data[z]
-               | (poly_ntt.data[params.poly_len + z] << PACKED_OFFSET_2);
-
-            memory_idx += num_per * dim0;
-        }
+        set_db_poly(params, &poly_ntt, &mut db, row, col, ii, j);
     }
 
     db
@@ -274,14 +345,30 @@ pub fn make_db_with_hashes(params: &Params, hashes: &Vec<MerkleHash>) -> Aligned
 
 #[cfg(test)]
 mod test {
-    use spiral_rs::{arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw}, server::process_query, util::get_fast_expansion_testing_params};
+    use spiral_rs::{arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc}, server::process_query};
     use super::*;
+
+    #[test]
+    fn test_get_and_set_poly() {
+        let params = &get_spiral_params(20);
+
+        let mut db = make_empty_db(params);
+        let mut poly = PolyMatrixRaw::zero(params, 1, 1);
+        for z in 0..params.poly_len {
+            poly.data[z] = z as u64;
+        }
+
+        set_db_poly(params, &poly.ntt(), &mut db, 0, 0, 5, 3); // ii and j values picked randomly
+        let retrieved_poly = from_ntt_alloc(&get_db_poly(params, &db, 0, 0, 5, 3));
+
+        assert_eq!(poly.data.as_slice(), retrieved_poly.data.as_slice());
+    }
 
     /// Checks the parameters satisfy properties we assume in the rest of this code. 
     /// These assumptions are stronger than those Spiral makes.
     #[test]
     fn check_valid_params() {
-        for height in 20..35 {
+        for height in [20, 22, 24, 26] {
             let params = get_spiral_params(height);
             
             // Verifies assumptions about the amount of data we can pack into a matrix 
@@ -304,7 +391,7 @@ mod test {
 
             let load_factor = (required_hashes as f64) / (storable_hashes as f64);
             println!("Load factor for height {} is {} = {} / {}", height, load_factor, required_hashes, storable_hashes);
-            // assert!(load_factor > 0.5); // If this doesn't hold, can easily decrease database dimensions to optimize PIR time
+            assert!(load_factor > 0.5); // If this doesn't hold, can easily decrease database dimensions to optimize PIR time
 
             // Byte boundaries get weirs if we can't pack an even number of hashes into each polynomial.
             assert!((params.poly_len * p_bits) % 8 == 0);
@@ -325,8 +412,8 @@ mod test {
         }
     }
 
-    /// Creates a singular Spiral database, and checks that everything works appropriately on it
-    fn test_database_modification(params: Params) {
+    /// Creates a singular Spiral database, and checks setting hashes at individual indices generates a correct result.
+    fn test_set_hash_at_idx(params: Params) {
         // Sets up database
         let mut db = make_empty_db(&params);
         let hashes_per_item = hashes_per_db_item(&params);
@@ -353,22 +440,22 @@ mod test {
     /// Runs the above test with "easy" parameters; in particular the plaintext modulus is 256, so 1 byte
     ///     of hashes is stored per coefficient, which makes hash insertions much easier
     #[test]
-    fn test_database_modification_easy_params() {
+    fn test_set_hash_at_idx_easy_params() {
         let params = params_from_json(&CFG_20_256.replace("'", "\""));
         // let params = get_fast_expansion_testing_params();
-        test_database_modification(params);
+        test_set_hash_at_idx(params);
     }
 
     /// Runs the above test with "hard" parameters; in particular the plaintext modulus is 128, so hashes won't
     ///     align well in memory.
     #[test]
-    fn test_database_modification_hard_params() {
+    fn test_set_hash_at_idx_hard_params() {
         let params = params_from_json(&TESTING_HARD.replace("'", "\""));
-        test_database_modification(params);
+        test_set_hash_at_idx(params);
     }
 
-    /// Creates a singular Spiral database, and checks that everything works appropriately on it
-    fn test_database_creation(params: Params) {
+    /// Creates a singular Spiral database, and checks that queries correctly retrieve entries from it
+    fn test_make_db_with_hashes(params: Params) {
         // Sets up database
         let hashes_per_item = hashes_per_db_item(&params);
         let mut hashes: Vec<[u8; 32]> = Vec::with_capacity(hashes_per_item);
@@ -396,19 +483,19 @@ mod test {
     #[test]
     fn test_database_creation_easy_params() {
         let params = params_from_json(&CFG_20_256.replace("'", "\""));
-        test_database_creation(params);
+        test_make_db_with_hashes(params);
     }
 
     /// Runs the above test with "hard" parameters; in particular the plaintext modulus is 128, so hashes won't
     ///     align well in memory.
     #[test]
-    fn test_database_creation_hard_params() {
+    fn test_make_db_with_hashes_hard_params() {
         let params = params_from_json(&TESTING_HARD.replace("'", "\""));
-        test_database_creation(params);
+        test_make_db_with_hashes(params);
     }
 
     #[test]
-    fn test_database_creation_small_moduli() {
+    fn test_make_db_with_hashes_small_moduli() {
         let params = Params::init(
             2048,
             &vec![11272193, 11304961],
@@ -426,6 +513,40 @@ mod test {
             1,
             1024
         );
-        test_database_creation(params);
+        test_make_db_with_hashes(params);
+    }
+
+    #[test]
+    /// Checks that calling make_db_with_hashes and set_hash_at_idx produce equivalent databases
+    fn test_make_and_set_equivalent() {
+        let height = 20;
+        let params = get_spiral_params(height);
+
+        // Sets up hashes
+        let num_hashes = 65;
+        // let num_hashes = hashes_per_db_item(&params) * (1 << (params.db_dim_1 + params.db_dim_2));
+        let mut hashes: Vec<[u8; 32]> = Vec::with_capacity(num_hashes);
+        for i in 0 .. num_hashes {
+            hashes.push([i as u8; 32]);
+        }
+
+        let make_db = make_db_with_hashes(&params, &hashes);
+
+        let mut hashes_copy = hashes.clone();
+        hashes_copy.resize(64, [0; 32]);
+        let mut set_db = make_db_with_hashes(&params, &hashes_copy);
+
+        for i in 64 .. num_hashes {
+            set_hash_at_idx(&params, &mut set_db, hashes[i], i);
+        }
+
+        let make_poly = from_ntt_alloc(&get_db_poly(&params, &make_db, 0, 0, 1, 0));
+        let set_poly = from_ntt_alloc(&get_db_poly(&params, &set_db, 0, 0, 1, 0));
+
+        assert_eq!(make_poly.data.as_slice(), set_poly.data.as_slice());
+        
+        for i in 0..make_db.len() {
+            assert_eq!(make_db[i], set_db[i], "{} != {} at index {}", make_db[i], set_db[i], i);
+        }
     }
 }

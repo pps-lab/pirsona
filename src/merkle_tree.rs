@@ -159,7 +159,7 @@ impl MerkleTree {
     pub fn get_height(&self) -> usize {self.height}
     pub fn get_tree_vec(&self) -> &Vec<MerkleHash> {&self.tree}
 
-    pub fn valid_path(&self, path: MerklePath, item: &[u8], leaf_idx: usize) -> bool {
+    pub fn valid_path(&self, path: &MerklePath, item: &[u8], leaf_idx: usize) -> bool {
         let mut cur_hash = merkle_hash!(item);
         let mut dirs = leaf_idx + (1 << self.height);
 

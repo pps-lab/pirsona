@@ -11,7 +11,7 @@ use zk_passkeys::client::*;
 use zk_passkeys::spiral_db_utils::make_db_with_hashes;
 use spiral_rs::client::Client as SpiralClient;
 
-const TEST_RANGE: std::ops::RangeInclusive<usize> = 20..=20;
+const TEST_RANGE: [usize; 1] = [22];
 
 /// An end-to-end benchmark of the time it takes to make and respond to a TreePIR query with our database structure  
 fn treepir_query(c: &mut Criterion) {
@@ -77,6 +77,7 @@ fn tree_pir_sub_db_simulation(c: &mut Criterion) {
         let mut group = c.benchmark_group(format!("TreePIR sub-database query for height {}", height));
 
         // Client Setup Benchmarking
+
         group.bench_function("client_setup", |b| {
             b.iter(|| {
                 let mut client = SpiralClient::init(&params);
@@ -108,10 +109,6 @@ fn tree_pir_sub_db_simulation(c: &mut Criterion) {
     }
 }
 
-fn zk_proof_generation(c: &mut Criterion) {
-    // todo!()
-}
-
 fn keyword_query(c: &mut Criterion) {
     // todo!()
 }
@@ -119,6 +116,6 @@ fn keyword_query(c: &mut Criterion) {
 criterion_group!(
     name=server_benches;
     config = Criterion::default();
-    targets = tree_pir_sub_db_simulation //, treepir_query, zk_proof_generation, keyword_query
+    targets = treepir_query//tree_pir_sub_db_simulation //, treepir_query, keyword_query
 );
 criterion_main!(server_benches);

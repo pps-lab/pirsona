@@ -1,5 +1,13 @@
 # Prover-of-Personhood
 
+## TODOs:
+
+Optimizations
+- Parallelize
+ - Response processing in client.rs
+ - update_ancestor_hashes in server.rs
+ - Stop re-initializing memory to 0 in make_db_with_hashes, and make it so comparing databases only compares the hashes that have actually been set
+
 ## High-level description
 
 For now just ask me (Boyan), or see [intro presentation](https://docs.google.com/presentation/d/18ryxeKsO_EQYx3ZTe3tkHtVp1FkdR9TCyd3kmgLw_QQ/edit)

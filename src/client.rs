@@ -109,6 +109,7 @@ impl<'a> Client<'a> {
     }
 
     /// Will panic if a query hasn't been previously generated
+    /// TODO: parallelize
     pub fn parse_treepir_response(&self, response: TreePirResponse) -> MerklePath {
         let mut result: MerklePath = vec![];
 

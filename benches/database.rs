@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::RngExt;
+use spiral_rs::arith::rescale;
 use zk_passkeys::server::{CredentialId, Database, PublicKey};
 
-const TEST_RANGE: std::ops::RangeInclusive<usize> = 20..=20;
+const TEST_RANGE: [usize; 2] = [20, 22];
 
 /// Inserting a credential, without rescaling
 pub fn insert_credential(c: &mut Criterion) {
@@ -95,7 +96,7 @@ pub fn rescale_database(c: &mut Criterion) {
 
 criterion_group!(
     name=database_benches;
-    config = Criterion::default();
-    targets = insert_credential, remove_credential, rescale_database
+    config = Criterion::default().sample_size(10);
+    targets = rescale_database//insert_credential, remove_credential //rescale_database
 );
 criterion_main!(database_benches);
