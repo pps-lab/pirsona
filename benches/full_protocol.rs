@@ -6,9 +6,10 @@
 use criterion::{criterion_group, criterion_main, Criterion, BatchSize};
 use rand::RngExt;
 use spiral_rs::server::process_query;
+use zk_passkeys::merkle_tree::MerkleHash;
 use zk_passkeys::server::*;
 use zk_passkeys::client::*;
-use zk_passkeys::spiral_db_utils::make_db_with_hashes;
+use zk_passkeys::spiral_db_utils::{SpiralDb};
 use spiral_rs::client::Client as SpiralClient;
 
 const TEST_RANGE: [usize; 1] = [22];
@@ -72,7 +73,7 @@ fn treepir_query(c: &mut Criterion) {
 fn tree_pir_sub_db_simulation(c: &mut Criterion) {
     for height in TEST_RANGE {
         let params = get_spiral_params_client(height);        
-        let sub_db = make_db_with_hashes(&params, &vec![]);
+        let sub_db: SpiralDb<{size_of::<MerkleHash>()}> = SpiralDb::from_items(&params, &vec![]);
 
         let mut group = c.benchmark_group(format!("TreePIR sub-database query for height {}", height));
 
@@ -97,10 +98,10 @@ fn tree_pir_sub_db_simulation(c: &mut Criterion) {
 
         // Server Query Evaluation Benchmarking
         group.bench_function("server_eval", |b| {
-            b.iter(|| process_query(&params, &public_params, &query, sub_db.as_slice()))
+            b.iter(|| sub_db.process_query(&params, &public_params, &query))
         });
 
-        let spiral_pir_response = process_query(&params, &public_params, &query, sub_db.as_slice());
+        let spiral_pir_response = sub_db.process_query(&params, &public_params, &query);
 
         // Response Processing Benchmarking
         group.bench_function("decode", |b| {

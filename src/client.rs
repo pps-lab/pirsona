@@ -1,6 +1,6 @@
-use crate::spiral_db_utils::{extract_hash_from_response, get_query_idx, get_spiral_params};
+use crate::spiral_db_utils::{extract_item_from_response, get_query_idx, get_spiral_params};
 use crate::tree_pir::SubDbIdx;
-use crate::merkle_tree::{MerklePath};
+use crate::merkle_tree::{MerkleHash, MerklePath};
 use crate::tree_pir::client_coloring::get_sub_indices;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
@@ -95,7 +95,7 @@ impl<'a> Client<'a> {
         for _ in 0..self.height {sub_db_queries.push(None);}
 
         sub_db_queries.par_iter_mut().enumerate().for_each(|(i, query)| 
-            *query = Some(self.spiral_client.generate_query(get_query_idx(self.params, sorted_indices[i])))
+            *query = Some(self.spiral_client.generate_query(get_query_idx(self.params, size_of::<MerkleHash>(), sorted_indices[i])))
         );
 
         query.sub_db_queries = sub_db_queries.into_iter().map(Option::unwrap).collect();
@@ -115,7 +115,7 @@ impl<'a> Client<'a> {
 
         for sub_db_idx in self.sub_db_indices.as_ref().unwrap() {
             result.push(
-                extract_hash_from_response(
+                extract_item_from_response(
                     self.params, 
                     &self.spiral_client.decode_response(&response[sub_db_idx.color]), sub_db_idx.idx)
             );

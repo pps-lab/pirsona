@@ -218,6 +218,30 @@ pub mod client_coloring {
     }
 }
 
+pub mod database {
+    use crate::merkle_tree::MerkleTree;
+    use super::*;
+    use spiral_rs::{params::Params, aligned_memory::AlignedMemory64};
+
+    struct TreePirDatabase {
+        tree: MerkleTree,
+        tree_coloring: TreeColoring,
+
+        // Spiral Parameters
+        spiral_params: Params,
+        sub_databases: Vec<AlignedMemory64> // First index is the color of the sub-database, second index is sub-database index
+    }
+
+    impl TreePirDatabase {
+        /// Initializes an empty database with capacity for up to 2^15 users. 
+        /// Below 2^15 users simply sending the entire Merkle tree to every user has smaller communication
+        ///     costs than our protocol, so we ignore that use case 
+        pub fn new() -> Self {
+            todo!()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
