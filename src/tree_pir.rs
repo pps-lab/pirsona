@@ -249,7 +249,7 @@ pub mod database {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
-    use crate::tree_pir::server_coloring::get_tree_coloring;
+    use crate::{profile_func, tree_pir::server_coloring::get_tree_coloring};
     use crate::tree_pir::client_coloring::get_sub_indices;
     use super::*;
     use pprof::ProfilerGuard;
@@ -389,40 +389,21 @@ mod tests {
 
     #[test]
     fn profile_server_side_coloring() {
-        // Starts profiler
-        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
-        
-        for _ in 1 .. 100 {
-            let _ = get_tree_coloring(std::hint::black_box(20));
-        }
-
-        println!("Building report...");
-        if let Ok(report) = guard.report().build() {
-            let file = File::create("treepir_server_coloring.svg").unwrap();
-            report.flamegraph(file).unwrap();
-            println!("Success!");
-        } else {
-            println!("Error: Profiler ran, but failed to build the report.");
-        }
+        profile_func!("treepir_server_coloring.svg", {
+            for _ in 1 .. 100 {
+                let _ = get_tree_coloring(std::hint::black_box(20));
+            }
+        });
     }
 
     #[test]
     fn profile_client_side_coloring () {
-        // Starts profiler
-        let guard = ProfilerGuard::new(1000).expect("Fatal: OS blocked the profiler!");
-        
         let height = 20;
-        for _ in 1 .. 10000 {
-            let _ = get_sub_indices(std::hint::black_box(height), (1 << height) - 1 );
-        }
 
-        println!("Building report...");
-        if let Ok(report) = guard.report().build() {
-            let file = File::create("treepir_server_coloring.svg").unwrap();
-            report.flamegraph(file).unwrap();
-            println!("Success!");
-        } else {
-            println!("Error: Profiler ran, but failed to build the report.");
-        }
+        profile_func!("treepir_server_coloring.svg", {
+            for _ in 1 .. 10000 {
+                let _ = get_sub_indices(std::hint::black_box(height), (1 << height) - 1 );
+            }
+        });
     }
 }

@@ -3,6 +3,47 @@
 use spiral_rs::{client::{PublicParameters, Query}, params::Params};
 use crate::{server::CredentialId, spiral_db_utils::SpiralDb};
 
+
+//-----------------------------------------
+//--------Cuckoo Hashing Parameters--------
+//-----------------------------------------
+
+#[derive(Debug)]
+pub struct CuckooKpirParams {
+    stash_size: usize,
+    bucket_size: usize,
+    table_size: usize,
+    num_tables: usize,
+    max_attempts: usize, // Maximum number of replacement attempts before 
+    cred_id_bits_to_include: usize, // In the code below we assume this is at most 64
+    height: usize
+}
+
+impl CuckooKpirParams {
+    /// Number of bits that will be stored in each keyword PIR entry 
+    pub fn kpir_entry_bits(&self) -> usize {
+        self.height + self.cred_id_bits_to_include
+    }
+}
+
+const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 0,
+    bucket_size: 49,
+    table_size: 1000,
+    max_attempts: 100,
+    num_tables: 4,
+    cred_id_bits_to_include: 5,
+    height: 20
+};
+
+/// Checks that a set of cuckoo and spiral parameters are compatible; that is:
+/// - The Spiral params are for databases large enough (0.5 < load factor < 0.95) to store all elements in a table
+/// Panics if the parameters are incompatible.
+fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Params) {
+    // let elems_required = ;
+    todo!()
+}
+
 /// Public key is actually only 32 bytes (x-coordinate) + 1 bit (sign of y-coordinate)
 pub type PublicKey = [u8; 33];
 
@@ -19,69 +60,30 @@ impl Default for Credential {
     }
 }
 
-#[derive(Debug)]
-pub struct CuckooKpirParams {
-    stash_size: usize,
-    bucket_size: usize,
-    table_size: usize,
-    num_tables: usize,
-    max_attempts: usize, // Maximum number of replacement attempts before 
-    cred_id_bits_to_include: usize,
-    height: usize
-}
-
-impl CuckooKpirParams {
-    /// Number of bits that will be stored in each keyword PIR entry
-    /// Assumes elliptic curve points are stored in 
-    pub fn kpir_entry_bits(&self) -> usize {
-        self.height + self.cred_id_bits_to_include + 32 * 8 + 1
-    }
-}
-
-const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 0,
-    bucket_size: 49,
-    table_size: 1000,
-    max_attempts: 100,
-    num_tables: 4,
-    cred_id_bits_to_include: 5,
-    height: 20
-};
-
-/// Checks that a set of cuckoo and spiral parameters are compatible.
-/// Panics if the parameters are incompatible.
-fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Params) {
-    let elems_required = ;
-    todo!()
-}
-
-
-
-
 /// Performes the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound)
-pub fn cuckoo_hash(hash_num: usize, id: CredentialId, bound: usize) -> usize {
+pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
     todo!()
 }
-
-/// Bits that need to be put into a KPIR database
-type KpirBits = Vec<u8>;
-/// A single bucket of entries in a cuckoo hashing table
-type KpirBucket = Vec<Option<Credential>>;
-/// A single table within a cuckoo hashing database
-type KpirTable = Vec<KpirBucket>;
 
 impl Credential {
+    /// Returns the bits of cred_id that will be put in kpir_bits
+    pub fn cred_id_bits(&self, params: &CuckooKpirParams) ->  usize{
+        assert!(params.cred_id_bits_to_include < 64);
+        cuckoo_hash(usize::MAX, &self.cred_id, 1 << params.cred_id_bits_to_include)
+    }
+
     /// Packs the necessary data of the credential, as 
-    /// p_key x-coordinate || sign of y-coordinate || leaf_idx ||  
-    pub fn to_kpir_entry(&self, params: CuckooKpirParams) -> KpirBits {
-        let mut result = vec![0u8; params.kpir_entry_bits()];
+    /// leaf_idx || some bits of the credential ID
+    pub fn to_kpir_entry(&self, params: &CuckooKpirParams) -> KpirBits {
+        let mut result = vec![0u8; params.kpir_entry_bits().div_ceil(8)];
 
-
+        todo!();
 
         result
     }
 
-    pub fn from_kpir_entry(params: CuckooKpirParams) -> (usize, PublicKey) {
+    /// Unpacks the data generated from to_kpir_entry
+    pub fn from_kpir_entry(params: &CuckooKpirParams, entry: KpirBits) -> (usize, usize) {
         todo!()
     }
 }
@@ -98,6 +100,12 @@ pub struct KpirResponse {
     stash_response: Vec<u8>
 }
 
+/// Bits that need to be put into the Spiral version of a KPIR database
+type KpirBits = Vec<u8>;
+/// A single bucket of entries in a cuckoo hashing table
+type KpirBucket = Vec<Credential>;
+/// A single table within a cuckoo hashing database
+type KpirTable = Vec<KpirBucket>;
 
 pub struct CuckooHashTable {
     params: CuckooKpirParams, // Params can never be mutated
@@ -105,11 +113,18 @@ pub struct CuckooHashTable {
     stash: Vec<Credential> // Will always check we don't insert more than stash_size credentials into the stash
 }
 
+/// Used to keep track of which elements in the cuckoo hash table have been modified
+pub struct Update {
+    table: usize,
+    bucket: usize,
+    item: usize // Index with 
+}
+
 impl CuckooHashTable {
     pub fn new(params: CuckooKpirParams) -> Self {
         let tables: Vec<KpirTable> = vec![
             vec![
-                vec![None; params.bucket_size]; 
+                Vec::with_capacity(params.bucket_size); 
                 params.table_size
             ]; params.num_tables
         ];
@@ -126,8 +141,6 @@ impl CuckooHashTable {
         todo!()
     }
 }
-
-
 pub struct KeywordPirDatabase {
     spiral_params: Params,
     cuckoo_map: CuckooHashTable,
@@ -151,5 +164,27 @@ impl KeywordPirDatabase {
 
 #[cfg(test)]
 mod tests {
-    
+    use rand::RngExt;
+    use crate::{keyword_pir::{Credential, HEIGHT_20_CUCKOO_PARAMS}};
+
+
+    #[test]
+    pub fn test_to_from_kpir_bits() {
+        let mut rng = rand::rng();
+
+        let cuckoo_params = HEIGHT_20_CUCKOO_PARAMS;
+        let cred = Credential{
+            cred_id: Vec::from(rng.random::<[u8; 100]>()), 
+            leaf_idx: rng.random::<u64>() as usize,
+            public_key: rng.random()
+        };
+
+        let kpir_entry = cred.to_kpir_entry(&cuckoo_params);
+        let (new_leaf_idx, cred_bits) = Credential::from_kpir_entry(&cuckoo_params, kpir_entry);
+
+        assert_eq!(cred_bits, cred.cred_id_bits(&cuckoo_params));
+
+        let mask = (1 << cuckoo_params.cred_id_bits_to_include) - 1;
+        assert_eq!(new_leaf_idx, cred.leaf_idx & mask);
+    }
 }

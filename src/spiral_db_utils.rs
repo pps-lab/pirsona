@@ -379,6 +379,24 @@ impl <const N: usize> PartialEq for SpiralDb<N> {
     }
 }
 
+#[macro_export] macro_rules! profile_func {
+        ($s:literal, $c:expr) => {
+
+            // Starts profiler
+            let guard = ProfilerGuard::new(1000).expect("OS Blocked Profiler. Try changing paranoid level with sudo sysctl -w kernel.perf_event_paranoid=-1");
+
+            $c;
+
+            println!("Building report...");
+            if let Ok(report) = guard.report().build() {
+                let file = File::create(format!("{}.svg", $s)).unwrap();
+                report.flamegraph(file).unwrap();
+                println!("Success!");
+            } else {
+                println!("Error: Profiler ran, but failed to build the report.");
+            }
+        };
+    }
 
 #[cfg(test)]
 mod test {

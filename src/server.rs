@@ -254,10 +254,9 @@ impl PartialEq for Database {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-
     use super::*;
     use crate::spiral_db_utils::get_spiral_params;
-    use crate::{client::*, merkle_hash};
+    use crate::{client::*, merkle_hash, profile_func};
     use pprof::ProfilerGuard;
     use sha2::{Digest, Sha256};
     use spiral_rs::client::Client as SpiralClient;
@@ -439,26 +438,6 @@ mod tests {
     // ------------------ Profiling ------------------
     // -----------------------------------------------
 
-    macro_rules! profile_func {
-        ($s:literal, $c:expr) => {
-
-            // Starts profiler
-            let guard = ProfilerGuard::new(1000).expect("OS Blocked Profiler. Try changing paranoid level with sudo sysctl -w kernel.perf_event_paranoid=-1");
-
-            $c;
-
-            println!("Building report...");
-            if let Ok(report) = guard.report().build() {
-                let file = File::create(format!("{}.svg", $s)).unwrap();
-                report.flamegraph(file).unwrap();
-                println!("Success!");
-            } else {
-                println!("Error: Profiler ran, but failed to build the report.");
-            }
-        };
-    }
-
-    /// Actually profiles the random_db function; to find rescaling time should look at the specific time taken by the gen_sub_databases function
     #[test]
     fn profile_db_mutations() {
         let height = 20;
