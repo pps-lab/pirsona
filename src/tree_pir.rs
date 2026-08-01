@@ -239,6 +239,10 @@ pub mod database {
         pub fn new() -> Self {
             todo!()
         }
+
+        pub fn from_creds() -> Self {
+            
+        }
     }
 }
 
