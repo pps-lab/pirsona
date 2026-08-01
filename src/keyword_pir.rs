@@ -1,7 +1,7 @@
 //! Contains utilities and structs to support performing Keyword PIR using cuckoo hashing and Spiral.
 
 use spiral_rs::{client::{PublicParameters, Query}, params::Params};
-use crate::{server::CredentialId, spiral_db_utils::SpiralDb};
+use crate::{spiral_db_utils::SpiralDb};
 
 
 //-----------------------------------------
@@ -47,6 +47,13 @@ fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Params) {
 /// Public key is actually only 32 bytes (x-coordinate) + 1 bit (sign of y-coordinate)
 pub type PublicKey = [u8; 33];
 
+
+//-----------------------------------------
+//--------Credential ID utilities----------
+//-----------------------------------------
+
+pub type CredentialId = Vec<u8>;
+
 #[derive(Clone, Debug)]
 pub struct Credential {
     leaf_idx: usize,
@@ -87,6 +94,7 @@ impl Credential {
         todo!()
     }
 }
+
 
 /// TODO: serialization and deserialization
 struct KpirQuery<'a> {

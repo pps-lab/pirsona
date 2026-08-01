@@ -11,7 +11,7 @@
 
 use std::ffi::OsStr;
 use sha2::{Digest, Sha256};
-use crate::tree_indexing::*;
+use crate::{keyword_pir::PublicKey, tree_indexing::*};
 pub type MerkleHash = [u8; 32];
 pub type MerklePath = Vec<MerkleHash>;
 
@@ -51,8 +51,8 @@ impl MerkleTree {
         }
     }
 
-    // Generates a Merkle tree with the given leaves, in that order
-    pub fn from_leaves(leaves: &Vec<[u8; 32]>) -> Self {
+    // Generates a Merkle tree with the given leaf pre-images, in that order
+    pub fn from_leaves(leaves: &Vec<PublicKey>) -> Self {
         let height = (usize::BITS - (leaves.len() - 1).leading_zeros()) as usize;
         
         let tree_len = (1 << (height + 1)) - 1;
