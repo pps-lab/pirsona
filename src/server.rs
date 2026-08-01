@@ -17,13 +17,6 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 
 pub type CredentialId = Vec<u8>;
-pub type PublicKey = [u8; 32];
-
-#[derive(Clone, Debug)]
-pub struct Credential {
-    tree_leaf_idx: usize,
-    public_key: PublicKey,
-}
 
 //TODO: update these when I integrate Spiral with the rest of the database
 pub struct KeywordPirRequest;
@@ -215,11 +208,6 @@ impl Database {
         });
 
         result
-    }
-
-    /// Verifies whether a zero-knowledge proof of being in the database is valid.
-    pub fn valid_inclusion_proof() -> bool {
-        todo!()
     }
 
     // TODO: is it better to create functionality for serialization?
