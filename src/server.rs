@@ -1,29 +1,16 @@
 //! The server for our protocol. Primarily implemented around the Database struct
 
-use crate::keyword_pir::{Credential, CredentialId, PublicKey};
-use crate::merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree};
-use crate::spiral_db_utils::{SpiralDb};
-use crate::tree_pir::{TreeColoring};
-use rand::{self};
-use spiral_rs::{
-    client::{PublicParameters, Query},
-    params::Params,
-};
-use std::collections::HashMap;
+use crate::keyword_pir::{Credential, CredentialId, KeywordPirDatabase, PublicKey};
+use crate::tree_pir::database::TreePirDatabase;
 use std::ffi::OsStr;
 
-
-pub struct Database {
-    tree: MerkleTree,
-    tree_coloring: TreeColoring,
-    index_mappings: HashMap<CredentialId, Credential>,
-
-    // Spiral Parameters
-    spiral_params: Params,
-    sub_databases: Vec<SpiralDb<{size_of::<MerkleHash>()}>>, // First index is the color of the sub-database, second index is sub-database index
+pub struct Server {
+    tree_db: TreePirDatabase,
+    keyword_db: KeywordPirDatabase
+    // TODO: add in a vector of cached public parameters to reduce network costs
 }
 
-impl Database {
+impl Server {
     /// Creates a database from the given list of user credentials.
     /// The leaves of the tree maintain the ordering of the provided vector
     pub fn from_creds(mut users: Vec<(CredentialId, PublicKey)>) -> Self {
@@ -58,36 +45,26 @@ impl Database {
         // Database::from_creds(users)
     }
 
-
-
     /// Adds a user to the database
     pub fn add_user(&mut self, cred_id: CredentialId, public_key: PublicKey) {
-        todo!()
+        let old_height = self.tree_db.get_height();
+        let insertion_idx = self.tree_db.add_user(public_key);
+        let new_height = self.tree_db.get_height();
 
-        // // println!("insertion leaf index is {}", tree_leaf_idx);
-        // self.index_mappings.insert(
-        //     cred_id,
-        //     Credential {
-        //         tree_leaf_idx,
-        //         public_key,
-        //     },
-        // );
+        if old_height != new_height {
+            self.keyword_db.rescale_table(new_height);
+        }
+
+        self.keyword_db.insert_user(Credential::new(insertion_idx, public_key, cred_id));
     }
 
     /// Removes a user, given their credential ID. If the credential is not in the tree, does nothing.
     pub fn remove(&mut self, cred_id: &CredentialId) {
-        todo!()
-        // let dict_item = self.index_mappings.get(cred_id);
-
-        // if dict_item.is_none() {
-        //     return;
-        // }
+        let removal = self.keyword_db.remove_user(cred_id);
+        if let Some(leaf_idx) = removal {
+            self.tree_db.remove(leaf_idx);
+        }
     }
-
-    pub fn get_cred_mappings(&self) -> &HashMap<CredentialId, Credential> {
-        &self.index_mappings
-    }
-
 
     // TODO: is it better to create functionality for serialization?
     pub fn from_file(_filepath: &OsStr) -> Self {
@@ -98,6 +75,10 @@ impl Database {
         todo!()
     }
 
+    pub fn process_tree_pir_request() {
+        todo!()
+    }
+
     pub fn process_keyword_pir_request() {
         todo!()
     }
@@ -105,57 +86,53 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::File;
     use super::*;
-    use crate::spiral_db_utils::get_spiral_params;
-    use crate::{client::*, merkle_hash, profile_func};
+    use crate::{profile_func};
     use pprof::ProfilerGuard;
-    use sha2::{Digest, Sha256};
-    use spiral_rs::client::Client as SpiralClient;
-
+    use std::fs::File;
 
     // -------------------------------------------
     // ------------------ Tests ------------------
     // -------------------------------------------
 
-
     #[test]
     fn find_network_costs() {
-        for height in [20, 22, 24, 26] {
-            let params = get_spiral_params(height);
-            let mut spiral_client = SpiralClient::init(&params);
-            let public_params = spiral_client.generate_keys();
+        todo!()
+        // for height in [20, 22, 24, 26] {
+        //     let params = get_spiral_params(height);
+        //     let mut spiral_client = SpiralClient::init(&params);
+        //     let public_params = spiral_client.generate_keys();
 
-            let query_bytes = public_params.serialize().len() + params.query_bytes() * height;
-            println!(
-                "public parameters for height {} require {} bytes",
-                height,
-                public_params.serialize().len()
-            );
-            println!(
-                "sub-database queries for height {} require {} bytes",
-                height,
-                params.query_bytes() * height
-            );
-            println!("query for height {} requires {} bytes", height, query_bytes);
+        //     let query_bytes = public_params.serialize().len() + params.query_bytes() * height;
+        //     println!(
+        //         "public parameters for height {} require {} bytes",
+        //         height,
+        //         public_params.serialize().len()
+        //     );
+        //     println!(
+        //         "sub-database queries for height {} require {} bytes",
+        //         height,
+        //         params.query_bytes() * height
+        //     );
+        //     println!("query for height {} requires {} bytes", height, query_bytes);
 
-            let query = spiral_client.generate_query(0);
-            let sub_db: SpiralDb<{size_of::<MerkleHash>()}> = SpiralDb::from_items(&params, &vec![]);
-            let response = sub_db.process_query(&params, &public_params, &query);
+        //     let query = spiral_client.generate_query(0);
+        //     let sub_db: SpiralDb<{ size_of::<MerkleHash>() }> =
+        //         SpiralDb::from_items(&params, &vec![]);
+        //     let response = sub_db.process_query(&params, &public_params, &query);
 
-            let response_bytes = response.len() * height;
-            println!(
-                "response for height {} requires {} bytes",
-                height, response_bytes
-            );
-            println!(
-                "total network costs for height {} are {} bytes",
-                height,
-                query_bytes + response_bytes
-            );
-        }
+        //     let response_bytes = response.len() * height;
+        //     println!(
+        //         "response for height {} requires {} bytes",
+        //         height, response_bytes
+        //     );
+        //     println!(
+        //         "total network costs for height {} are {} bytes",
+        //         height,
+        //         query_bytes + response_bytes
+        //     );
+        // }
     }
-
 
     #[test]
     fn test_database_rescaling() {
@@ -184,7 +161,7 @@ mod tests {
     #[test]
     fn profile_db_mutations() {
         let height = 20;
-        let mut db = Database::random_db((1 << height) - 1);
+        let mut db = Server::random_db((1 << height) - 1);
 
         // let to_remove = db.index_mappings.iter().map(|(id, _)| id.clone()).next().unwrap();
         // profile_func!("db_removal", db.remove(&to_remove));

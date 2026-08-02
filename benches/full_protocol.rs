@@ -20,7 +20,7 @@ fn treepir_query(c: &mut Criterion) {
 
     for height in TEST_RANGE {
         let max_idx = 1 << height;
-        let db = Database::random_db(max_idx);
+        let db = Server::random_db(max_idx);
 
         // Client Setup
         let params = get_spiral_params_client(height);
