@@ -402,6 +402,10 @@ pub mod database {
             todo!()
         }
 
+        pub fn get_height(&self) -> usize {
+            self.tree.get_height()
+        }
+
         pub fn from_keys(public_keys: Vec<PublicKey>) -> Self {
             let tree = MerkleTree::from_leaves(&public_keys); // Sets up Merkle tree
             let tree_coloring = get_tree_coloring(tree.get_height()); // TreePIR coloring

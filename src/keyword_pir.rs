@@ -67,12 +67,16 @@ impl Default for Credential {
     }
 }
 
-/// Performes the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound)
+/// Performs the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound)
 pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
     todo!()
 }
 
 impl Credential {
+    pub fn new(leaf_idx: usize, public_key: PublicKey, cred_id: CredentialId) -> Self {
+        Credential {leaf_idx, public_key, cred_id}
+    }
+
     /// Returns the bits of cred_id that will be put in kpir_bits
     pub fn cred_id_bits(&self, params: &CuckooKpirParams) ->  usize{
         assert!(params.cred_id_bits_to_include < 64);
@@ -97,7 +101,7 @@ impl Credential {
 
 
 /// TODO: serialization and deserialization
-struct KpirQuery<'a> {
+pub struct KpirQuery<'a> {
     table_queries: Vec<Query<'a>>,
     pub_params: PublicParameters<'a> //TODO: reuse parameters passed over from TreePIR
 }
@@ -122,10 +126,10 @@ pub struct CuckooHashTable {
 }
 
 /// Used to keep track of which elements in the cuckoo hash table have been modified
-pub struct Update {
+pub struct TableUpdate {
     table: usize,
     bucket: usize,
-    item: usize // Index with 
+    item: usize // Index within the bucket
 }
 
 impl CuckooHashTable {
@@ -141,11 +145,15 @@ impl CuckooHashTable {
         Self { params, tables, stash }
     }
 
-    pub fn insert(cred: Credential) {
+    /// Returns a list of the table entries that have been updated, so the associated spiral databases can be modified
+    pub fn insert(&mut self, cred: Credential) -> Vec<TableUpdate> {
         todo!()
     }
 
-    pub fn remove(id: CredentialId) {
+    /// Returns (index of modified table entry, removed credential)
+    /// If the item is in the stash or cannot be found, the index of the modified table entry is None
+    /// If the item cannot be found, the removed credential is None
+    pub fn remove(&mut self, id: CredentialId) -> (Option<TableUpdate>, Option<Credential>) {
         todo!()
     }
 }
@@ -157,6 +165,31 @@ pub struct KeywordPirDatabase {
 
 impl KeywordPirDatabase {
     pub fn new() -> Self {
+        todo!()
+    }
+
+    /// Generates a random database containing size credentials.
+    pub fn random_db(size: usize) -> Self {
+        todo!()
+    }
+
+    pub fn load_factor(&self) -> f64 {
+        todo!()
+    }
+
+    /// Rescales the table based on the new height of the tree
+    pub fn rescale_table(&mut self, new_height: usize) {
+        todo!()
+    }
+
+    pub fn insert_user(&mut self, cred: Credential) {
+        todo!()
+        // Do I want to report whether the insertion was successful?
+    }
+
+    /// If cred_id corresponds to a user, returns the leaf index at which that user was found. 
+    /// Otherwise, does nothing and returns None
+    pub fn remove_user(&mut self, cred_id: &CredentialId) -> Option<usize> {
         todo!()
     }
 
