@@ -3,14 +3,14 @@
 //! - Time to create and process a Keyword PIR Query, and to decode its response
 //! - Time to create a ZK proof of credential correctness, and to verify it
 
-use criterion::{criterion_group, criterion_main, Criterion, BatchSize};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use rand::RngExt;
+use spiral_rs::client::Client as SpiralClient;
 use spiral_rs::server::process_query;
+use zk_passkeys::client::*;
 use zk_passkeys::merkle_tree::MerkleHash;
 use zk_passkeys::server::*;
-use zk_passkeys::client::*;
-use zk_passkeys::spiral_db_utils::{SpiralDb};
-use spiral_rs::client::Client as SpiralClient;
+use zk_passkeys::spiral_db_utils::SpiralDb;
 
 const TEST_RANGE: [usize; 1] = [22];
 
@@ -32,9 +32,9 @@ fn treepir_query(c: &mut Criterion) {
         // Client Setup Benchmarking
         group.bench_function("query_gen", |b| {
             b.iter_batched(
-                || rng.random_range(0..max_idx), 
+                || rng.random_range(0..max_idx),
                 |leaf_idx| client.make_treepir_query(leaf_idx),
-                BatchSize::SmallInput
+                BatchSize::SmallInput,
             )
         });
 
@@ -46,7 +46,7 @@ fn treepir_query(c: &mut Criterion) {
                     client.make_treepir_query(leaf_idx)
                 },
                 |query| db.process_tree_pir_query(query),
-                BatchSize::LargeInput
+                BatchSize::LargeInput,
             )
         });
 
@@ -57,9 +57,7 @@ fn treepir_query(c: &mut Criterion) {
         // Response Processing Benchmarking
         group.bench_function("decode", |b| {
             b.iter_batched(
-                || {
-                    response.clone()
-                },
+                || response.clone(),
                 |response| client.parse_treepir_response(response),
                 BatchSize::LargeInput,
             )
@@ -72,10 +70,11 @@ fn treepir_query(c: &mut Criterion) {
 ///   (ex ~50GB for 2^26 users), so this test only generates and measures the cost of one query.
 fn tree_pir_sub_db_simulation(c: &mut Criterion) {
     for height in TEST_RANGE {
-        let params = get_spiral_params_client(height);        
-        let sub_db: SpiralDb<{size_of::<MerkleHash>()}> = SpiralDb::from_items(&params, &vec![]);
+        let params = get_spiral_params_client(height);
+        let sub_db: SpiralDb<{ size_of::<MerkleHash>() }> = SpiralDb::from_hashes(&params, &vec![]);
 
-        let mut group = c.benchmark_group(format!("TreePIR sub-database query for height {}", height));
+        let mut group =
+            c.benchmark_group(format!("TreePIR sub-database query for height {}", height));
 
         // Client Setup Benchmarking
 

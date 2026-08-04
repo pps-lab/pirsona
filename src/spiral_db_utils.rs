@@ -1,7 +1,13 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
-use crate::merkle_tree::MerkleHash;
+use crate::{keyword_pir::{CuckooKpirParams, KpirTable}, merkle_tree::MerkleHash};
 use spiral_rs::{
-    aligned_memory::{AlignedMemory, AlignedMemory64}, arith::{log2_ceil, recenter_mod}, client::{PublicParameters, Query}, params::Params, poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt_alloc, to_ntt}, server::{PACKED_OFFSET_2, process_query}, util::{calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits},
+    aligned_memory::{AlignedMemory, AlignedMemory64},
+    arith::{log2_ceil, recenter_mod},
+    client::{PublicParameters, Query},
+    params::Params,
+    poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt_alloc, to_ntt},
+    server::{PACKED_OFFSET_2, process_query},
+    util::{calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits},
 };
 
 pub const HEIGHT_20: &'static str = r#"
@@ -122,12 +128,12 @@ pub fn get_query_idx(params: &Params, item_size: usize, sub_db_idx: usize) -> us
     sub_db_idx / items_per_ctxt(params, item_size)
 }
 
-pub fn extract_item_from_response<const N: usize>(
+pub fn extract_hash_from_response(
     params: &Params,
     spiral_pir_response: &Vec<u8>,
     sub_db_idx: usize,
-) -> [u8; N] {
-    let hashes_per_db_item = items_per_ctxt(params, N);
+) -> MerkleHash {
+    let hashes_per_db_item = items_per_ctxt(params, size_of::<MerkleHash>());
     let mut sub_location = sub_db_idx % hashes_per_db_item; // Index of the hash within the database item
 
     let rows = params.instances * params.n;
@@ -151,6 +157,12 @@ pub fn extract_item_from_response<const N: usize>(
         .unwrap()
 }
 
+// pub fn extract_bucket_from_response(
+//     params: &Params,
+//     cuckoo_prams: &CuckooKpirParams,
+    
+// )
+
 /// Undoes the centering Spiral applies to raw data
 fn uncenter_mod(val: u64, small_modulus: u64, large_modulus: u64) -> u64 {
     if val > small_modulus {
@@ -163,14 +175,14 @@ fn uncenter_mod(val: u64, small_modulus: u64, large_modulus: u64) -> u64 {
     }
 }
 
-/// A database that can be queried by Spiral. N represents the size of each item in the database
-pub struct SpiralDb<const N: usize> {
+/// A database that can be queried by Spiral.
+pub struct SpiralDb {
     db: AlignedMemory64,
 }
 
-impl<const N: usize> SpiralDb<N> {
+impl SpiralDb {
     // Sets up an empty database with the size specified by params
-    pub fn make_empty(params: &Params) -> SpiralDb<N> {
+    pub fn make_empty(params: &Params) -> SpiralDb {
         let instances = params.instances;
         let trials = params.n * params.n;
         let dim0 = 1 << params.db_dim_1;
@@ -180,7 +192,7 @@ impl<const N: usize> SpiralDb<N> {
 
         let db = AlignedMemory64::new(db_size_words);
 
-        SpiralDb {db}
+        SpiralDb { db }
     }
 
     pub fn len(&self) -> usize {
@@ -189,7 +201,14 @@ impl<const N: usize> SpiralDb<N> {
 
     /// Retrieves the polynomial stored in the database at the given row, col, ii and j offsets.
     /// Will return this as a 1 by 1 PolyMatrix
-    fn get_poly<'a>(&self, params: &'a Params, row: usize, col: usize, ii: usize, j: usize) -> PolyMatrixNTT<'a> {
+    fn get_poly<'a>(
+        &self,
+        params: &'a Params,
+        row: usize,
+        col: usize,
+        ii: usize,
+        j: usize,
+    ) -> PolyMatrixNTT<'a> {
         let rows = params.instances * params.n;
         let cols = params.n;
         let dim0 = 1 << params.db_dim_1;
@@ -213,7 +232,15 @@ impl<const N: usize> SpiralDb<N> {
     }
 
     /// Sets a polynomial at the provided index within the database. Polynomial input provided as a 1 by 1 PolyMatrixNTT
-    fn set_poly(&mut self, params: &Params, poly: &PolyMatrixNTT, row: usize, col: usize, ii: usize, j: usize) {
+    fn set_poly(
+        &mut self,
+        params: &Params,
+        poly: &PolyMatrixNTT,
+        row: usize,
+        col: usize,
+        ii: usize,
+        j: usize,
+    ) {
         assert!(poly.rows == 1);
         assert!(poly.cols == 1);
 
@@ -235,9 +262,9 @@ impl<const N: usize> SpiralDb<N> {
     }
 
     /// Sets the memory in db corresponding to the data at the index to be the specified hash. Assumes index is a valid index within the database
-    pub fn set_item_at_idx(&mut self, params: &Params, item: [u8; N], item_idx: usize) {
+    pub fn set_hash_at_idx(&mut self, params: &Params, item: MerkleHash, item_idx: usize) {
         // Computing sub-indices
-        let hashes_per_db_item = items_per_ctxt(params, N);
+        let hashes_per_db_item = items_per_ctxt(params, size_of::<MerkleHash>());
         let db_item_idx = item_idx / hashes_per_db_item;
         let mut sub_location = item_idx % hashes_per_db_item; // Index of the polynomial within the database item
 
@@ -275,11 +302,7 @@ impl<const N: usize> SpiralDb<N> {
         // Puts all of the plaintext bits of the relevant coefficients into one slice
         let mut bit_offs = 0;
         for z in starting_coeff..=ending_coeff {
-            let val = uncenter_mod(
-                db_item_raw.data[z],
-                params.pt_modulus,
-                params.modulus,
-            );
+            let val = uncenter_mod(db_item_raw.data[z], params.pt_modulus, params.modulus);
             write_arbitrary_bits(data_slice, val, bit_offs, p_bits);
             bit_offs += p_bits;
         }
@@ -306,8 +329,58 @@ impl<const N: usize> SpiralDb<N> {
         self.set_poly(params, &db_item_ntt, row, col, ii, j);
     }
 
+
+    pub fn from_kpir_table(params: &Params, cuckoo_params: &CuckooKpirParams, items: &KpirTable) -> SpiralDb {
+        let rows = params.instances * params.n;
+        let cols = params.n;
+        let p_bits = log2_ceil(params.pt_modulus) as usize;
+        let bytes_per_poly = params.poly_len * p_bits / 8;
+
+        let kpir_buckets_per_db_item = items_per_ctxt(&params, cuckoo_params.bits_per_bucket());
+        let kpir_entry_len = cuckoo_params.kpir_entry_bits();
+
+        // First constructs an iterator over database items, then flattens that into an iterator over polynomials
+        let packed_iter = items
+            .as_slice()
+            .chunks(kpir_buckets_per_db_item)
+            .map(|buckets| {
+                let mut buf = vec![0u8; params.item_size() + 64];
+                for (i, bucket) in buckets.iter().enumerate() {
+                    let mut bit_offs = i * &cuckoo_params.bits_per_bucket();
+                    for item in bucket {
+                        write_arbitrary_bits(&mut buf, item.to_kpir_entry(cuckoo_params), bit_offs, kpir_entry_len);
+                    }
+                    bit_offs += kpir_entry_len;
+                }
+                // TODO: figure out how to generate the individual polys without having to call.to_vec()
+                let polys: Vec<Vec<u8>> = buf.chunks_exact(bytes_per_poly).map(|poly|poly.to_vec()).collect();
+                polys
+            })
+            .flatten();
+        
+        Self::from_packed_data_iterator(params,packed_iter)
+    }
+
     /// Makes a database with the given hashes. No guarantees for what the data outside of the provided hashes will be.
-    pub fn from_items(params: &Params, items: &Vec<[u8; N]>) -> SpiralDb<N> {
+    pub fn from_hashes(params: &Params, items: &Vec<MerkleHash>) -> SpiralDb {
+        let rows = params.instances * params.n;
+        let cols = params.n;
+        let hashes_per_db_item = items_per_ctxt(&params, size_of::<MerkleHash>());
+        let hashes_per_poly = hashes_per_db_item / rows / cols;
+
+        let packed_iter = items
+            .as_slice()
+            .chunks(hashes_per_poly)
+            .map(|chunk| {
+                let buffer: Vec<u8>  = chunk.iter().flatten().map(|byte| byte.clone()).collect();
+                buffer
+            });
+
+        Self::from_packed_data_iterator(params,packed_iter)
+    }
+
+    pub fn from_packed_data_iterator<'a, I>(params: &Params, packed_data: I) -> SpiralDb
+    where I: Iterator<Item = Vec<u8>> {
         // Variable setup
         let rows = params.instances * params.n;
         let cols = params.n;
@@ -317,34 +390,18 @@ impl<const N: usize> SpiralDb<N> {
         let db_size_words = rows * cols * num_items * params.poly_len;
         let db = AlignedMemory::new(db_size_words);
 
-        let mut result = SpiralDb {db};
+        let mut result = SpiralDb { db };
 
-        let hashes_per_db_item = items_per_ctxt(&params, N);
-        let hashes_per_poly = hashes_per_db_item / rows / cols;
         let p_bits = log2_ceil(params.pt_modulus) as usize;
 
-        let mut hash_idx = 0;
-
-        let num_polys = items.len().div_ceil(hashes_per_poly); // Number of polynomials we have to pack into the database.
-        for _ in 0..num_polys {
-            let mut hash_bytes = vec![0u8; (params.poly_len * p_bits).div_ceil(8) + 64]; // TODO: figure out if I can get rid of the +64 while still using read_arbitrary_bits
-
-            // ------------- Collects all the hash data for this polynomial -------------
-            let mut hash_bytes_idx = 0;
-            for _ in 0..hashes_per_poly.min(items.len() - hash_idx) {
-                for byte in items[hash_idx] {
-                    hash_bytes[hash_bytes_idx] = byte;
-                    hash_bytes_idx += 1;
-                }
-                hash_idx += 1;
-            }
-
-            // ------------- Reads from the hash back into the coefficients of a polynomial -------------
+        let mut poly_loc = 0;
+        for poly_ptxt_bytes in packed_data {
+            // ------------- Reads from the packed data back into the coefficients of a polynomial -------------
             let mut poly_raw = PolyMatrixRaw::zero(params, 1, 1);
 
             let mut bit_offs = 0;
             for z in 0..params.poly_len {
-                let val = read_arbitrary_bits(&hash_bytes, bit_offs, p_bits);
+                let val = read_arbitrary_bits(&poly_ptxt_bytes, bit_offs, p_bits);
                 poly_raw.data[z] = recenter_mod(val, params.pt_modulus, params.modulus);
                 bit_offs += p_bits;
             }
@@ -353,8 +410,6 @@ impl<const N: usize> SpiralDb<N> {
             let poly_ntt = poly_raw.ntt();
 
             // Computes indices for where to place the polynomial
-            let poly_loc = (hash_idx - 1) / hashes_per_poly;
-
             let db_item_idx = poly_loc / rows / cols;
             let col = poly_loc % cols;
             let row = (poly_loc / cols) % rows;
@@ -363,23 +418,32 @@ impl<const N: usize> SpiralDb<N> {
 
             // ------------- Writes polynomial back into the database -------------
             result.set_poly(params, &poly_ntt, row, col, ii, j);
+
+
+            poly_loc += 1;
         }
 
         result
     }
 
-    pub fn process_query(&self, params: &Params, client_params: &PublicParameters, query: &Query) -> Vec<u8> {
+    pub fn process_query(
+        &self,
+        params: &Params,
+        client_params: &PublicParameters,
+        query: &Query,
+    ) -> Vec<u8> {
         process_query(params, client_params, query, self.db.as_slice())
     }
 }
 
-impl <const N: usize> PartialEq for SpiralDb<N> {
+impl PartialEq for SpiralDb {
     fn eq(&self, other: &Self) -> bool {
         self.db.as_slice() == other.db.as_slice()
     }
 }
 
-#[macro_export] macro_rules! profile_func {
+#[macro_export]
+macro_rules! profile_func {
         ($s:literal, $c:expr) => {
 
             // Starts profiler
@@ -412,7 +476,7 @@ mod test {
     fn test_get_and_set_poly() {
         let params = &get_spiral_params(20);
 
-        let mut db: SpiralDb<{size_of::<MerkleHash>()}> = SpiralDb::make_empty(params);
+        let mut db = SpiralDb::make_empty(params);
         let mut poly = PolyMatrixRaw::zero(params, 1, 1);
         for z in 0..params.poly_len {
             poly.data[z] = z as u64;
@@ -452,7 +516,8 @@ mod test {
 
             // Checks that each sub-database is large enough to store the required number of Merkle hashes
             let required_hashes: usize = ((1 << (height + 1)) - 2 as usize).div_ceil(height); // Maximum number of hashes in any sub-database
-            let storable_hashes = items_per_ctxt(&params, size_of::<MerkleHash>()) * (1 << (params.db_dim_1 + params.db_dim_2));
+            let storable_hashes = items_per_ctxt(&params, size_of::<MerkleHash>())
+                * (1 << (params.db_dim_1 + params.db_dim_2));
             assert!(
                 required_hashes < storable_hashes,
                 "{} !< {}",
@@ -502,7 +567,7 @@ mod test {
         let mut hashes: Vec<[u8; 32]> = Vec::with_capacity(hashes_per_item);
         for i in 0..hashes_per_item {
             hashes.push([i as u8; 32]);
-            db.set_item_at_idx(&params, hashes[i], i);
+            db.set_hash_at_idx(&params, hashes[i], i);
         }
 
         // Initializes a Spiral client & retrieves response
@@ -513,8 +578,12 @@ mod test {
         let processed_response = client.decode_response(&spiral_pir_response);
 
         for i in 0..hashes_per_item {
-            let hash_from_response = extract_item_from_response(&params, &processed_response, i);
-            assert_eq!(hash_from_response, hashes[i], "Retrieved hashes differ at index {}", i);
+            let hash_from_response = extract_hash_from_response(&params, &processed_response, i);
+            assert_eq!(
+                hash_from_response, hashes[i],
+                "Retrieved hashes differ at index {}",
+                i
+            );
         }
     }
 
@@ -544,7 +613,7 @@ mod test {
             hashes.push([i as u8; 32]);
         }
 
-        let db = SpiralDb::from_items(&params, &hashes);
+        let db = SpiralDb::from_hashes(&params, &hashes);
 
         // Initializes a Spiral client & retrieves response
         let mut client = SpiralClient::init(&params);
@@ -554,7 +623,7 @@ mod test {
         let processed_response = client.decode_response(&spiral_pir_response);
 
         for i in 0..hashes_per_item {
-            let hash_from_response = extract_item_from_response(&params, &processed_response, i);
+            let hash_from_response = extract_hash_from_response(&params, &processed_response, i);
             assert_eq!(
                 hash_from_response, hashes[i],
                 "Retrieved hashes differ at index {}",
@@ -615,14 +684,14 @@ mod test {
             hashes.push([i as u8; 32]);
         }
 
-        let make_db = SpiralDb::from_items(&params, &hashes);
+        let make_db = SpiralDb::from_hashes(&params, &hashes);
 
         let mut hashes_copy = hashes.clone();
         hashes_copy.resize(64, [0; 32]);
-        let mut set_db = SpiralDb::from_items(&params, &hashes_copy);
+        let mut set_db = SpiralDb::from_hashes(&params, &hashes_copy);
 
         for i in 64..num_hashes {
-            set_db.set_item_at_idx(&params, hashes[i], i);
+            set_db.set_hash_at_idx(&params, hashes[i], i);
         }
 
         let make_poly = from_ntt_alloc(&make_db.get_poly(&params, 0, 0, 1, 0));
@@ -631,7 +700,11 @@ mod test {
         assert_eq!(make_poly.data.as_slice(), set_poly.data.as_slice());
 
         for i in 0..make_db.db.len() {
-            assert_eq!(make_db.db[i], set_db.db[i], "{} != {} at index {}", make_db.db[i], set_db.db[i], i);
+            assert_eq!(
+                make_db.db[i], set_db.db[i],
+                "{} != {} at index {}",
+                make_db.db[i], set_db.db[i], i
+            );
         }
     }
 }

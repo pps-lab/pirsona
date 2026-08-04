@@ -7,16 +7,16 @@ type Color = usize;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SubDbIdx {
     pub color: Color,
-    pub idx: usize
+    pub idx: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct NumColor {
     num_left: usize,
-    color: Color
+    color: Color,
 }
-type ColorSequence = Vec<NumColor>;     // Color, number left
-pub type TreeColoring = Vec<SubDbIdx>;  // Since the root has no color, this starts at the left child of the root
+type ColorSequence = Vec<NumColor>; // Color, number left
+pub type TreeColoring = Vec<SubDbIdx>; // Since the root has no color, this starts at the left child of the root
 pub type ColorIndices = Vec<usize>; // Indices for each color
 
 //-------------------------------
@@ -24,18 +24,24 @@ pub type ColorIndices = Vec<usize>; // Indices for each color
 //-------------------------------
 
 /// Returns a balanced, feasible, and sorted ColorSequence for a tree with the given height, which uses the colors 0 to height-1
-fn get_color_seq(height: usize) -> ColorSequence{
+fn get_color_seq(height: usize) -> ColorSequence {
     let num_nodes: usize = (1 << (height + 1)) - 2;
-    let color_small_num = num_nodes/height;
+    let color_small_num = num_nodes / height;
     let num_nodes_large_color = num_nodes - color_small_num * height;
 
     let mut seq: ColorSequence = Vec::with_capacity(height);
     for i in 0..height - num_nodes_large_color {
-        seq.push(NumColor { color: i, num_left: color_small_num });
+        seq.push(NumColor {
+            color: i,
+            num_left: color_small_num,
+        });
     }
 
     for i in height - num_nodes_large_color..height {
-        seq.push(NumColor { color: i , num_left: color_small_num + 1});
+        seq.push(NumColor {
+            color: i,
+            num_left: color_small_num + 1,
+        });
     }
 
     seq
@@ -48,27 +54,45 @@ fn get_color_seq(height: usize) -> ColorSequence{
 /// This algorithm splits a (sorted) h-feasible sequence into two (sorted) (h−1)-feasible ones,
 ///  which will be used for coloring the subtrees (h ≥ 2). This "consumes" two colors.
 /// Same algorithm as the paper and TreePIR's implementation
-fn feasible_split(seq: ColorSequence) -> (ColorSequence, ColorSequence){
-    if seq.len() <= 1 {panic!("Input to feasible_split has length {}, which is too small", seq.len());}
+fn feasible_split(seq: ColorSequence) -> (ColorSequence, ColorSequence) {
+    if seq.len() <= 1 {
+        panic!(
+            "Input to feasible_split has length {}, which is too small",
+            seq.len()
+        );
+    }
 
     let mut left_seq: ColorSequence = Vec::with_capacity(seq.len() - 1);
     let mut right_seq: ColorSequence = Vec::with_capacity(seq.len() - 1);
 
     // First 1 or 2 colors are assigned manually
-    let (assigned, mut left_sum, mut right_sum) = if seq[0].num_left == 2 { // None of the first color will be left
+    let (assigned, mut left_sum, mut right_sum) = if seq[0].num_left == 2 {
+        // None of the first color will be left
         let round_down = seq[1].num_left >> 1;
         let round_up = round_down + (seq[1].num_left % 2);
 
-        left_seq.push(NumColor { num_left: round_down, color: seq[1].color});
-        right_seq.push(NumColor { num_left: round_up, color: seq[1].color});
+        left_seq.push(NumColor {
+            num_left: round_down,
+            color: seq[1].color,
+        });
+        right_seq.push(NumColor {
+            num_left: round_up,
+            color: seq[1].color,
+        });
 
         (1, round_down, round_up)
     } else {
         // We use up one of the first color and one of the second color
         let left_first = seq[1].num_left - 1;
         let right_first = seq[0].num_left - 1;
-        left_seq.push(NumColor { num_left: left_first, color: seq[1].color});
-        right_seq.push(NumColor { num_left: right_first, color: seq[0].color});
+        left_seq.push(NumColor {
+            num_left: left_first,
+            color: seq[1].color,
+        });
+        right_seq.push(NumColor {
+            num_left: right_first,
+            color: seq[0].color,
+        });
 
         if seq.len() == 2 {
             (1, left_first, right_first)
@@ -76,28 +100,46 @@ fn feasible_split(seq: ColorSequence) -> (ColorSequence, ColorSequence){
             let second_entry_total = seq[2].num_left + seq[0].num_left - seq[1].num_left;
             let round_down = second_entry_total >> 1;
             let round_up = round_down + (second_entry_total % 2);
-            
+
             let left_second = round_up;
             let right_second = seq[1].num_left - seq[0].num_left + round_down;
 
-            left_seq.push(NumColor { num_left:left_second, color: seq[2].color});
-            right_seq.push(NumColor { num_left: right_second, color: seq[2].color});
+            left_seq.push(NumColor {
+                num_left: left_second,
+                color: seq[2].color,
+            });
+            right_seq.push(NumColor {
+                num_left: right_second,
+                color: seq[2].color,
+            });
 
             (2, left_first + left_second, right_first + right_second)
         }
     };
 
     // Assigns the remaining colors in the sequence
-    for i in assigned+1 .. seq.len() {
+    for i in assigned + 1..seq.len() {
         let round_down = seq[i].num_left >> 1;
         let round_up = round_down + (seq[i].num_left % 2);
 
         if left_sum < right_sum {
-            left_seq.push(NumColor {num_left: round_up, color: seq[i].color} );
-            right_seq.push(NumColor { num_left: round_down, color: seq[i].color});
+            left_seq.push(NumColor {
+                num_left: round_up,
+                color: seq[i].color,
+            });
+            right_seq.push(NumColor {
+                num_left: round_down,
+                color: seq[i].color,
+            });
         } else {
-            left_seq.push(NumColor { num_left: round_down, color: seq[i].color});
-            right_seq.push(NumColor { num_left: round_up, color: seq[i].color});
+            left_seq.push(NumColor {
+                num_left: round_down,
+                color: seq[i].color,
+            });
+            right_seq.push(NumColor {
+                num_left: round_up,
+                color: seq[i].color,
+            });
         }
 
         // Updates sums
@@ -117,37 +159,77 @@ fn feasible_split(seq: ColorSequence) -> (ColorSequence, ColorSequence){
 //------------------------------------------------
 
 pub mod server_coloring {
-    use crate::tree_pir::{ColorSequence, SubDbIdx, TreeColoring, feasible_split, get_color_seq, swapped_idx, ColorIndices};
+    use crate::tree_pir::{
+        ColorIndices, ColorSequence, SubDbIdx, TreeColoring, feasible_split, get_color_seq,
+        swapped_idx,
+    };
 
     /// Uses original feasible_split function
-    fn color_splitting_recursive (root_node_idx: usize, height: usize, color_seq: ColorSequence,
-        color_indices: &mut ColorIndices, tree_coloring: &mut TreeColoring) { //color_indices stores the sub-database indices so far for each color.
-        if height <= 0 {return;}
+    fn color_splitting_recursive(
+        root_node_idx: usize,
+        height: usize,
+        color_seq: ColorSequence,
+        color_indices: &mut ColorIndices,
+        tree_coloring: &mut TreeColoring,
+    ) {
+        //color_indices stores the sub-database indices so far for each color.
+        if height <= 0 {
+            return;
+        }
 
         let left_child = root_node_idx << 1;
         let right_child = left_child + 1;
 
-        // Finds the desired colors for children 
+        // Finds the desired colors for children
         let left_color = color_seq[0].color;
-        let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
+        let right_color = if color_seq[0].num_left == 2 {
+            color_seq[0].color
+        } else {
+            color_seq[1].color
+        };
 
-        if height == 1 { // This is the final level coloring 
-            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+        if height == 1 {
+            // This is the final level coloring
+            tree_coloring[swapped_idx(left_child) - 2] = SubDbIdx {
+                color: left_color,
+                idx: color_indices[left_color],
+            };
             color_indices[left_color] += 1;
-            
-            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+
+            tree_coloring[swapped_idx(right_child) - 2] = SubDbIdx {
+                color: right_color,
+                idx: color_indices[right_color],
+            };
             color_indices[right_color] += 1;
         } else {
             let (left_seq, right_seq) = feasible_split(color_seq);
-            color_splitting_recursive(left_child, height-1, left_seq, color_indices, tree_coloring);
+            color_splitting_recursive(
+                left_child,
+                height - 1,
+                left_seq,
+                color_indices,
+                tree_coloring,
+            );
 
-            tree_coloring[swapped_idx(left_child)-2] = SubDbIdx { color: left_color, idx: color_indices[left_color]};
+            tree_coloring[swapped_idx(left_child) - 2] = SubDbIdx {
+                color: left_color,
+                idx: color_indices[left_color],
+            };
             color_indices[left_color] += 1;
-            
-            tree_coloring[swapped_idx(right_child)-2] = SubDbIdx { color: right_color, idx: color_indices[right_color]};
+
+            tree_coloring[swapped_idx(right_child) - 2] = SubDbIdx {
+                color: right_color,
+                idx: color_indices[right_color],
+            };
             color_indices[right_color] += 1;
 
-            color_splitting_recursive(right_child, height-1, right_seq, color_indices, tree_coloring);
+            color_splitting_recursive(
+                right_child,
+                height - 1,
+                right_seq,
+                color_indices,
+                tree_coloring,
+            );
         }
     }
 
@@ -155,7 +237,7 @@ pub mod server_coloring {
         let color_seq = get_color_seq(height);
 
         let len = (1 << (height + 1)) - 2;
-        let mut tree_coloring: TreeColoring = vec![SubDbIdx {color: 0, idx: 0}; len];
+        let mut tree_coloring: TreeColoring = vec![SubDbIdx { color: 0, idx: 0 }; len];
         let mut color_indices = vec![0; color_seq.len()];
 
         color_splitting_recursive(1, height, color_seq, &mut color_indices, &mut tree_coloring);
@@ -164,65 +246,93 @@ pub mod server_coloring {
 
     #[cfg(test)]
     mod tests {
+        use super::{super::*, *};
         use crate::profile_func;
         use pprof::ProfilerGuard;
-        use std::fs::File;
-        use super::{*, super::*};
         use std::collections::HashMap;
+        use std::fs::File;
 
         fn is_feasible(seq: &ColorSequence) -> bool {
             let mut sorted_seq: ColorSequence = seq.clone();
             sorted_seq.sort_by(|a, b| a.num_left.cmp(&b.num_left));
-            
+
             let mut sum = 0;
             for i in 0..sorted_seq.len() {
                 sum += sorted_seq[i].num_left;
-                if sum < (2 << (i+1)) - 2 { return false; }
+                if sum < (2 << (i + 1)) - 2 {
+                    return false;
+                }
             }
 
-            if sum != (2 << sorted_seq.len()) - 2 {return false; }
+            if sum != (2 << sorted_seq.len()) - 2 {
+                return false;
+            }
 
             return true;
         }
 
-        fn is_balanced_seq (seq: &ColorSequence) -> bool {
+        fn is_balanced_seq(seq: &ColorSequence) -> bool {
             let max = seq.iter().fold(0, |acc, a| usize::max(acc, a.num_left));
-            let min = seq.iter().fold(usize::max_value(), |acc, a| usize::min(acc, a.num_left));
+            let min = seq
+                .iter()
+                .fold(usize::max_value(), |acc, a| usize::min(acc, a.num_left));
 
-            seq.len() > 0 && max - min <= 1 
+            seq.len() > 0 && max - min <= 1
         }
 
-        fn is_balanced_coloring (coloring: &TreeColoring) -> bool {
+        fn is_balanced_coloring(coloring: &TreeColoring) -> bool {
             let mut num_per_color: HashMap<Color, usize> = HashMap::new();
 
             for sub_idx in coloring {
-                num_per_color.entry(sub_idx.color).and_modify(|acc| *acc+=1).or_insert(1);
+                num_per_color
+                    .entry(sub_idx.color)
+                    .and_modify(|acc| *acc += 1)
+                    .or_insert(1);
             }
 
-            let seq: ColorSequence = num_per_color.iter().map(|(c, n)| NumColor {color: *c, num_left: *n}).collect();
+            let seq: ColorSequence = num_per_color
+                .iter()
+                .map(|(c, n)| NumColor {
+                    color: *c,
+                    num_left: *n,
+                })
+                .collect();
             is_balanced_seq(&seq)
         }
 
-
-        fn is_ancestral_recursive(node_idx: usize, path_colors: Vec<bool>, coloring: &TreeColoring) -> bool {
+        fn is_ancestral_recursive(
+            node_idx: usize,
+            path_colors: Vec<bool>,
+            coloring: &TreeColoring,
+        ) -> bool {
             let node_level = usize::BITS - 1 - node_idx.leading_zeros();
-            if  (1 << (node_level + 1)) - 2 == path_colors.len() {return true;}// This is a leaf node
-            
+            if (1 << (node_level + 1)) - 2 == path_colors.len() {
+                return true;
+            } // This is a leaf node
+
             let left_child = node_idx << 1;
             let left_color = coloring[swapped_idx(left_child) - 2].color;
             let right_child = left_child + 1;
             let right_color = coloring[swapped_idx(right_child) - 2].color;
 
-            if path_colors[left_color] {return false;} // Color was already used, so this isn't ancestral
-            if path_colors[right_color] {return false;} // Color was already used, so this isn't ancestral
-            
+            if path_colors[left_color] {
+                return false;
+            } // Color was already used, so this isn't ancestral
+            if path_colors[right_color] {
+                return false;
+            } // Color was already used, so this isn't ancestral
+
             let mut left_child_coloring = path_colors.clone();
             left_child_coloring[left_color] = true;
-            if !is_ancestral_recursive(left_child, left_child_coloring, &coloring) {return false;}
+            if !is_ancestral_recursive(left_child, left_child_coloring, &coloring) {
+                return false;
+            }
 
             let mut right_child_coloring = path_colors.clone();
             right_child_coloring[right_color] = true;
-            if !is_ancestral_recursive(right_child, right_child_coloring, &coloring) {return false;}
+            if !is_ancestral_recursive(right_child, right_child_coloring, &coloring) {
+                return false;
+            }
 
             true
         }
@@ -246,7 +356,7 @@ pub mod server_coloring {
 
         #[test]
         fn test_server_side_coloring() {
-            for h in 1 .. 18 {
+            for h in 1..18 {
                 let tree_coloring = get_tree_coloring(h);
 
                 assert!(is_ancestral(&tree_coloring)); //Note: this function is slow on larger inputs
@@ -257,7 +367,7 @@ pub mod server_coloring {
         #[test]
         fn profile_server_side_coloring() {
             profile_func!("treepir_server_coloring.svg", {
-                for _ in 1 .. 100 {
+                for _ in 1..100 {
                     let _ = get_tree_coloring(std::hint::black_box(20));
                 }
             });
@@ -271,30 +381,36 @@ pub mod server_coloring {
 
 pub mod client_coloring {
     use crate::tree_pir::{ColorIndices, SubDbIdx, feasible_split, get_color_seq};
- 
+
     /// Returns a vector of the sub-database indices the client should query, in the
     ///  order of the Merkle path (starting at the root, going to the leaf)
     pub fn get_sub_indices(height: usize, leaf_idx: usize) -> Vec<SubDbIdx> {
         let mut color_seq = get_color_seq(height);
-        
+
         let mut count: ColorIndices = vec![0; height];
         let mut result = Vec::with_capacity(height);
 
         // Will give us "directions" for which directions to take to get to the leaf represented by node_idx;
         let mut remaining_path = leaf_idx.reverse_bits() >> (usize::BITS - (height as u32));
 
-        for _ in 0..height-1 {
-            // Finds the desired colors for children 
+        for _ in 0..height - 1 {
+            // Finds the desired colors for children
             let left_color = color_seq[0].color;
-            let right_color = if color_seq[0].num_left == 2 {color_seq[0].color} else {color_seq[1].color};
+            let right_color = if color_seq[0].num_left == 2 {
+                color_seq[0].color
+            } else {
+                color_seq[1].color
+            };
 
             let (left_seq, right_seq) = feasible_split(color_seq);
 
             let node_color;
-            if remaining_path % 2 == 0 { // We go left in the tree
+            if remaining_path % 2 == 0 {
+                // We go left in the tree
                 color_seq = left_seq;
                 node_color = left_color;
-            } else { // We go right in the tree
+            } else {
+                // We go right in the tree
                 for c in left_seq {
                     count[c.color] += c.num_left;
                 }
@@ -303,18 +419,27 @@ pub mod client_coloring {
                 node_color = right_color;
             }
 
-            result.push(SubDbIdx { color: node_color, idx: count[node_color]});
+            result.push(SubDbIdx {
+                color: node_color,
+                idx: count[node_color],
+            });
             remaining_path = remaining_path >> 1;
         }
 
         // For the last node, we can't call feasible_split
-        // Finds the desired colors for children 
+        // Finds the desired colors for children
         let last_color = color_seq[0].color;
 
         if remaining_path % 2 == 0 {
-            result.push(SubDbIdx { color: last_color, idx: count[last_color]});
+            result.push(SubDbIdx {
+                color: last_color,
+                idx: count[last_color],
+            });
         } else {
-            result.push(SubDbIdx { color: last_color, idx: count[last_color] + 1});
+            result.push(SubDbIdx {
+                color: last_color,
+                idx: count[last_color] + 1,
+            });
         }
 
         result
@@ -322,18 +447,18 @@ pub mod client_coloring {
 
     #[cfg(test)]
     mod tests {
-        use rand::RngExt;
-        use crate::tree_indexing::*;
-        use super::{*, super::server_coloring::*};
+        use super::{super::server_coloring::*, *};
         use crate::profile_func;
+        use crate::tree_indexing::*;
         use pprof::ProfilerGuard;
+        use rand::RngExt;
         use std::fs::File;
 
         // Returns the node indices of the items along the Merkle path (not including the root)
         fn merkle_path(height: usize, leaf_idx: usize) -> Vec<usize> {
             let mut node_idx = node_idx(leaf_idx, height);
             let mut result = Vec::with_capacity(height);
-            
+
             for _ in 0..height {
                 result.push(swapped_idx(node_idx));
                 node_idx = node_idx >> 1;
@@ -347,30 +472,34 @@ pub mod client_coloring {
         fn test_client_coloring_agrees() {
             let mut rng = rand::rng();
 
-            for height in 1 .. 20 {
+            for height in 1..20 {
                 let max_leaf_idx = 1 << height;
                 let tree_coloring = get_tree_coloring(height);
 
-                for _ in 0 .. 100  { // Performs 100 trials per database size
+                for _ in 0..100 {
+                    // Performs 100 trials per database size
                     let leaf_idx = rng.random_range(0..max_leaf_idx);
                     let client_coloring = get_sub_indices(height, leaf_idx);
                     let client_path_indices = merkle_path(height, leaf_idx);
 
                     // Checks the sub-database indices generated are the same
-                    for i in 0 .. height {
-                        assert_eq!(tree_coloring[client_path_indices[i] - 2], client_coloring[i]);
+                    for i in 0..height {
+                        assert_eq!(
+                            tree_coloring[client_path_indices[i] - 2],
+                            client_coloring[i]
+                        );
                     }
                 }
             }
         }
 
         #[test]
-        fn profile_client_side_coloring () {
+        fn profile_client_side_coloring() {
             let height = 20;
 
             profile_func!("treepir_client_coloring.svg", {
-                for _ in 1 .. 10000 {
-                    let _ = get_sub_indices(std::hint::black_box(height), (1 << height) - 1 );
+                for _ in 1..10000 {
+                    let _ = get_sub_indices(std::hint::black_box(height), (1 << height) - 1);
                 }
             });
         }
@@ -378,12 +507,19 @@ pub mod client_coloring {
 }
 
 pub mod database {
-    use crate::{keyword_pir::PublicKey, merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree}, spiral_db_utils::{SpiralDb, get_spiral_params}};
-    use super::{*, server_coloring::*};
-    use rand::RngExt;
-    use spiral_rs::{client::{PublicParameters, Query}, params::Params};
-    use rayon::prelude::*;
+    use super::{server_coloring::*, *};
     use crate::client::{PirResponse, TreePirQuery, TreePirResponse};
+    use crate::{
+        keyword_pir::PublicKey,
+        merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree},
+        spiral_db_utils::{SpiralDb, get_spiral_params},
+    };
+    use rand::RngExt;
+    use rayon::prelude::*;
+    use spiral_rs::{
+        client::{PublicParameters, Query},
+        params::Params,
+    };
 
     pub struct TreePirDatabase {
         tree: MerkleTree,
@@ -391,13 +527,13 @@ pub mod database {
 
         // Spiral Parameters
         spiral_params: Params,
-        sub_databases: Vec<SpiralDb<32>> // First index is the color of the sub-database, second index is sub-database index
+        sub_databases: Vec<SpiralDb>, // First index is the color of the sub-database, second index is sub-database index
     }
 
     impl TreePirDatabase {
-        /// Initializes an empty database with capacity for up to 2^15 users. 
+        /// Initializes an empty database with capacity for up to 2^15 users.
         /// Below 2^15 users simply sending the entire Merkle tree to every user has smaller communication
-        ///     costs than our protocol, so we ignore that use case 
+        ///     costs than our protocol, so we ignore that use case
         pub fn new() -> Self {
             todo!()
         }
@@ -411,7 +547,12 @@ pub mod database {
             let tree_coloring = get_tree_coloring(tree.get_height()); // TreePIR coloring
             let spiral_params = get_spiral_params(tree.get_height()); // Spiral Initialization
 
-            let mut db = TreePirDatabase { tree, tree_coloring, spiral_params, sub_databases: Vec::new() };
+            let mut db = TreePirDatabase {
+                tree,
+                tree_coloring,
+                spiral_params,
+                sub_databases: Vec::new(),
+            };
             db.gen_sub_databases();
 
             db
@@ -430,7 +571,7 @@ pub mod database {
             TreePirDatabase::from_keys(p_keys)
         }
 
-            /// Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
+        /// Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
         fn gen_sub_databases(&mut self) {
             self.sub_databases = Vec::with_capacity(self.tree.get_height());
 
@@ -450,7 +591,8 @@ pub mod database {
             }
 
             // Generates the sub-databases in parallel
-            let mut sub_databases: Vec<Option<SpiralDb<{size_of::<MerkleHash>()}>>> = Vec::with_capacity(height);
+            let mut sub_databases: Vec<Option<SpiralDb>> =
+                Vec::with_capacity(height);
             for _ in 0..height {
                 sub_databases.push(None);
             }
@@ -459,7 +601,7 @@ pub mod database {
                 .par_iter_mut()
                 .enumerate()
                 .for_each(|(i, sub_db)| {
-                    *sub_db = Some(SpiralDb::from_items(
+                    *sub_db = Some(SpiralDb::from_hashes(
                         &self.spiral_params,
                         &sub_database_hashes[i],
                     ))
@@ -479,7 +621,7 @@ pub mod database {
                 let color = self.tree_coloring[node_idx - 2].color;
                 let sub_db_idx = self.tree_coloring[node_idx - 2].idx;
 
-                self.sub_databases[color].set_item_at_idx(
+                self.sub_databases[color].set_hash_at_idx(
                     &self.spiral_params,
                     tree[arr_idx(node_idx)],
                     sub_db_idx,
@@ -489,7 +631,7 @@ pub mod database {
         }
 
         /// Adds a user to the database, returning the leaf index of the insertion
-        pub fn add_user(&mut self, public_key: PublicKey) -> usize{
+        pub fn add_user(&mut self, public_key: PublicKey) -> usize {
             let old_height = self.tree.get_height();
             let tree_leaf_idx = self.tree.insert(&public_key);
 
@@ -520,11 +662,7 @@ pub mod database {
             query: &Query,
             client_params: &PublicParameters,
         ) -> PirResponse {
-            self.sub_databases[sub_db_idx].process_query(
-                &self.spiral_params,
-                client_params,
-                query
-            )
+            self.sub_databases[sub_db_idx].process_query(&self.spiral_params, client_params, query)
         }
 
         pub fn process_tree_pir_query(&self, request: TreePirQuery) -> TreePirResponse {
@@ -541,7 +679,6 @@ pub mod database {
             result
         }
     }
-
 
     impl PartialEq for TreePirDatabase {
         fn eq(&self, other: &Self) -> bool {
@@ -562,7 +699,9 @@ pub mod database {
 
             // NOTE: sub-databases differ at some point, need to figure out exactly where
             for i in 0..self.sub_databases.len() {
-                if self.sub_databases[i] != other.sub_databases[i] {return false;}
+                if self.sub_databases[i] != other.sub_databases[i] {
+                    return false;
+                }
                 println!("sub-databases at idx {} are the same", i);
             }
 
@@ -572,16 +711,16 @@ pub mod database {
 
     #[cfg(test)]
     mod tests {
+        use super::*;
         use crate::client::Client;
         use crate::keyword_pir::PublicKey;
-        use crate::{merkle_hash, profile_func};
-        use sha2::{Digest, Sha256};
-        use crate::merkle_tree::{MerkleHash};
+        use crate::merkle_tree::MerkleHash;
         use crate::spiral_db_utils::get_spiral_params;
-        use super::*;
+        use crate::{merkle_hash, profile_func};
         use pprof::ProfilerGuard;
-        use std::fs::File;
         use rand::{self, RngExt};
+        use sha2::{Digest, Sha256};
+        use std::fs::File;
 
         /// Returns the node index of a hash within the database. Used for debugging
         fn index_of(db: &TreePirDatabase, hash: &MerkleHash) -> Option<usize> {
@@ -693,7 +832,7 @@ pub mod database {
 
         #[test]
         fn profile_process_treepir_query() {
-            let height:usize = 20; // Database Height
+            let height: usize = 20; // Database Height
             let db = TreePirDatabase::random_db(1 << height);
 
             // Picks an arbitrary database element
