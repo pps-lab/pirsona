@@ -52,7 +52,7 @@ impl Server {
         let new_height = self.tree_db.get_height();
 
         if old_height != new_height {
-            self.keyword_db.rescale_table(new_height);
+            self.keyword_db.rehash_table(new_height);
         }
 
         self.keyword_db.insert_user(Credential::new(insertion_idx, public_key, cred_id));
