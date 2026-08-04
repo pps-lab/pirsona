@@ -1,5 +1,7 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
-use crate::{keyword_pir::{CuckooKpirParams, KpirTable}, merkle_tree::MerkleHash};
+use crate::{
+    keyword_pir::{CuckooKpirParams, KpirBits, KpirTable, from_kpir_entry}, merkle_tree::MerkleHash,
+};
 use spiral_rs::{
     aligned_memory::{AlignedMemory, AlignedMemory64},
     arith::{log2_ceil, recenter_mod},
@@ -157,11 +159,30 @@ pub fn extract_hash_from_response(
         .unwrap()
 }
 
-// pub fn extract_bucket_from_response(
-//     params: &Params,
-//     cuckoo_prams: &CuckooKpirParams,
-    
-// )
+/// Extracts all items from a bucket, and returns them as a vector of (leaf idx, credential id bits)
+pub fn extract_bucket_from_response(
+    params: &Params,
+    cuckoo_prams: &CuckooKpirParams,
+    spiral_pir_response: &Vec<u8>,
+    bucket: usize,
+) -> Vec<(usize, usize)> {
+    let entries_per_bucket = cuckoo_prams.bucket_size();
+    let entry_bits = cuckoo_prams.kpir_entry_bits();
+    let bucket_bits = cuckoo_prams.bits_per_bucket();
+    let buckets_per_db_item = (params.item_size() * 8) / bucket_bits;
+
+    let bucket_in_db_item = bucket % buckets_per_db_item;
+
+    let mut result = Vec::with_capacity(entries_per_bucket);
+    let mut bit_offs = bucket_in_db_item * bucket_bits;
+    for _ in 0..entries_per_bucket {
+        let entry = read_arbitrary_bits(spiral_pir_response, bit_offs, entry_bits);
+        result.push(from_kpir_entry(cuckoo_prams, entry));
+        bit_offs += entry_bits;
+    }
+
+    result
+}
 
 /// Undoes the centering Spiral applies to raw data
 fn uncenter_mod(val: u64, small_modulus: u64, large_modulus: u64) -> u64 {
@@ -261,6 +282,18 @@ impl SpiralDb {
         }
     }
 
+    /// Sets the memory in db corresponding to the data at the index to be the specified
+    pub fn set_kpir_item(
+        &mut self,
+        params: &Params,
+        cuckoo_params: &CuckooKpirParams,
+        bucket: usize,
+        idx_within_bucket: usize,
+        new_value: KpirBits
+    ) {
+        todo!()
+    }
+
     /// Sets the memory in db corresponding to the data at the index to be the specified hash. Assumes index is a valid index within the database
     pub fn set_hash_at_idx(&mut self, params: &Params, item: MerkleHash, item_idx: usize) {
         // Computing sub-indices
@@ -329,10 +362,11 @@ impl SpiralDb {
         self.set_poly(params, &db_item_ntt, row, col, ii, j);
     }
 
-
-    pub fn from_kpir_table(params: &Params, cuckoo_params: &CuckooKpirParams, items: &KpirTable) -> SpiralDb {
-        let rows = params.instances * params.n;
-        let cols = params.n;
+    pub fn from_kpir_table(
+        params: &Params,
+        cuckoo_params: &CuckooKpirParams,
+        items: &KpirTable,
+    ) -> SpiralDb {
         let p_bits = log2_ceil(params.pt_modulus) as usize;
         let bytes_per_poly = params.poly_len * p_bits / 8;
 
@@ -346,19 +380,27 @@ impl SpiralDb {
             .map(|buckets| {
                 let mut buf = vec![0u8; params.item_size() + 64];
                 for (i, bucket) in buckets.iter().enumerate() {
-                    let mut bit_offs = i * &cuckoo_params.bits_per_bucket();
+                    let mut bit_offs = i * cuckoo_params.bits_per_bucket();
                     for item in bucket {
-                        write_arbitrary_bits(&mut buf, item.to_kpir_entry(cuckoo_params), bit_offs, kpir_entry_len);
+                        write_arbitrary_bits(
+                            &mut buf,
+                            item.to_kpir_entry(cuckoo_params),
+                            bit_offs,
+                            kpir_entry_len,
+                        );
+                        bit_offs += kpir_entry_len;
                     }
-                    bit_offs += kpir_entry_len;
                 }
                 // TODO: figure out how to generate the individual polys without having to call.to_vec()
-                let polys: Vec<Vec<u8>> = buf.chunks_exact(bytes_per_poly).map(|poly|poly.to_vec()).collect();
+                let polys: Vec<Vec<u8>> = buf
+                    .chunks_exact(bytes_per_poly)
+                    .map(|poly| poly.to_vec())
+                    .collect();
                 polys
             })
             .flatten();
-        
-        Self::from_packed_data_iterator(params,packed_iter)
+
+        Self::from_packed_data_iterator(params, packed_iter)
     }
 
     /// Makes a database with the given hashes. No guarantees for what the data outside of the provided hashes will be.
@@ -368,19 +410,18 @@ impl SpiralDb {
         let hashes_per_db_item = items_per_ctxt(&params, size_of::<MerkleHash>());
         let hashes_per_poly = hashes_per_db_item / rows / cols;
 
-        let packed_iter = items
-            .as_slice()
-            .chunks(hashes_per_poly)
-            .map(|chunk| {
-                let buffer: Vec<u8>  = chunk.iter().flatten().map(|byte| byte.clone()).collect();
-                buffer
-            });
+        let packed_iter = items.as_slice().chunks(hashes_per_poly).map(|chunk| {
+            let buffer: Vec<u8> = chunk.iter().flatten().map(|byte| byte.clone()).collect();
+            buffer
+        });
 
-        Self::from_packed_data_iterator(params,packed_iter)
+        Self::from_packed_data_iterator(params, packed_iter)
     }
 
     pub fn from_packed_data_iterator<'a, I>(params: &Params, packed_data: I) -> SpiralDb
-    where I: Iterator<Item = Vec<u8>> {
+    where
+        I: Iterator<Item = Vec<u8>>,
+    {
         // Variable setup
         let rows = params.instances * params.n;
         let cols = params.n;
@@ -418,7 +459,6 @@ impl SpiralDb {
 
             // ------------- Writes polynomial back into the database -------------
             result.set_poly(params, &poly_ntt, row, col, ii, j);
-
 
             poly_loc += 1;
         }
