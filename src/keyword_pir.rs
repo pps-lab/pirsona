@@ -1,14 +1,13 @@
 //! Contains utilities and structs to support performing Keyword PIR using cuckoo hashing and Spiral.
 
+use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_params};
 use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
-use spiral_rs::{
-    client::{PublicParameters, Query},
-    params::Params,
-};
+use spiral_rs::{params::Params};
 use std::hash::{Hash, Hasher};
 use std::mem::{size_of, swap};
+use rayon::prelude::*;
 
 //-----------------------------------------
 //--------Cuckoo Hashing Parameters--------
@@ -26,7 +25,7 @@ pub struct CuckooKpirParams {
 }
 
 /// Bits that need to be put into the Spiral version of a KPIR database
-type KpirBits = u64;
+pub type KpirBits = u64;
 
 impl CuckooKpirParams {
     /// Number of bits that will be stored in each keyword PIR entry
@@ -40,6 +39,14 @@ impl CuckooKpirParams {
 
     pub fn bucket_size(&self) -> usize {
         self.bucket_size
+    }
+
+    pub fn num_tables(&self) -> usize {
+        self.num_tables
+    }
+
+    pub fn table_size(&self) -> usize {
+        self.table_size
     }
 }
 
@@ -136,6 +143,16 @@ pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
     (hash % bound as u64) as usize
 }
 
+/// Returns the bits of cred_id that will be put in kpir_bits
+pub fn cred_id_bits(cred_id: &CredentialId, params: &CuckooKpirParams) -> usize {
+    assert!(params.cred_id_bits_to_include < 64);
+    cuckoo_hash(
+        usize::MAX,
+        cred_id,
+        1 << params.cred_id_bits_to_include,
+    )
+}
+
 impl Credential {
     pub fn new(leaf_idx: usize, public_key: PublicKey, cred_id: CredentialId) -> Self {
         Credential {
@@ -145,20 +162,10 @@ impl Credential {
         }
     }
 
-    /// Returns the bits of cred_id that will be put in kpir_bits
-    pub fn cred_id_bits(&self, params: &CuckooKpirParams) -> usize {
-        assert!(params.cred_id_bits_to_include < 64);
-        cuckoo_hash(
-            usize::MAX,
-            &self.cred_id,
-            1 << params.cred_id_bits_to_include,
-        )
-    }
-
     /// Packs the necessary data of the credential, as
     /// leaf_idx || some bits of the credential ID
     pub fn to_kpir_entry(&self, params: &CuckooKpirParams) -> KpirBits {
-        let cred_bits = self.cred_id_bits(params) as KpirBits;
+        let cred_bits = cred_id_bits(&self.cred_id, params) as KpirBits;
         let leaf_bits_len = params.height;
         let leaf_mask = if leaf_bits_len == 64 {
             KpirBits::MAX
@@ -170,32 +177,20 @@ impl Credential {
 
         ((self.leaf_idx as KpirBits) << params.cred_id_bits_to_include) | cred_bits
     }
-
-    /// Unpacks the data generated from to_kpir_entry
-    pub fn from_kpir_entry(params: &CuckooKpirParams, entry: KpirBits) -> (usize, usize) {
-        let cred_bits_mask = if params.cred_id_bits_to_include == 64 {
-            KpirBits::MAX
-        } else {
-            (1u64 << params.cred_id_bits_to_include) - 1
-        };
-
-        let cred_bits = (entry & cred_bits_mask) as usize;
-        let leaf_idx = (entry >> params.cred_id_bits_to_include) as usize;
-
-        (leaf_idx, cred_bits)
-    }
 }
 
-/// TODO: serialization and deserialization
-pub struct KpirQuery<'a> {
-    table_queries: Vec<Query<'a>>,
-    pub_params: PublicParameters<'a>, //TODO: reuse parameters passed over from TreePIR
-}
+/// Unpacks the data generated from to_kpir_entry into a tuple of (leaf idx, credential id bits)
+pub fn from_kpir_entry(params: &CuckooKpirParams, entry: KpirBits) -> (usize, usize) {
+    let cred_bits_mask = if params.cred_id_bits_to_include == 64 {
+        KpirBits::MAX
+    } else {
+        (1u64 << params.cred_id_bits_to_include) - 1
+    };
 
-/// TODO: serialization and deserialization
-pub struct KpirResponse {
-    table_responses: Vec<Vec<u8>>,
-    stash_response: Vec<u8>,
+    let cred_bits = (entry & cred_bits_mask) as usize;
+    let leaf_idx = (entry >> params.cred_id_bits_to_include) as usize;
+
+    (leaf_idx, cred_bits)
 }
 
 /// A single bucket of entries in a cuckoo hashing table
@@ -233,6 +228,30 @@ impl CuckooHashTable {
             tables,
             stash,
         }
+    }
+
+    /// Returns the element of the table at the given credential ID
+    pub fn get(&self, cred_id: &CredentialId) -> Option<Credential> {
+        // First checks tables
+        for table in 0..self.params.num_tables {
+            let bucket = cuckoo_hash(table, cred_id, self.params.table_size);
+            let bucket_vec = &self.tables[table][bucket];
+
+            for item in bucket_vec {
+                if &item.cred_id == cred_id {
+                    return Some(item.clone());
+                }
+            }
+        }
+
+        // Then checks the stash
+        for item in &self.stash {
+            if &item.cred_id == cred_id {
+                return Some(item.clone());
+            }
+        }
+
+        None
     }
 
     /// Returns a list of the table entries that have been updated, so the associated spiral databases can be modified
@@ -356,7 +375,7 @@ impl CuckooHashTable {
 pub struct KeywordPirDatabase {
     spiral_params: Params,
     cuckoo_map: CuckooHashTable,
-    databases: Vec<SpiralDb>,
+    sub_databases: Vec<SpiralDb>,
 }
 
 impl KeywordPirDatabase {
@@ -373,13 +392,42 @@ impl KeywordPirDatabase {
         todo!()
     }
 
-    /// Generates the sub-databases based on the spiral parameters and
+    /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
-        todo!()
+        // Generates the sub-databases in parallel
+        let num_tables = self.cuckoo_map.params.num_tables;
+        let mut sub_databases: Vec<Option<SpiralDb>> =
+            Vec::with_capacity(num_tables);
+        for _ in 0..num_tables {
+            sub_databases.push(None);
+        }
+
+        sub_databases
+            .par_iter_mut()
+            .enumerate()
+            .for_each(|(i, sub_db)| {
+                *sub_db = Some(SpiralDb::from_kpir_table(
+                    &self.spiral_params,
+                    &self.cuckoo_map.params,
+                    &self.cuckoo_map.tables[i]
+                ))
+            });
+
+        self.sub_databases = sub_databases.into_iter().map(Option::unwrap).collect();
     }
 
     /// Updates the Spiral PIR databases at the given list of updates.
     fn update_pir_databases(&mut self, updates: Vec<TableUpdate>) {
+        // TODO: parallelize
+        for update in updates {
+            self.sub_databases[update.table].set_kpir_item(
+                &self.spiral_params,
+                &self.cuckoo_map.params, 
+                update.bucket,
+                update.idx_within_bucket,
+                update.new_value
+            );
+        }
         todo!()
     }
 
@@ -415,6 +463,7 @@ impl KeywordPirDatabase {
         }
     }
 
+    /// Processes a KPIR query
     pub fn process_query(&self, query: KpirQuery) -> KpirResponse {
         todo!()
     }
@@ -430,6 +479,7 @@ mod tests {
         Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS,
     };
     use rand::RngExt;
+    use super::*;
 
     #[test]
     pub fn test_to_from_kpir_bits() {
@@ -443,9 +493,9 @@ mod tests {
         };
 
         let kpir_entry = cred.to_kpir_entry(&cuckoo_params);
-        let (new_leaf_idx, cred_bits) = Credential::from_kpir_entry(&cuckoo_params, kpir_entry);
+        let (new_leaf_idx, cred_bits) = from_kpir_entry(&cuckoo_params, kpir_entry);
 
-        assert_eq!(cred_bits, cred.cred_id_bits(&cuckoo_params));
+        assert_eq!(cred_bits, cred_id_bits(&cred.cred_id, &cuckoo_params));
         assert_eq!(new_leaf_idx, cred.leaf_idx);
     }
 
