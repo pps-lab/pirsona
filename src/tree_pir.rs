@@ -512,7 +512,7 @@ pub mod database {
     use crate::{
         keyword_pir::PublicKey,
         merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree},
-        spiral_db_utils::{SpiralDb, get_spiral_params},
+        spiral_db_utils::{SpiralDb, get_spiral_treepir_params},
     };
     use rand::RngExt;
     use rayon::prelude::*;
@@ -545,7 +545,7 @@ pub mod database {
         pub fn from_keys(public_keys: Vec<PublicKey>) -> Self {
             let tree = MerkleTree::from_leaves(&public_keys); // Sets up Merkle tree
             let tree_coloring = get_tree_coloring(tree.get_height()); // TreePIR coloring
-            let spiral_params = get_spiral_params(tree.get_height()); // Spiral Initialization
+            let spiral_params = get_spiral_treepir_params(tree.get_height()); // Spiral Initialization
 
             let mut db = TreePirDatabase {
                 tree,
@@ -591,8 +591,7 @@ pub mod database {
             }
 
             // Generates the sub-databases in parallel
-            let mut sub_databases: Vec<Option<SpiralDb>> =
-                Vec::with_capacity(height);
+            let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(height);
             for _ in 0..height {
                 sub_databases.push(None);
             }
@@ -639,7 +638,7 @@ pub mod database {
             if old_height < new_height {
                 // Rescales the rest of the database
                 self.tree_coloring = get_tree_coloring(new_height);
-                self.spiral_params = get_spiral_params(new_height);
+                self.spiral_params = get_spiral_treepir_params(new_height);
                 self.gen_sub_databases();
             } else {
                 // Otherwise, just updates the necessary hashes of the PIR database
@@ -715,7 +714,7 @@ pub mod database {
         use crate::client::Client;
         use crate::keyword_pir::PublicKey;
         use crate::merkle_tree::MerkleHash;
-        use crate::spiral_db_utils::get_spiral_params;
+        use crate::spiral_db_utils::get_spiral_treepir_params;
         use crate::{merkle_hash, profile_func};
         use pprof::ProfilerGuard;
         use rand::{self, RngExt};
@@ -741,7 +740,7 @@ pub mod database {
             println!("Retrieving credential at index {}", tree_leaf_idx);
 
             // Client Setup
-            let params = get_spiral_params(height);
+            let params = get_spiral_treepir_params(height);
             let mut client = Client::init(&params, height);
 
             let query = client.make_treepir_query(tree_leaf_idx);
@@ -761,7 +760,7 @@ pub mod database {
             println!("Serialized respoonse size is: {} bytes", response_bytes);
 
             // Processes response
-            let merkle_path = client.parse_treepir_response(response);
+            let merkle_path = client.process_treepir_response(response);
 
             todo!("Add fetching public keys to the Merkle tree ");
             assert!(db.tree.valid_path(&merkle_path, &[0u8; 33], tree_leaf_idx));
@@ -840,7 +839,7 @@ pub mod database {
             let leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
 
             // Client Setup
-            let params = get_spiral_params(height);
+            let params = get_spiral_treepir_params(height);
             let mut client = Client::init(&params, height);
 
             let query = client.make_treepir_query(leaf_idx);

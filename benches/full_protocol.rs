@@ -58,7 +58,7 @@ fn treepir_query(c: &mut Criterion) {
         group.bench_function("decode", |b| {
             b.iter_batched(
                 || response.clone(),
-                |response| client.parse_treepir_response(response),
+                |response| client.process_treepir_response(response),
                 BatchSize::LargeInput,
             )
         });

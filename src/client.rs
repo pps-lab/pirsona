@@ -2,7 +2,8 @@ use crate::keyword_pir::{CredentialId, KpirBits, cred_id_bits};
 use crate::keyword_pir::{cuckoo_hash, from_kpir_entry, get_cuckoo_params};
 use crate::merkle_tree::{MerkleHash, MerklePath};
 use crate::spiral_db_utils::{
-    extract_bucket_from_response, extract_hash_from_response, get_query_idx, get_spiral_params,
+    extract_bucket_from_response, extract_hash_from_response, get_query_idx,
+    get_spiral_treepir_params,
 };
 use crate::tree_pir::SubDbIdx;
 use crate::tree_pir::client_coloring::get_sub_indices;
@@ -72,14 +73,14 @@ pub fn deserialize_response(params: Params, height: usize, mut data: &[u8]) -> T
 
 /// TODO: serialization and deserialization
 pub struct KpirQuery<'a> {
-    table_queries: Vec<SpiralQuery<'a>>,
-    pub_params: PublicParameters<'a>, //TODO: reuse parameters passed over from TreePIR
+    pub table_queries: Vec<SpiralQuery<'a>>,
+    pub pub_params: PublicParameters<'a>, //TODO: reuse parameters passed over from TreePIR
 }
 
 /// TODO: serialization and deserialization
 pub struct KpirResponse {
-    table_responses: Vec<Vec<u8>>,
-    stash_response: Vec<KpirBits>,
+    pub table_responses: Vec<Vec<u8>>,
+    pub stash_response: Vec<KpirBits>,
 }
 
 pub struct Client<'a> {
@@ -147,7 +148,7 @@ impl<'a> Client<'a> {
 
     /// Will panic if a query hasn't been previously generated
     /// TODO: parallelize, serialize
-    pub fn parse_treepir_response(&self, response: TreePirResponse) -> MerklePath {
+    pub fn process_treepir_response(&self, response: TreePirResponse) -> MerklePath {
         let mut result: MerklePath = vec![];
 
         for sub_db_idx in self.sub_db_indices.as_ref().unwrap() {
@@ -197,7 +198,9 @@ impl<'a> Client<'a> {
 
     /// Processes a keyword PIR response, returning a vector of the possible options
     pub fn process_kpir_response(&self, response: KpirResponse) -> Vec<usize> {
-        let credential_id = self.credential_id.as_ref()
+        let credential_id = self
+            .credential_id
+            .as_ref()
             .expect("make_kpir_query must be called before process_kpir_response");
         let cuckoo_params = get_cuckoo_params(self.height);
         let mut result = Vec::new();
@@ -234,21 +237,16 @@ impl<'a> Client<'a> {
     // TODO: serialized versions of get and process kpir response
 }
 
-/// TODO: figure out a better way to organize client-side code so that this isn't necessary.
-pub fn get_spiral_params_client(height: usize) -> Params {
-    get_spiral_params(height)
-}
-
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::spiral_db_utils::get_spiral_params;
+    use crate::spiral_db_utils::get_spiral_treepir_params;
 
     #[test]
     fn check_query_serialization() {
         let height = 20;
         let leaf_idx = (1 << height) - 1;
-        let params = get_spiral_params(height);
+        let params = get_spiral_treepir_params(height);
 
         let mut client = Client::init(&params, height);
         let query = client.make_treepir_query(leaf_idx);
