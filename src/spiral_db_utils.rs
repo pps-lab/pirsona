@@ -1,6 +1,7 @@
 //! Utility Functions for setting up and loading Merkle hashes into Spiral's server-side database structure
 use crate::{
-    keyword_pir::{CuckooKpirParams, KpirBits, KpirTable, from_kpir_entry}, merkle_tree::MerkleHash,
+    keyword_pir::{CuckooKpirParams, KpirBits, KpirTable, from_kpir_entry},
+    merkle_tree::MerkleHash,
 };
 use spiral_rs::{
     aligned_memory::{AlignedMemory, AlignedMemory64},
@@ -106,7 +107,7 @@ pub const HEIGHT_26: &'static str = r#"
 "#;
 
 /// Hardcoded parameters to use for various sub-database sizes.
-pub fn get_spiral_params(height: usize) -> Params {
+pub fn get_spiral_treepir_params(height: usize) -> Params {
     let param_str = match height {
         20 => HEIGHT_20,
         21 => HEIGHT_21,
@@ -114,8 +115,28 @@ pub fn get_spiral_params(height: usize) -> Params {
         23 => HEIGHT_23,
         24 => HEIGHT_24,
         26 => HEIGHT_26,
-        _ => panic!("Should be testing on height 20 parameters"),
-        // _ => todo!("Default parameter sets for this height have not yet been chosen")
+        _ => todo!("Default parameter sets for this height have not yet been chosen"),
+    };
+    params_from_json(&param_str.replace("'", "\""))
+}
+
+pub const HEIGHT_20_KPIR: &'static str = r#"
+    {'n': 1,
+    'nu_1': 6,
+    'nu_2': 3,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub fn get_spiral_kpir_params(height: usize) -> Params {
+    let param_str = match height {
+        20 => HEIGHT_20_KPIR,
+        _ => todo!("Default parameter sets for this height have not yet been chosen"),
     };
     params_from_json(&param_str.replace("'", "\""))
 }
@@ -162,13 +183,13 @@ pub fn extract_hash_from_response(
 /// Extracts all items from a bucket, and returns them as a vector of (leaf idx, credential id bits)
 pub fn extract_bucket_from_response(
     params: &Params,
-    cuckoo_prams: &CuckooKpirParams,
+    cuckoo_params: &CuckooKpirParams,
     spiral_pir_response: &Vec<u8>,
     bucket: usize,
 ) -> Vec<(usize, usize)> {
-    let entries_per_bucket = cuckoo_prams.bucket_size();
-    let entry_bits = cuckoo_prams.kpir_entry_bits();
-    let bucket_bits = cuckoo_prams.bits_per_bucket();
+    let entries_per_bucket = cuckoo_params.bucket_size();
+    let entry_bits = cuckoo_params.kpir_entry_bits();
+    let bucket_bits = cuckoo_params.bits_per_bucket();
     let buckets_per_db_item = (params.item_size() * 8) / bucket_bits;
 
     let bucket_in_db_item = bucket % buckets_per_db_item;
@@ -177,7 +198,7 @@ pub fn extract_bucket_from_response(
     let mut bit_offs = bucket_in_db_item * bucket_bits;
     for _ in 0..entries_per_bucket {
         let entry = read_arbitrary_bits(spiral_pir_response, bit_offs, entry_bits);
-        result.push(from_kpir_entry(cuckoo_prams, entry));
+        result.push(from_kpir_entry(cuckoo_params, entry));
         bit_offs += entry_bits;
     }
 
@@ -283,15 +304,87 @@ impl SpiralDb {
     }
 
     /// Sets the memory in db corresponding to the data at the index to be the specified
-    pub fn set_kpir_item(
+    pub fn set_kpir_item_at_idx(
         &mut self,
         params: &Params,
         cuckoo_params: &CuckooKpirParams,
         bucket: usize,
         idx_within_bucket: usize,
-        new_value: KpirBits
+        new_value: KpirBits,
     ) {
-        todo!()
+        // Note: implementation looks horrible because KPIR elements don't necessarily respect polynomial boundaries (they're only guaranteed to respect database item boundaries)
+        let buckets_per_db_item = (params.db_item_size * 8) / cuckoo_params.bits_per_bucket();
+        let db_item_idx = bucket / buckets_per_db_item;
+        let bucket_in_db_item = bucket % buckets_per_db_item;
+
+        let cols = params.n;
+        let num_per = 1 << params.db_dim_2;
+
+        let p_bits = log2_ceil(params.pt_modulus) as usize;
+        let poly_bits = params.poly_len * p_bits;
+
+        let kpir_entry_bits = cuckoo_params.kpir_entry_bits();
+        let bucket_bits = cuckoo_params.bits_per_bucket();
+        let item_start_bit = bucket_in_db_item * bucket_bits + idx_within_bucket * kpir_entry_bits;
+        let item_end_bit = item_start_bit + kpir_entry_bits - 1;
+
+        let first_poly = item_start_bit / poly_bits;
+        let last_poly = item_end_bit / poly_bits;
+
+        let ii = db_item_idx % num_per;
+        let j = db_item_idx / num_per;
+
+        for poly_loc in first_poly..=last_poly {
+            let row = poly_loc / cols;
+            let col = poly_loc % cols;
+
+            let poly_start_bit = poly_loc * poly_bits;
+            let poly_end_bit = poly_start_bit + poly_bits - 1;
+
+            let overlap_start = item_start_bit.max(poly_start_bit);
+            let overlap_end = item_end_bit.min(poly_end_bit);
+            let overlap_len = overlap_end - overlap_start + 1;
+
+            let starting_bit = overlap_start - poly_start_bit;
+            let ending_bit = overlap_end - poly_start_bit;
+            let starting_coeff = starting_bit / p_bits;
+            let ending_coeff = ending_bit / p_bits;
+
+            let mut db_item_ntt = self.get_poly(params, row, col, ii, j);
+            let mut db_item_raw = from_ntt_alloc(&db_item_ntt);
+
+            let mut coeff_data = vec![0u8; (ending_coeff - starting_coeff + 1).div_ceil(8) + 64];
+            let data_slice = coeff_data.as_mut_slice();
+
+            let mut bit_offs = 0;
+            for z in starting_coeff..=ending_coeff {
+                let val = uncenter_mod(db_item_raw.data[z], params.pt_modulus, params.modulus);
+                write_arbitrary_bits(data_slice, val, bit_offs, p_bits);
+                bit_offs += p_bits;
+            }
+
+            let segment_value = if overlap_len == 64 {
+                new_value
+            } else {
+                (new_value >> (overlap_start - item_start_bit)) & ((1u64 << overlap_len) - 1)
+            };
+            write_arbitrary_bits(
+                data_slice,
+                segment_value,
+                starting_bit % p_bits,
+                overlap_len,
+            );
+
+            bit_offs = 0;
+            for z in starting_coeff..=ending_coeff {
+                let val = read_arbitrary_bits(data_slice, bit_offs, p_bits);
+                db_item_raw.data[z] = recenter_mod(val, params.pt_modulus, params.modulus);
+                bit_offs += p_bits;
+            }
+
+            to_ntt(&mut db_item_ntt, &db_item_raw);
+            self.set_poly(params, &db_item_ntt, row, col, ii, j);
+        }
     }
 
     /// Sets the memory in db corresponding to the data at the index to be the specified hash. Assumes index is a valid index within the database
@@ -370,7 +463,7 @@ impl SpiralDb {
         let p_bits = log2_ceil(params.pt_modulus) as usize;
         let bytes_per_poly = params.poly_len * p_bits / 8;
 
-        let kpir_buckets_per_db_item = items_per_ctxt(&params, cuckoo_params.bits_per_bucket());
+        let kpir_buckets_per_db_item = (params.db_item_size * 8) / cuckoo_params.bits_per_bucket();
         let kpir_entry_len = cuckoo_params.kpir_entry_bits();
 
         // First constructs an iterator over database items, then flattens that into an iterator over polynomials
@@ -378,6 +471,7 @@ impl SpiralDb {
             .as_slice()
             .chunks(kpir_buckets_per_db_item)
             .map(|buckets| {
+                // Packs a set of buckets into a buffer corresponding to a database item
                 let mut buf = vec![0u8; params.item_size() + 64];
                 for (i, bucket) in buckets.iter().enumerate() {
                     let mut bit_offs = i * cuckoo_params.bits_per_bucket();
@@ -391,9 +485,8 @@ impl SpiralDb {
                         bit_offs += kpir_entry_len;
                     }
                 }
-                // TODO: figure out how to generate the individual polys without having to call.to_vec()
                 let polys: Vec<Vec<u8>> = buf
-                    .chunks_exact(bytes_per_poly)
+                    .chunks_exact(bytes_per_poly) // Removes the extra 64 bytes of padding
                     .map(|poly| poly.to_vec())
                     .collect();
                 polys
@@ -411,7 +504,8 @@ impl SpiralDb {
         let hashes_per_poly = hashes_per_db_item / rows / cols;
 
         let packed_iter = items.as_slice().chunks(hashes_per_poly).map(|chunk| {
-            let buffer: Vec<u8> = chunk.iter().flatten().map(|byte| byte.clone()).collect();
+            let mut buffer: Vec<u8> = chunk.iter().flatten().map(|byte| byte.clone()).collect();
+            buffer.append(&mut vec![0u8; params.poly_len + 64 - buffer.len()]);
             buffer
         });
 
@@ -437,6 +531,7 @@ impl SpiralDb {
 
         let mut poly_loc = 0;
         for poly_ptxt_bytes in packed_data {
+            debug_assert!(poly_loc < params.num_items());
             // ------------- Reads from the packed data back into the coefficients of a polynomial -------------
             let mut poly_raw = PolyMatrixRaw::zero(params, 1, 1);
 
@@ -505,6 +600,8 @@ macro_rules! profile_func {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::keyword_pir::{Credential, get_cuckoo_params};
+    use rand::RngExt;
     use spiral_rs::{
         arith::log2_ceil,
         client::Client as SpiralClient,
@@ -514,7 +611,7 @@ mod test {
 
     #[test]
     fn test_get_and_set_poly() {
-        let params = &get_spiral_params(20);
+        let params = &get_spiral_treepir_params(20);
 
         let mut db = SpiralDb::make_empty(params);
         let mut poly = PolyMatrixRaw::zero(params, 1, 1);
@@ -533,7 +630,7 @@ mod test {
     #[test]
     fn check_valid_params() {
         for height in [20, 22, 24, 26] {
-            let params = get_spiral_params(height);
+            let params = get_spiral_treepir_params(height);
 
             // Verifies assumptions about the amount of data we can pack into a matrix
             let sample_matrix = PolyMatrixRaw::zero(&params, params.instances * params.n, params.n);
@@ -714,7 +811,7 @@ mod test {
     /// Checks that calling make_db_with_items and set_items_at_idx produce equivalent databases
     fn test_make_and_set_equivalent() {
         let height = 20;
-        let params = get_spiral_params(height);
+        let params = get_spiral_treepir_params(height);
 
         // Sets up hashes
         let num_hashes = 65;
@@ -746,5 +843,176 @@ mod test {
                 make_db.db[i], set_db.db[i], i
             );
         }
+    }
+
+    //--------------------------------------------------
+    //--------------------KPIR Tests--------------------
+    //--------------------------------------------------
+
+    fn test_make_db_from_kpir_items_params(
+        spiral_params: &Params,
+        cuckoo_params: &CuckooKpirParams,
+    ) {
+        let mut rng = rand::rng();
+        let mut items = vec![vec![]; cuckoo_params.table_size()];
+        for bucket in 0..cuckoo_params.table_size() {
+            for _ in 0..cuckoo_params.bucket_size() {
+                items[bucket].push(Credential::new(
+                    fastrand::usize(0..(1 << cuckoo_params.height())),
+                    rng.random(),
+                    Vec::from(rng.random::<[u8; 32]>()),
+                ));
+            }
+        }
+
+        let db = SpiralDb::from_kpir_table(spiral_params, &cuckoo_params, &items);
+
+        let mut client = SpiralClient::init(spiral_params);
+        let client_params = client.generate_keys();
+
+        let buckets_per_db_item =
+            (spiral_params.db_item_size * 8) / cuckoo_params.bits_per_bucket();
+        let bucket_to_retrieve = fastrand::usize(0..cuckoo_params.table_size());
+        let query = client.generate_query(bucket_to_retrieve / buckets_per_db_item);
+
+        let response = db.process_query(&spiral_params, &client_params, &query);
+        let processed_response = client.decode_response(&response);
+        let retrieved_bucket = extract_bucket_from_response(
+            &spiral_params,
+            &cuckoo_params,
+            &processed_response,
+            bucket_to_retrieve,
+        );
+
+        for (i, cred) in items[bucket_to_retrieve].iter().enumerate() {
+            assert_eq!(
+                from_kpir_entry(&cuckoo_params, cred.to_kpir_entry(&cuckoo_params)),
+                retrieved_bucket[i]
+            );
+        }
+    }
+
+    #[test]
+    fn make_db_from_kpir_items_small() {
+        let height = 20;
+        let spiral_params = get_spiral_kpir_params(height);
+        let cuckoo_params = get_cuckoo_params(height);
+
+        test_make_db_from_kpir_items_params(&spiral_params, &cuckoo_params);
+    }
+
+    #[test]
+    /// The same as the above test, but in a setting where database items contain multiple polynomials
+    fn make_db_from_kpir_items_large() {
+        let cuckoo_params = get_cuckoo_params(20);
+        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+
+        test_make_db_from_kpir_items_params(&spiral_params, &cuckoo_params);
+    }
+
+    /// Tests that the database created using set_item_at_idx is the same as the one created by make_db_from_items. 
+    /// Also makes sure that 
+    #[test]
+    fn test_make_set_equivalent() {
+        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+        let cuckoo_params = get_cuckoo_params(20);
+        let p_bits = log2_ceil(spiral_params.pt_modulus) as usize;
+        
+        // Makes sure we actually test the wraparound on items that cross polynomial boundaries
+        assert!(spiral_params.poly_len * p_bits % cuckoo_params.kpir_entry_bits() != 0);
+
+        let mut rng = rand::rng();
+        let mut set_db = SpiralDb::make_empty(&spiral_params);
+        let num_buckets = 10 * spiral_params.poly_len * p_bits / cuckoo_params.bits_per_bucket(); // ensures we have enough buckets to cross polynomial boundaries
+        let mut items = vec![vec![]; num_buckets];
+        for bucket in 0..num_buckets {
+            for idx_within_bucket in 0..cuckoo_params.bucket_size() {
+                let new_cred = Credential::new(
+                    fastrand::usize(0..(1 << cuckoo_params.height())),
+                    rng.random(),
+                    Vec::from(rng.random::<[u8; 32]>()),
+                );
+
+                set_db.set_kpir_item_at_idx(&spiral_params, &cuckoo_params, bucket, idx_within_bucket, new_cred.to_kpir_entry(&cuckoo_params));
+                items[bucket].push(new_cred);
+
+            }
+        }
+
+        let make_db = SpiralDb::from_kpir_table(&spiral_params, &cuckoo_params, &items);
+
+        assert!(set_db == make_db);
+    }
+
+
+    /// Vibecoded test for checking set when items cross polynomial boundaries
+    #[test]
+    fn test_set_kpir_item_at_idx_crosses_poly_boundary() {
+        let cuckoo_params = get_cuckoo_params(20);
+        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+
+        let mut items = vec![vec![]; cuckoo_params.table_size()];
+        let mut rng = rand::rng();
+        for bucket in 0..cuckoo_params.table_size() {
+            for entry_idx in 0..cuckoo_params.bucket_size() {
+                items[bucket].push(Credential::new(
+                    fastrand::usize(0..(1 << cuckoo_params.height())),
+                    rng.random(),
+                    Vec::from([bucket as u8, entry_idx as u8]),
+                ));
+            }
+        }
+
+        let mut db = SpiralDb::from_kpir_table(&spiral_params, &cuckoo_params, &items);
+
+        let p_bits = log2_ceil(spiral_params.pt_modulus) as usize;
+        let poly_bits = spiral_params.poly_len * p_bits;
+        let bucket_bits = cuckoo_params.bits_per_bucket();
+        let buckets_per_db_item = (spiral_params.db_item_size * 8) / bucket_bits;
+
+        let mut target_bucket = None;
+        let mut target_entry = None;
+        for bucket in 0..cuckoo_params.table_size() {
+            let bucket_in_db_item = bucket % buckets_per_db_item;
+            let bucket_start_bit = bucket_in_db_item * bucket_bits;
+            for entry_idx in 0..cuckoo_params.bucket_size() {
+                let item_start_bit = bucket_start_bit + entry_idx * cuckoo_params.kpir_entry_bits();
+                let item_end_bit = item_start_bit + cuckoo_params.kpir_entry_bits() - 1;
+                if item_start_bit / poly_bits != item_end_bit / poly_bits {
+                    target_bucket = Some(bucket);
+                    target_entry = Some(entry_idx);
+                    break;
+                }
+            }
+            if target_bucket.is_some() {
+                break;
+            }
+        }
+
+        let bucket =
+            target_bucket.expect("Expected at least one KPIR entry to cross a poly boundary");
+        let entry_idx = target_entry.unwrap();
+        let new_value: KpirBits = if cuckoo_params.kpir_entry_bits() == 64 {
+            KpirBits::MAX
+        } else {
+            (1u64 << cuckoo_params.kpir_entry_bits()) - 1
+        };
+        let expected = from_kpir_entry(&cuckoo_params, new_value);
+
+        db.set_kpir_item_at_idx(&spiral_params, &cuckoo_params, bucket, entry_idx, new_value);
+
+        let mut client = SpiralClient::init(&spiral_params);
+        let client_params = client.generate_keys();
+        let query = client.generate_query(bucket / buckets_per_db_item);
+        let response = db.process_query(&spiral_params, &client_params, &query);
+        let processed_response = client.decode_response(&response);
+        let retrieved_bucket = extract_bucket_from_response(
+            &spiral_params,
+            &cuckoo_params,
+            &processed_response,
+            bucket,
+        );
+
+        assert_eq!(retrieved_bucket[entry_idx], expected);
     }
 }

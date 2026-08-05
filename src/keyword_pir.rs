@@ -1,13 +1,14 @@
 //! Contains utilities and structs to support performing Keyword PIR using cuckoo hashing and Spiral.
 
 use crate::client::{KpirQuery, KpirResponse};
-use crate::spiral_db_utils::{SpiralDb, get_spiral_params};
+use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
+use rand::RngExt;
+use rayon::prelude::*;
 use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
-use spiral_rs::{params::Params};
-use std::hash::{Hash, Hasher};
+use spiral_rs::params::Params;
+use std::hash::Hasher;
 use std::mem::{size_of, swap};
-use rayon::prelude::*;
 
 //-----------------------------------------
 //--------Cuckoo Hashing Parameters--------
@@ -48,15 +49,19 @@ impl CuckooKpirParams {
     pub fn table_size(&self) -> usize {
         self.table_size
     }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
 }
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     stash_size: 0,
-    bucket_size: 49,
-    table_size: 1000,
+    bucket_size: 45,
+    table_size: 5100,
     max_attempts: 100,
-    num_tables: 4,
-    cred_id_bits_to_include: 5,
+    num_tables: 5,
+    cred_id_bits_to_include: 15,
     height: 20,
 };
 
@@ -68,12 +73,33 @@ pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
 }
 
 /// Checks that a set of cuckoo and spiral parameters are compatible; that is:
-/// - The Spiral params store all elements of the KPIR tables, without much wasted space (tables make up >90% of the spiral database)
+/// - The cuckoo params generate a table large enough to store the necessary number of indices for a database of this height
+/// - The number of items necessary for this height (this is different from the number of items the) is at least half the size of the cuckoo table
+/// - The Spiral params store all elements of the KPIR tables, without much wasted space (tables make up >95% of the spiral database)
 ///     - Note that buckets must fit within the same PIR item
 ///     - Note that any two tables must be in separate PIR items
 /// - KPIR entries can fit in <=64 bits
+/// - The cuckoo parameters will result in the client having to check <0.05 extra items from the KPIR request, in expectation.
 /// Panics if the parameters are incompatible.
 pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Params) {
+    // Checks cuckoo params are for a table that can fit enough items:
+    let necessary_items = 1 << cuckoo_params.height;
+    let items_in_table =
+        cuckoo_params.table_size * cuckoo_params.num_tables * cuckoo_params.bucket_size
+            + cuckoo_params.stash_size;
+    assert!(
+        necessary_items < items_in_table,
+        "Tables cannot store enough items as {} < {}",
+        items_in_table,
+        necessary_items
+    );
+    assert!(
+        necessary_items > items_in_table / 2,
+        "Cuckoo table is unnecessarily large, only needs {} of {} items",
+        necessary_items,
+        items_in_table
+    );
+
     // Information about spiral databases
     let logp = log2(spiral_params.pt_modulus) as usize;
     let pir_item_size_bits =
@@ -81,30 +107,52 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
     let db_size_bits = pir_item_size_bits * spiral_params.num_items();
 
     // Information about necessities for cuckoo hashing
-    let bucket_size_bits = cuckoo_params.kpir_entry_bits() * cuckoo_params.bucket_size;
-    let buckets_per_item = pir_item_size_bits / bucket_size_bits;
-    let pir_items_per_table =
-        (spiral_params.num_items() * buckets_per_item).div_ceil(cuckoo_params.table_size);
-    let items_needed = pir_items_per_table * cuckoo_params.num_tables;
-
+    let bits_per_bucket = cuckoo_params.bits_per_bucket();
+    let buckets_per_pir_item = pir_item_size_bits / bits_per_bucket;
     assert!(
-        items_needed <= spiral_params.num_items(),
-        "Spiral database is too small; {} > {}",
-        items_needed,
+        buckets_per_pir_item > 1,
+        "PIR items cannot fit a single bucket"
+    );
+    let item_utilization =
+        ((bits_per_bucket * buckets_per_pir_item) as f64) / (pir_item_size_bits as f64);
+    assert!(
+        item_utilization > 0.95,
+        "Utilization of pir items is {} / {} = {} < 0.95",
+        bits_per_bucket * buckets_per_pir_item,
+        pir_item_size_bits,
+        item_utilization
+    );
+
+    let pir_items_needed = cuckoo_params.table_size / buckets_per_pir_item; // number of items needed to store all the buckets
+    assert!(
+        pir_items_needed <= spiral_params.num_items(),
+        "Spiral database is too small; need {} > {} items to fit cuckoo table",
+        pir_items_needed,
         spiral_params.num_items()
     );
 
-    let utilized_bits = bucket_size_bits * cuckoo_params.table_size * cuckoo_params.num_tables;
+    let utilized_bits = bits_per_bucket * cuckoo_params.table_size;
     let utilization = (utilized_bits as f64) / (db_size_bits as f64);
     assert!(
-        utilization > 0.9,
-        "Utilization is {}/{} = {} < 0.9",
+        utilization > 0.95,
+        "Utilization is {}/{} = {} < 0.95",
         utilized_bits,
         db_size_bits,
         utilization
     );
 
     assert!(cuckoo_params.kpir_entry_bits() <= 64);
+
+    let client_kpir_items_retrieved =
+        cuckoo_params.num_tables * cuckoo_params.bucket_size + cuckoo_params.stash_size;
+    let extra_items_to_check = ((client_kpir_items_retrieved - 1) as f64)
+        / (1 << cuckoo_params.cred_id_bits_to_include) as f64;
+    assert!(
+        extra_items_to_check < 0.05,
+        "Checking too many items; {} / 1 << {} > 0.05",
+        client_kpir_items_retrieved - 1,
+        cuckoo_params.cred_id_bits_to_include
+    );
 }
 
 //--------------------------------------
@@ -146,11 +194,7 @@ pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
 /// Returns the bits of cred_id that will be put in kpir_bits
 pub fn cred_id_bits(cred_id: &CredentialId, params: &CuckooKpirParams) -> usize {
     assert!(params.cred_id_bits_to_include < 64);
-    cuckoo_hash(
-        usize::MAX,
-        cred_id,
-        1 << params.cred_id_bits_to_include,
-    )
+    cuckoo_hash(usize::MAX, cred_id, 1 << params.cred_id_bits_to_include)
 }
 
 impl Credential {
@@ -385,9 +429,32 @@ impl KeywordPirDatabase {
 
     /// Generates a random database containing size credentials.
     pub fn random_db(size: usize) -> Self {
-        todo!()
+        let height = (usize::BITS - (size - 1).leading_zeros()) as usize;
+
+        let cuckoo_params = get_cuckoo_params(height);
+        let spiral_params = get_spiral_kpir_params(height);
+        compatible_params(&cuckoo_params, &spiral_params);
+
+        let mut db = Self {
+            spiral_params,
+            cuckoo_map: CuckooHashTable::new(cuckoo_params),
+            sub_databases: Vec::new(),
+        };
+
+        let mut rng = rand::rng();
+        for leaf_idx in 0..size {
+            db.cuckoo_map.insert(Credential::new(
+                leaf_idx,
+                rng.random::<PublicKey>(),
+                Vec::from(rng.random::<[u8; 64]>()),
+            ));
+        }
+
+        db.gen_sub_databases();
+        db
     }
 
+    ///
     pub fn load_factor(&self) -> f64 {
         todo!()
     }
@@ -396,8 +463,7 @@ impl KeywordPirDatabase {
     fn gen_sub_databases(&mut self) {
         // Generates the sub-databases in parallel
         let num_tables = self.cuckoo_map.params.num_tables;
-        let mut sub_databases: Vec<Option<SpiralDb>> =
-            Vec::with_capacity(num_tables);
+        let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(num_tables);
         for _ in 0..num_tables {
             sub_databases.push(None);
         }
@@ -409,7 +475,7 @@ impl KeywordPirDatabase {
                 *sub_db = Some(SpiralDb::from_kpir_table(
                     &self.spiral_params,
                     &self.cuckoo_map.params,
-                    &self.cuckoo_map.tables[i]
+                    &self.cuckoo_map.tables[i],
                 ))
             });
 
@@ -420,12 +486,12 @@ impl KeywordPirDatabase {
     fn update_pir_databases(&mut self, updates: Vec<TableUpdate>) {
         // TODO: parallelize
         for update in updates {
-            self.sub_databases[update.table].set_kpir_item(
+            self.sub_databases[update.table].set_kpir_item_at_idx(
                 &self.spiral_params,
-                &self.cuckoo_map.params, 
+                &self.cuckoo_map.params,
                 update.bucket,
                 update.idx_within_bucket,
-                update.new_value
+                update.new_value,
             );
         }
         todo!()
@@ -434,10 +500,15 @@ impl KeywordPirDatabase {
     /// Rescales the table based on the new height of the tree
     pub fn rehash_table(&mut self, new_height: usize) {
         let cuckoo_params = get_cuckoo_params(new_height);
-        self.spiral_params = get_spiral_params(new_height);
-        compatible_params(&cuckoo_params, &self.spiral_params);
+        self.spiral_params = get_spiral_kpir_params(new_height);
 
         self.cuckoo_map.rehash_table(cuckoo_params);
+        self.gen_sub_databases();
+    }
+
+    pub fn rehash_table_params(&mut self, cuckoo_params: CuckooKpirParams, spiral_params: Params) {
+        self.cuckoo_map.rehash_table(cuckoo_params);
+        self.spiral_params = spiral_params;
         self.gen_sub_databases();
     }
 
@@ -465,7 +536,38 @@ impl KeywordPirDatabase {
 
     /// Processes a KPIR query
     pub fn process_query(&self, query: KpirQuery) -> KpirResponse {
-        todo!()
+        let cuckoo_params = &self.cuckoo_map.params;
+
+        assert_eq!(query.table_queries.len(), cuckoo_params.num_tables());
+
+        let mut table_responses: Vec<Option<Vec<u8>>> =
+            Vec::with_capacity(cuckoo_params.num_tables());
+        for _ in 0..cuckoo_params.num_tables() {
+            table_responses.push(None);
+        }
+
+        table_responses
+            .par_iter_mut()
+            .enumerate()
+            .for_each(|(table, response)| {
+                *response = Some(self.sub_databases[table].process_query(
+                    &self.spiral_params,
+                    &query.pub_params,
+                    &query.table_queries[table],
+                ));
+            });
+
+        let stash_response = self
+            .cuckoo_map
+            .stash()
+            .iter()
+            .map(|cred| cred.to_kpir_entry(cuckoo_params))
+            .collect();
+
+        KpirResponse {
+            table_responses: table_responses.into_iter().map(Option::unwrap).collect(),
+            stash_response,
+        }
     }
 
     pub fn process_serialized_query(&self, query: Vec<u8>) -> Vec<u8> {
@@ -475,11 +577,12 @@ impl KeywordPirDatabase {
 
 #[cfg(test)]
 mod tests {
-    use crate::keyword_pir::{
-        Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS,
+    use super::*;
+    use crate::{
+        client::Client,
+        keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS},
     };
     use rand::RngExt;
-    use super::*;
 
     #[test]
     pub fn test_to_from_kpir_bits() {
@@ -522,5 +625,41 @@ mod tests {
         }
 
         println!("{:?}", table);
+    }
+
+    #[test]
+    pub fn check_compatible_params() {
+        for height in 20..=20 {
+            compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
+        }
+    }
+
+    #[test]
+    pub fn test_cuckoo_kpir_request() {
+        let height = 20;
+        let db = KeywordPirDatabase::random_db(1 << height);
+
+        let spiral_params = get_spiral_kpir_params(height);
+        let mut client = Client::init(&spiral_params, height);
+
+        // Retrieves a random credential
+        let table = fastrand::usize(0..db.cuckoo_map.params.num_tables);
+        let bucket = fastrand::usize(0..db.cuckoo_map.params.table_size);
+        let bucket_len = db.cuckoo_map.tables[table][bucket].len();
+        let idx_in_bucket = fastrand::usize(0..bucket_len);
+        let desired_item = db.cuckoo_map.tables[table][bucket][idx_in_bucket].clone();
+
+        // Performs PIR step
+        let query = client.make_kpir_query(desired_item.cred_id);
+        let response = db.process_query(query);
+        let parsed_response = client.process_kpir_response(response);
+
+        println!("{:?}", parsed_response);
+        assert!(parsed_response.contains(&desired_item.leaf_idx));
+    }
+
+    #[test]
+    pub fn test_kpir_db_mutations() {
+        todo!()
     }
 }
