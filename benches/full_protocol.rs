@@ -9,13 +9,15 @@ use zk_passkeys::merkle_tree::MerkleHash;
 use zk_passkeys::server::*;
 use zk_passkeys::spiral_db_utils::SpiralDb;
 
-const TEST_RANGE: [usize; 1] = [22];
+const TEST_HEIGHT_RANGE: [usize; 2] = [20, 22];
 
+fn end_to_end_protocol(c: &mut Criterion) {
 
+}
 
 criterion_group!(
     name=server_benches;
     config = Criterion::default();
-    targets = todo!()
+    targets = end_to_end_protocol
 );
 criterion_main!(server_benches);

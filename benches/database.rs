@@ -16,7 +16,7 @@ const TEST_RANGE: [usize; 2] = [20, 22];
 pub fn insert_credential(c: &mut Criterion) {
     for height in TEST_RANGE {
         let max_idx = 1 << height;
-        let mut db = Server::random_db(max_idx);
+        let mut db = Server::new(height);
         let mut rng = rand::rng();
 
         c.bench_function(&format!("database insertion height {}", height), |b| {

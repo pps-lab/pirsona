@@ -42,10 +42,8 @@ pub struct MerkleTree {
 }
 
 impl MerkleTree {
-    /// Creates a new tree with height 20 and no inserted credentials
-    pub fn new() -> Self {
-        let height = 1 << 20; // Default height for new trees
-        let mut result = Self::from_leaves(&vec![[0; 33]; height]);
+    pub fn new(height: usize) -> Self {
+        let mut result = Self::from_leaves(&vec![[0; 33]; 1 << height]);
         result.leaf_idx_end = 0;
         result
     }

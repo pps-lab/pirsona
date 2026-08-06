@@ -6,7 +6,6 @@ use crate::keyword_pir::{
 };
 use crate::tree_pir::database::TreePirDatabase;
 use rand::RngExt;
-use sha2::digest::common::Key;
 use std::ffi::OsStr;
 
 pub struct Server {
@@ -15,10 +14,10 @@ pub struct Server {
 }
 
 impl Server {
-    /// Initializes a server with capacity for 2^20 users.
-    pub fn new() -> Self {
-        let tree_db = TreePirDatabase::new();
-        let keyword_db = KeywordPirDatabase::new(get_cuckoo_params(tree_db.get_height()));
+    /// Initializes a server with the given height
+    pub fn new(height: usize) -> Self {
+        let tree_db = TreePirDatabase::new(height);
+        let keyword_db = KeywordPirDatabase::new(get_cuckoo_params(height));
         Server {
             tree_db,
             keyword_db,
@@ -57,7 +56,7 @@ impl Server {
     /// Adds a user to the database
     pub fn add_user(&mut self, cred_id: CredentialId, public_key: PublicKey) {
         let old_height = self.tree_db.get_height();
-        let insertion_idx = self.tree_db.add_user(public_key);
+        let insertion_idx = self.tree_db.add_user(&public_key);
         let new_height = self.tree_db.get_height();
 
         if old_height != new_height {
@@ -107,7 +106,7 @@ mod tests {
     use crate::{
         client::Client,
         profile_func,
-        spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params},
+        spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params}
     };
     use pprof::ProfilerGuard;
     use std::fs::File;
@@ -116,11 +115,60 @@ mod tests {
     // ------------------ Tests ------------------
     // -------------------------------------------
 
+    /// Inserts 100 items into the server one-by-one, then checks that 
+    /// every 10th (for performance reasons) element can be retrieved correctly
     #[test]
-    fn test_server_mutations() {
-        // Inserts 1000 items into the server one-by-one, then checks that they can all be retrieved
-        let server = Server::new();
-        todo!()
+    fn test_server_insertions() {
+        let height = 20;
+        let size = 100; // TODO: set this to 1000
+        let mut users: Vec<(CredentialId, PublicKey)> = Vec::with_capacity(size);
+        let mut rng = rand::rng();
+
+        // Generates random credentials
+        for _ in 0..size {
+            let cred_id = Vec::from(rng.random::<[u8; 64]>());
+            let public_key = rng.random::<PublicKey>();
+            users.push((cred_id, public_key));
+        }
+
+        let mut server = Server::new(height);
+        for user in &users {
+            let (cred_id, public_key) = user;
+            server.add_user(cred_id.clone(), public_key.clone());
+        }
+
+        println!("Finished adding users to the server");
+
+        let height = 20;
+        let kpir_params = get_spiral_kpir_params(height);
+        let mut kpir_client = Client::init(&kpir_params, height);
+
+        let treepir_params = get_spiral_treepir_params(height);
+        let mut treepir_client = Client::init(&treepir_params, height);
+
+        for (leaf_idx, (cred_id, public_key)) in users.iter().enumerate().step_by(10) {
+            let kpir_query = kpir_client.make_kpir_query(cred_id.clone());
+            let server_kpir_response = server.process_keyword_pir_request(kpir_query);
+            let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
+            assert!(
+                potential_indices.contains(&leaf_idx),
+                "kpir failed to retrieve the correct leaf index for credential {}",
+                leaf_idx
+            );
+
+            let treepir_query = treepir_client.make_treepir_query(leaf_idx);
+            let server_treepir_response = server.process_tree_pir_request(treepir_query);
+            let potential_path = treepir_client.process_treepir_response(server_treepir_response);
+            assert!(
+                server
+                    .tree_db
+                    .valid_path(&potential_path, public_key, leaf_idx),
+                "treepir failed to retrieve the correct Merkle path for credential {}",
+                leaf_idx
+            );
+
+            println!("Item at index {} retrieved correctly", leaf_idx)
+        }
     }
 
     #[test]
@@ -145,12 +193,18 @@ mod tests {
         let treepir_params = get_spiral_treepir_params(height);
         let mut treepir_client = Client::init(&treepir_params, height);
 
-        let result = potential_indices.iter().map(|idx| {
-            let query = treepir_client.make_treepir_query(*idx);
-            let server_treepir_response = server.process_tree_pir_request(query);
-            let potential_path = treepir_client.process_treepir_response(server_treepir_response);
-            server.tree_db.valid_path(&potential_path, desired_item.p_key(), *idx)
-        }).any(|valid| valid);
+        let result = potential_indices
+            .iter()
+            .map(|idx| {
+                let query = treepir_client.make_treepir_query(*idx);
+                let server_treepir_response = server.process_tree_pir_request(query);
+                let potential_path =
+                    treepir_client.process_treepir_response(server_treepir_response);
+                server
+                    .tree_db
+                    .valid_path(&potential_path, desired_item.p_key(), *idx)
+            })
+            .any(|valid| valid);
 
         assert!(result);
     }
