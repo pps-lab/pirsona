@@ -5,40 +5,29 @@
 
 use std::time::{Duration, Instant};
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use rand::RngExt;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
-const TEST_RANGE: [usize; 2] = [20, 22];
+const TEST_RANGE: [usize; 1] = [20];
 
-/// Inserting a credential, without rescaling
+/// Inserting a credential, without rescaling.
+/// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
     for height in TEST_RANGE {
-        let max_idx = 1 << height;
-        let mut db = Server::new(height);
+        let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
         c.bench_function(&format!("database insertion height {}", height), |b| {
-            b.iter_custom(|iters| {
-                let mut setup_time = Duration::ZERO;
-                let total_time = Instant::now();
-
-                for _ in 0..iters {
-                    let setup_timer = Instant::now();
-
-                    let (cred_id, _) = db.get_cred_mappings().iter().next().unwrap();
-                    db.remove(&cred_id.clone());
-
-                    let new_cred_id = Vec::from(rng.random::<[u8; 64]>());
-                    let pub_key = rng.random::<PublicKey>();
-                    setup_time += setup_timer.elapsed();
-
-                    db.add_user(new_cred_id.clone(), pub_key.clone());
-                }
-
-                total_time.elapsed() - setup_time
-            })
+            b.iter_batched(|| {
+                let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
+                let public_key: PublicKey = rng.random();
+                (cred_id, public_key)
+            },
+            |(cred_id, public_key)|  server.add_user(cred_id, public_key),
+            BatchSize::SmallInput
+            )
         });
     }
 }
@@ -46,30 +35,30 @@ pub fn insert_credential(c: &mut Criterion) {
 pub fn remove_credential(c: &mut Criterion) {
     for height in TEST_RANGE {
         let max_idx = 1 << height;
-        let mut db = Server::random_db(max_idx - 1);
+        
         let mut rng = rand::rng();
+        let mut users :Vec<(CredentialId, PublicKey)> = Vec::with_capacity(max_idx);
+        for _ in 0..max_idx {
+            users.push((
+                Vec::from(rng.random::<[u8; 64]>()),
+                rng.random()
+            ));
+        }
+
+        let mut server = Server::from_creds(users.clone());
 
         c.bench_function(&format!("database removal height {}", height), |b| {
-            b.iter_custom(|iters| {
-                let mut setup_time = Duration::ZERO;
-                let total_time = Instant::now();
-
-                for _ in 0..iters {
-                    let setup_timer = Instant::now();
-
-                    let new_cred_id = Vec::from(rng.random::<[u8; 64]>());
-                    let pub_key = rng.random::<PublicKey>();
-                    db.add_user(new_cred_id.clone(), pub_key.clone());
-
-                    let (cred_id, _) = db.get_cred_mappings().iter().next().unwrap();
-                    setup_time += setup_timer.elapsed();
-
-                    db.remove(&cred_id.clone());
-                }
-
-                total_time.elapsed() - setup_time
-            })
+            b.iter_batched(
+                 || {
+                    let idx = fastrand::usize(0..users.len());
+                    let (cred_id, _) = users.swap_remove(idx);
+                    cred_id
+                }, 
+                |cred_id| {
+                    server.remove(&cred_id);
+                }, BatchSize::PerIteration);
         });
+
     }
 }
 
@@ -83,7 +72,7 @@ pub fn rescale_database(c: &mut Criterion) {
                 || {
                     let db = Server::random_db(max_idx);
                     let public_key: PublicKey = rng.random();
-                    let cred_id: CredentialId = Vec::from(rng.random::<[u8; 32]>());
+                    let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
                     (db, public_key, cred_id)
                 },
                 |(mut db, public_key, cred_id)| {
@@ -96,8 +85,16 @@ pub fn rescale_database(c: &mut Criterion) {
 }
 
 criterion_group!(
-    name=database_benches;
-    config = Criterion::default().sample_size(10);
-    targets = rescale_database//insert_credential, remove_credential //rescale_database
+    name=mutation_benches;
+    config = Criterion::default();
+    targets = insert_credential, remove_credential
 );
-criterion_main!(database_benches);
+
+// Creating the new databases takes long enough that we perform fewer iterations
+criterion_group!(
+    name=rescaling_bench;
+    config = Criterion::default().sample_size(10);
+    targets = rescale_database
+);
+
+criterion_main!(mutation_benches, rescaling_bench);
