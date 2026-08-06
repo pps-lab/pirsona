@@ -531,18 +531,29 @@ pub mod database {
     }
 
     impl TreePirDatabase {
-        /// Initializes an empty database with capacity for up to 2^15 users.
-        /// Below 2^15 users simply sending the entire Merkle tree to every user has smaller communication
-        ///     costs than our protocol, so we ignore that use case
+        /// Initializes an empty database with capacity for up to 2^20 users.
         pub fn new() -> Self {
-            todo!()
+            let tree = MerkleTree::new();
+            let tree_coloring = get_tree_coloring(tree.get_height());
+            let spiral_params = get_spiral_treepir_params(tree.get_height());
+
+            let mut db = TreePirDatabase {
+                tree,
+                tree_coloring,
+                spiral_params,
+                sub_databases: Vec::new(),
+            };
+            db.gen_sub_databases();
+
+            db
         }
 
         pub fn get_height(&self) -> usize {
             self.tree.get_height()
         }
 
-        pub fn from_keys(public_keys: Vec<PublicKey>) -> Self {
+        /// Creates a TreePIR database where the keys are 
+        pub fn from_keys(public_keys: &Vec<PublicKey>) -> Self {
             let tree = MerkleTree::from_leaves(&public_keys); // Sets up Merkle tree
             let tree_coloring = get_tree_coloring(tree.get_height()); // TreePIR coloring
             let spiral_params = get_spiral_treepir_params(tree.get_height()); // Spiral Initialization
@@ -568,7 +579,7 @@ pub mod database {
                 p_keys.push(public_key);
             }
 
-            TreePirDatabase::from_keys(p_keys)
+            TreePirDatabase::from_keys(&p_keys)
         }
 
         /// Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
@@ -781,7 +792,7 @@ pub mod database {
                 p_keys.push(public_key);
             }
 
-            let mut db = TreePirDatabase::from_keys(p_keys.clone());
+            let mut db = TreePirDatabase::from_keys(&p_keys);
 
             // Inserts more credentials
             for _ in 0..10 {
@@ -792,7 +803,7 @@ pub mod database {
                 p_keys.push(public_key);
             }
 
-            let correct_db = TreePirDatabase::from_keys(p_keys.clone());
+            let correct_db = TreePirDatabase::from_keys(&p_keys);
             assert!(db == correct_db);
             println!("Initial insertions successful");
 
@@ -807,7 +818,7 @@ pub mod database {
                 p_keys[idx as usize] = [0; 33];
             }
 
-            let correct_db = TreePirDatabase::from_keys(p_keys.clone());
+            let correct_db = TreePirDatabase::from_keys(&p_keys);
             assert!(db == correct_db);
             println!("Removals successful");
 

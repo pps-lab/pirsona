@@ -1,8 +1,11 @@
 //! The server for our protocol. Primarily implemented around the Database struct
 
-use crate::keyword_pir::{Credential, CredentialId, KeywordPirDatabase, PublicKey};
+use crate::client::{KpirQuery, KpirResponse, TreePirQuery, TreePirResponse};
+use crate::keyword_pir::{Credential, CredentialId, KeywordPirDatabase, PublicKey, get_cuckoo_params};
 use crate::tree_pir::database::TreePirDatabase;
 use std::ffi::OsStr;
+use rand::{RngExt};
+use sha2::digest::common::Key;
 
 pub struct Server {
     tree_db: TreePirDatabase,
@@ -11,38 +14,41 @@ pub struct Server {
 }
 
 impl Server {
+    /// Initializes a server with capacity for 2^20 users.
+    pub fn new() -> Self {
+        let tree_db = TreePirDatabase::new();
+        let keyword_db = KeywordPirDatabase::new(
+            get_cuckoo_params(tree_db.get_height())
+        );
+        Server { tree_db, keyword_db }
+    }
+
     /// Creates a database from the given list of user credentials.
     /// The leaves of the tree maintain the ordering of the provided vector
-    pub fn from_creds(mut users: Vec<(CredentialId, PublicKey)>) -> Self {
+    pub fn from_creds(users: Vec<(CredentialId, PublicKey)>) -> Self {
         // Generates credentials struct
-        todo!()
-        // let mut index_mappings: HashMap<CredentialId, Credential> = HashMap::new();
+        
+        let keyword_db = KeywordPirDatabase::from_creds(users.clone());
+        let tree_db = TreePirDatabase::from_keys(
+            &users.iter().map(|(_, key)| *key).collect()
+        );
 
-        // for i in (0..users.len()).rev() {
-        //     let (cred_id, pub_key) = users.pop().unwrap();
-        //     let cred = Credential {
-        //         tree_leaf_idx: i,
-        //         public_key: pub_key,
-        //     };
-
-        //     index_mappings.insert(cred_id, cred);
-        // }
+        Server { tree_db, keyword_db }
     }
 
     /// Generates a random (NOT cryptographically random) database populated with random credentials
     pub fn random_db(size: usize) -> Self {
-        todo!()
-        // let mut users: Vec<(CredentialId, PublicKey)> = Vec::with_capacity(size);
-        // let mut rng = rand::rng();
+        let mut users: Vec<(CredentialId, PublicKey)> = Vec::with_capacity(size);
+        let mut rng = rand::rng();
 
-        // // Generates random credentials
-        // for _ in 0..size {
-        //     let cred_id = Vec::from(rng.random::<[u8; 64]>());
-        //     let public_key = rng.random::<PublicKey>();
-        //     users.push((cred_id, public_key));
-        // }
+        // Generates random credentials
+        for _ in 0..size {
+            let cred_id = Vec::from(rng.random::<[u8; 64]>());
+            let public_key = rng.random::<PublicKey>();
+            users.push((cred_id, public_key));
+        }
 
-        // Database::from_creds(users)
+        Server::from_creds(users)
     }
 
     /// Adds a user to the database
@@ -66,6 +72,22 @@ impl Server {
         }
     }
 
+    /// Retrieves a random element from the database.
+    pub fn get_random_element(&self) -> Credential {
+        self.keyword_db.get_random_item()
+    }
+
+    pub fn process_tree_pir_request(&self, query: TreePirQuery) -> TreePirResponse {
+        self.tree_db.process_tree_pir_query(query)
+    }
+
+    pub fn process_keyword_pir_request(&self, query: KpirQuery) -> KpirResponse {
+        self.keyword_db.process_query(query)
+    }
+
+    // TODO: serialized versions of processing queries
+
+
     // TODO: is it better to create functionality for serialization?
     pub fn from_file(_filepath: &OsStr) -> Self {
         todo!()
@@ -74,26 +96,48 @@ impl Server {
     pub fn to_file(&self, _filepath: &OsStr) {
         todo!()
     }
-
-    pub fn process_tree_pir_request() {
-        todo!()
-    }
-
-    pub fn process_keyword_pir_request() {
-        todo!()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{profile_func};
+    use crate::{client::Client, profile_func, spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params}};
     use pprof::ProfilerGuard;
     use std::fs::File;
 
     // -------------------------------------------
     // ------------------ Tests ------------------
     // -------------------------------------------
+
+    #[test]
+    fn test_server_mutations() {
+        // Inserts 1000 items into the server one-by-one, then checks that they can all be retrieved 
+        let server = Server::new();
+        todo!()
+    }
+
+    #[test]
+    fn test_database_rescaling() {
+        // Creates a database with 2^20 users, then inserts a user and checks that database functionalities still work appropriately
+        todo!()
+    }
+
+    #[test]
+    fn test_end_to_end_protocol() {
+        let height = 20;
+        let server = Server::random_db(1 << height);
+        let desired_item = server.get_random_element();
+
+        let spiral_params = get_spiral_treepir_params(height);
+        let mut client = Client::init(&spiral_params, height);
+        let kpir_query = client.make_kpir_query(desired_item.cred_id().clone());
+        let server_kpir_response = server.process_keyword_pir_request(kpir_query);
+        let potential_indices = client.process_kpir_response(server_kpir_response);
+
+        // potential_indices.iter().map(|idx| {
+        //     client.make_treepir_query(leaf_idx);
+        // });
+    }
 
     #[test]
     fn find_network_costs() {
@@ -132,26 +176,6 @@ mod tests {
         //         query_bytes + response_bytes
         //     );
         // }
-    }
-
-    #[test]
-    fn test_database_rescaling() {
-        todo!()
-    }
-
-    #[test]
-    fn test_keyword_pir_query() {
-        todo!()
-    }
-
-    #[test]
-    fn profile_keyword_pir_query() {
-        todo!()
-    }
-
-    #[test]
-    fn test_end_to_end_protocol() {
-        todo!()
     }
 
     // -----------------------------------------------
