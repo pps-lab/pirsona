@@ -1,39 +1,42 @@
 //! The server for our protocol. Primarily implemented around the Database struct
 
 use crate::client::{KpirQuery, KpirResponse, TreePirQuery, TreePirResponse};
-use crate::keyword_pir::{Credential, CredentialId, KeywordPirDatabase, PublicKey, get_cuckoo_params};
+use crate::keyword_pir::{
+    Credential, CredentialId, KeywordPirDatabase, PublicKey, get_cuckoo_params,
+};
 use crate::tree_pir::database::TreePirDatabase;
-use std::ffi::OsStr;
-use rand::{RngExt};
+use rand::RngExt;
 use sha2::digest::common::Key;
+use std::ffi::OsStr;
 
 pub struct Server {
     tree_db: TreePirDatabase,
-    keyword_db: KeywordPirDatabase
-    // TODO: add in a vector of cached public parameters to reduce network costs
+    keyword_db: KeywordPirDatabase, // TODO: add in a vector of cached public parameters to reduce network costs
 }
 
 impl Server {
     /// Initializes a server with capacity for 2^20 users.
     pub fn new() -> Self {
         let tree_db = TreePirDatabase::new();
-        let keyword_db = KeywordPirDatabase::new(
-            get_cuckoo_params(tree_db.get_height())
-        );
-        Server { tree_db, keyword_db }
+        let keyword_db = KeywordPirDatabase::new(get_cuckoo_params(tree_db.get_height()));
+        Server {
+            tree_db,
+            keyword_db,
+        }
     }
 
     /// Creates a database from the given list of user credentials.
     /// The leaves of the tree maintain the ordering of the provided vector
     pub fn from_creds(users: Vec<(CredentialId, PublicKey)>) -> Self {
         // Generates credentials struct
-        
-        let keyword_db = KeywordPirDatabase::from_creds(users.clone());
-        let tree_db = TreePirDatabase::from_keys(
-            &users.iter().map(|(_, key)| *key).collect()
-        );
 
-        Server { tree_db, keyword_db }
+        let keyword_db = KeywordPirDatabase::from_creds(users.clone());
+        let tree_db = TreePirDatabase::from_keys(&users.iter().map(|(_, key)| *key).collect());
+
+        Server {
+            tree_db,
+            keyword_db,
+        }
     }
 
     /// Generates a random (NOT cryptographically random) database populated with random credentials
@@ -61,7 +64,8 @@ impl Server {
             self.keyword_db.rehash_table(new_height);
         }
 
-        self.keyword_db.insert_user(Credential::new(insertion_idx, public_key, cred_id));
+        self.keyword_db
+            .insert_user(Credential::new(insertion_idx, public_key, cred_id));
     }
 
     /// Removes a user, given their credential ID. If the credential is not in the tree, does nothing.
@@ -87,7 +91,6 @@ impl Server {
 
     // TODO: serialized versions of processing queries
 
-
     // TODO: is it better to create functionality for serialization?
     pub fn from_file(_filepath: &OsStr) -> Self {
         todo!()
@@ -101,7 +104,11 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{client::Client, profile_func, spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params}};
+    use crate::{
+        client::Client,
+        profile_func,
+        spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params},
+    };
     use pprof::ProfilerGuard;
     use std::fs::File;
 
@@ -111,7 +118,7 @@ mod tests {
 
     #[test]
     fn test_server_mutations() {
-        // Inserts 1000 items into the server one-by-one, then checks that they can all be retrieved 
+        // Inserts 1000 items into the server one-by-one, then checks that they can all be retrieved
         let server = Server::new();
         todo!()
     }
@@ -128,15 +135,24 @@ mod tests {
         let server = Server::random_db(1 << height);
         let desired_item = server.get_random_element();
 
-        let spiral_params = get_spiral_treepir_params(height);
-        let mut client = Client::init(&spiral_params, height);
-        let kpir_query = client.make_kpir_query(desired_item.cred_id().clone());
+        let kpir_params = get_spiral_kpir_params(height);
+        let mut kpir_client = Client::init(&kpir_params, height);
+        let kpir_query = kpir_client.make_kpir_query(desired_item.cred_id().clone());
         let server_kpir_response = server.process_keyword_pir_request(kpir_query);
-        let potential_indices = client.process_kpir_response(server_kpir_response);
+        let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
+        println!("Retrieved {} potential indices", potential_indices.len());
 
-        // potential_indices.iter().map(|idx| {
-        //     client.make_treepir_query(leaf_idx);
-        // });
+        let treepir_params = get_spiral_treepir_params(height);
+        let mut treepir_client = Client::init(&treepir_params, height);
+
+        let result = potential_indices.iter().map(|idx| {
+            let query = treepir_client.make_treepir_query(*idx);
+            let server_treepir_response = server.process_tree_pir_request(query);
+            let potential_path = treepir_client.process_treepir_response(server_treepir_response);
+            server.tree_db.valid_path(&potential_path, desired_item.p_key(), *idx)
+        }).any(|valid| valid);
+
+        assert!(result);
     }
 
     #[test]

@@ -509,7 +509,8 @@ pub mod client_coloring {
 pub mod database {
     use super::{server_coloring::*, *};
     use crate::client::{PirResponse, TreePirQuery, TreePirResponse};
-    use crate::{
+    use crate::merkle_tree::MerklePath;
+use crate::{
         keyword_pir::PublicKey,
         merkle_tree::{MERKLE_LEAF_DEFAULT_HASH_VALUE, MerkleHash, MerkleTree},
         spiral_db_utils::{SpiralDb, get_spiral_treepir_params},
@@ -688,6 +689,10 @@ pub mod database {
 
             result
         }
+
+        pub fn valid_path(&self, path: &MerklePath, leaf: &PublicKey, tree_leaf_idx: usize) -> bool {
+            self.tree.valid_path(path, leaf, tree_leaf_idx)
+        }
     }
 
     impl PartialEq for TreePirDatabase {
@@ -772,7 +777,6 @@ pub mod database {
 
             // Processes response
             let merkle_path = client.process_treepir_response(response);
-
             todo!("Add fetching public keys to the Merkle tree ");
             assert!(db.tree.valid_path(&merkle_path, &[0u8; 33], tree_leaf_idx));
         }
@@ -818,6 +822,7 @@ pub mod database {
                 p_keys[idx as usize] = [0; 33];
             }
 
+            todo!("Add fetching public keys to the Merkle tree ");
             let correct_db = TreePirDatabase::from_keys(&p_keys);
             assert!(db == correct_db);
             println!("Removals successful");
