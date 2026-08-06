@@ -533,10 +533,10 @@ use crate::{
 
     impl TreePirDatabase {
         /// Initializes an empty database with capacity for up to 2^20 users.
-        pub fn new() -> Self {
-            let tree = MerkleTree::new();
-            let tree_coloring = get_tree_coloring(tree.get_height());
-            let spiral_params = get_spiral_treepir_params(tree.get_height());
+        pub fn new(height: usize) -> Self {
+            let tree = MerkleTree::new(height);
+            let tree_coloring = get_tree_coloring(height);
+            let spiral_params = get_spiral_treepir_params(height);
 
             let mut db = TreePirDatabase {
                 tree,
@@ -642,9 +642,9 @@ use crate::{
         }
 
         /// Adds a user to the database, returning the leaf index of the insertion
-        pub fn add_user(&mut self, public_key: PublicKey) -> usize {
+        pub fn add_user(&mut self, public_key: &PublicKey) -> usize {
             let old_height = self.tree.get_height();
-            let tree_leaf_idx = self.tree.insert(&public_key);
+            let tree_leaf_idx = self.tree.insert(public_key);
 
             let new_height = self.tree.get_height();
             if old_height < new_height {
@@ -803,7 +803,7 @@ use crate::{
                 let cred_id = Vec::from(rng.random::<[u8; 64]>());
                 let public_key = rng.random::<PublicKey>();
 
-                db.add_user(public_key.clone());
+                db.add_user(&public_key);
                 p_keys.push(public_key);
             }
 
@@ -831,7 +831,7 @@ use crate::{
             let new_p_keys: [PublicKey; 10] = rng.random();
 
             for i in 0..10 {
-                db.add_user(new_p_keys[i]);
+                db.add_user(&new_p_keys[i]);
             }
 
             // Checks those credentials were inserted in one of the 10 valid indices

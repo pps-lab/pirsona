@@ -657,7 +657,7 @@ impl KeywordPirDatabase {
 mod tests {
     use super::*;
     use crate::{
-        client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}, spiral_db_utils::get_spiral_treepir_params,
+        client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}
     };
     use rand::RngExt;
 

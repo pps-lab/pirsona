@@ -2,8 +2,7 @@ use crate::keyword_pir::{CredentialId, KpirBits, cred_id_bits};
 use crate::keyword_pir::{cuckoo_hash, from_kpir_entry, get_cuckoo_params};
 use crate::merkle_tree::{MerkleHash, MerklePath};
 use crate::spiral_db_utils::{
-    extract_bucket_from_response, extract_hash_from_response, get_query_idx,
-    get_spiral_treepir_params,
+    extract_bucket_from_response, extract_hash_from_response, get_query_idx
 };
 use crate::tree_pir::SubDbIdx;
 use crate::tree_pir::client_coloring::get_sub_indices;
@@ -77,6 +76,7 @@ pub struct KpirQuery<'a> {
     pub pub_params: PublicParameters<'a>, //TODO: reuse parameters passed over from TreePIR
 }
 
+#[derive(Clone)]
 /// TODO: serialization and deserialization
 pub struct KpirResponse {
     pub table_responses: Vec<Vec<u8>>,
