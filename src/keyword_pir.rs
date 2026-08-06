@@ -717,9 +717,7 @@ mod tests {
         let db = KeywordPirDatabase::random_db(1 << height);
 
         let spiral_params = get_spiral_kpir_params(height);
-        todo!("Implement sharing of public parameters across queries");
-        let spiral_treepir_params = get_spiral_treepir_params(height);
-        let mut client = Client::init(&spiral_treepir_params, height);
+        let mut client = Client::init(&spiral_params, height);
 
         // Retrieves a random credential
         let table = fastrand::usize(0..db.cuckoo_map.params.num_tables);
