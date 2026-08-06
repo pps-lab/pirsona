@@ -221,6 +221,18 @@ impl Credential {
 
         ((self.leaf_idx as KpirBits) << params.cred_id_bits_to_include) | cred_bits
     }
+
+    pub fn leaf_idx(&self) -> usize {
+        self.leaf_idx
+    }
+
+    pub fn cred_id(&self) -> &CredentialId {
+        &self.cred_id
+    }
+
+    pub fn p_key(&self) -> &PublicKey {
+        &self.public_key
+    }
 }
 
 /// Unpacks the data generated from to_kpir_entry into a tuple of (leaf idx, credential id bits)
@@ -415,6 +427,32 @@ impl CuckooHashTable {
     pub fn tables(&self) -> &Vec<KpirTable> {
         &self.tables
     }
+
+    /// Note: is NOT uniformly random over all items:
+    /// - Has a ~25% chance of picking an item from the stash
+    /// - Has a ~75% chance of picking an item from a table and bucket picked uniformly at random
+    pub fn get_random_item(&self) -> Credential {
+        let mut result: Option<Credential> = None;
+
+        while result.is_none() {
+            if fastrand::usize(0..4) == 0 {
+                // Picks from the stash
+                if self.stash.len() > 0 {
+                    result = Some(self.stash[fastrand::usize(0..self.stash.len())].clone())
+                }
+            } else {
+                let table = fastrand::usize(0..self.params.num_tables);
+                let bucket = fastrand::usize(0..self.params.table_size);
+
+                if self.tables[table][bucket].len() > 0 {
+                    let idx_in_bucket = fastrand::usize(0..self.tables[table][bucket].len());
+                    result = Some(self.tables[table][bucket][idx_in_bucket].clone())
+                }
+            }
+        }
+
+        result.unwrap()
+    }
 }
 pub struct KeywordPirDatabase {
     spiral_params: Params,
@@ -423,8 +461,42 @@ pub struct KeywordPirDatabase {
 }
 
 impl KeywordPirDatabase {
-    pub fn new() -> Self {
-        todo!()
+    pub fn new(params: CuckooKpirParams) -> Self {
+        let spiral_params = get_spiral_kpir_params(params.height);
+        let mut result = KeywordPirDatabase {
+            spiral_params,
+            cuckoo_map: CuckooHashTable::new(params),
+            sub_databases: vec![],
+        };
+
+        result.gen_sub_databases();
+        result
+    }
+
+    /// Assumes credentials are ordered by their leaf index; ie. 
+    pub fn from_creds(mut users: Vec<(CredentialId, PublicKey)>) -> Self {
+        let height = (usize::BITS - (users.len() - 1).leading_zeros()) as usize;
+        let cuckoo_params = get_cuckoo_params(height);
+        let spiral_params = get_spiral_kpir_params(height);
+
+        let mut db = Self {
+            spiral_params,
+            cuckoo_map: CuckooHashTable::new(cuckoo_params),
+            sub_databases: Vec::new(),
+        };
+
+        // Inserts items into cuckoo table
+        for (leaf_idx, item) in users.drain(..).enumerate() {
+            let (cred_id, p_key) = item;
+            db.cuckoo_map.insert(Credential::new(
+                leaf_idx,
+                p_key,
+                cred_id
+            ));
+        }
+
+        db.gen_sub_databases();
+        db
     }
 
     /// Generates a random database containing size credentials.
@@ -494,7 +566,6 @@ impl KeywordPirDatabase {
                 update.new_value,
             );
         }
-        todo!()
     }
 
     /// Rescales the table based on the new height of the tree
@@ -510,6 +581,13 @@ impl KeywordPirDatabase {
         self.cuckoo_map.rehash_table(cuckoo_params);
         self.spiral_params = spiral_params;
         self.gen_sub_databases();
+    }
+
+    /// Note: is NOT uniformly random over all items:
+    /// - Has a 25% chance of picking an item from the stash
+    /// - Has a 75% chance of picking an item from a table and bucket picked uniformly at random
+    pub fn get_random_item(&self) -> Credential {
+        self.cuckoo_map.get_random_item()
     }
 
     /// Inserts a user into the hash table, and updates the PIR databases
@@ -579,8 +657,7 @@ impl KeywordPirDatabase {
 mod tests {
     use super::*;
     use crate::{
-        client::Client,
-        keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS},
+        client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}, spiral_db_utils::get_spiral_treepir_params,
     };
     use rand::RngExt;
 
@@ -640,7 +717,9 @@ mod tests {
         let db = KeywordPirDatabase::random_db(1 << height);
 
         let spiral_params = get_spiral_kpir_params(height);
-        let mut client = Client::init(&spiral_params, height);
+        todo!("Implement sharing of public parameters across queries");
+        let spiral_treepir_params = get_spiral_treepir_params(height);
+        let mut client = Client::init(&spiral_treepir_params, height);
 
         // Retrieves a random credential
         let table = fastrand::usize(0..db.cuckoo_map.params.num_tables);

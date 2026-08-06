@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::RngExt;
-use zk_passkeys::server::{CredentialId, PublicKey, Server};
+use zk_passkeys::server::{Server};
+use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
 const TEST_RANGE: [usize; 2] = [20, 22];
 
