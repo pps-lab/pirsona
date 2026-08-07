@@ -27,7 +27,7 @@ pub fn server_side_coloring(c: &mut Criterion) {
     }
 }
 
-/// Note: Function should has the slowest performance on the rightmost leaf, so we only benchmark that.
+/// Note: Function should have the slowest performance on the rightmost leaf, so we only benchmark that.
 pub fn client_side_coloring(c: &mut Criterion){
     for h in COLORING_RANGE {
         c.bench_function(
