@@ -14,7 +14,34 @@ use spiral_rs::{
 };
 use std::mem::size_of;
 
-pub const HEIGHT_20: &'static str = r#"
+
+pub const MB_1: &'static str = r#"
+    {'n': 1,
+    'nu_1': 6,
+    'nu_2': 3,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_2: &'static str = r#"
+    {'n': 1,
+    'nu_1': 7,
+    'nu_2': 3,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_4: &'static str = r#"
     {'n': 1,
     'nu_1': 7,
     'nu_2': 4,
@@ -25,6 +52,86 @@ pub const HEIGHT_20: &'static str = r#"
     't_exp_left': 8,
     't_exp_right': 56,
     'instances': 1}
+"#;
+
+pub const MB_8: &'static str = r#"
+    {'n': 1,
+    'nu_1': 7,
+    'nu_2': 5,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_17: &'static str = r#"
+    {'n': 1,
+    'nu_1': 8,
+    'nu_2': 5,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_34: &'static str = r#"
+    {'n': 1,
+    'nu_1': 8,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_67: &'static str = r#"
+    {'n': 1,
+    'nu_1': 9,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+pub const MB_134: &'static str = r#"
+    {'n': 2,
+    'nu_1': 8,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1}
+"#;
+
+/// Note: this is equal to CFG_20_256 from Spiral's code
+pub const MB_268: &'static str = r#"
+    {'n': 2,
+    'nu_1': 9,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1
+    }
 "#;
 
 pub const TESTING_HARD: &'static str = r#"
@@ -40,106 +147,44 @@ pub const TESTING_HARD: &'static str = r#"
     'instances': 1}
 "#;
 
-pub const HEIGHT_21: &'static str = r#"
-    {'n': 1,
-    'nu_1': 7,
-    'nu_2': 5,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1}
-"#;
-
-pub const HEIGHT_22: &'static str = r#"
-    {'n': 1,
-    'nu_1': 8,
-    'nu_2': 5,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1}
-"#;
-
-pub const HEIGHT_23: &'static str = r#"
-    {'n': 1,
-    'nu_1': 8,
-    'nu_2': 6,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1}
-"#;
-
-pub const HEIGHT_24: &'static str = r#"
-    {'n': 1,
-    'nu_1': 9,
-    'nu_2': 6,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1}
-"#;
-
-/// Note: this is equal to CFG_20_256 from Spiral's code
-pub const HEIGHT_26: &'static str = r#"
-    {'n': 2,
-    'nu_1': 9,
-    'nu_2': 6,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1
-    }
-"#;
-
-/// Hardcoded parameters to use for various sub-database sizes.
-pub fn get_spiral_treepir_params(height: usize) -> Params {
-    let param_str = match height {
-        20 => HEIGHT_20,
-        21 => HEIGHT_21,
-        22 => HEIGHT_22,
-        23 => HEIGHT_23,
-        24 => HEIGHT_24,
-        26 => HEIGHT_26,
-        _ => todo!("Default parameter sets for this height have not yet been chosen"),
+pub fn get_spiral_mb_params(num_mb: usize) -> Params {
+    let param_str = match num_mb {
+        1 => MB_1,
+        2 => MB_2,
+        4 => MB_4,
+        8 => MB_8,
+        17 => MB_17,
+        34 => MB_34,
+        67 => MB_67,
+        134 => MB_134,
+        268 => MB_268,
+        _ => todo!("Default parameter sets for databases of this size have not been chosen")
     };
+    
     params_from_json(&param_str.replace("'", "\""))
 }
 
-pub const HEIGHT_20_KPIR: &'static str = r#"
-    {'n': 1,
-    'nu_1': 6,
-    'nu_2': 3,
-    'p': 256,
-    'q2_bits': 20,
-    't_gsw': 8,
-    't_conv': 4,
-    't_exp_left': 8,
-    't_exp_right': 56,
-    'instances': 1}
-"#;
-
-pub fn get_spiral_kpir_params(height: usize) -> Params {
-    let param_str = match height {
-        20 => HEIGHT_20,
+/// Hardcoded parameters to use for various sub-database sizes.
+pub fn get_spiral_treepir_params(height: usize) -> Params {
+    let num_mb: usize = match height {
+        20 => 4,
+        21 => 8,
+        22 => 17,
+        23 => 34,
+        24 => 67,
+        25 => 134,
+        26 => 268,
         _ => todo!("Default parameter sets for this height have not yet been chosen"),
     };
-    params_from_json(&param_str.replace("'", "\""))
+    get_spiral_mb_params(num_mb)
+}
+
+pub fn get_spiral_kpir_params(height: usize) -> Params {
+    let num_mb = match height {
+        20 => 4,
+        _ => todo!("Default parameter sets for this height have not yet been chosen"),
+    };
+    get_spiral_mb_params(num_mb)
 }
 
 /// The number of Merkle hashes that can be packed into a singular database item or response ciphertext
@@ -926,7 +971,7 @@ mod test {
     /// The same as the above test, but in a setting where database items contain multiple polynomials
     fn make_db_from_kpir_items_large() {
         let cuckoo_params = get_cuckoo_params(20);
-        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+        let spiral_params = params_from_json(&MB_268.replace("'", "\""));
 
         test_make_db_from_kpir_items_params(&spiral_params, &cuckoo_params);
     }
@@ -935,7 +980,7 @@ mod test {
     /// Also makes sure that enough items are set that a polynomial boundary will be crossed
     #[test]
     fn test_make_set_equivalent() {
-        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+        let spiral_params = params_from_json(&MB_268.replace("'", "\""));
         let cuckoo_params = get_cuckoo_params(20);
         let p_bits = log2_ceil(spiral_params.pt_modulus) as usize;
         
@@ -970,7 +1015,7 @@ mod test {
     #[test]
     fn test_set_kpir_item_at_idx_crosses_poly_boundary() {
         let cuckoo_params = get_cuckoo_params(20);
-        let spiral_params = params_from_json(&HEIGHT_26.replace("'", "\""));
+        let spiral_params = params_from_json(&MB_268.replace("'", "\""));
 
         let mut items = vec![vec![]; cuckoo_params.table_size()];
         let mut rng = rand::rng();
