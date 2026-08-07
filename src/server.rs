@@ -212,45 +212,6 @@ mod tests {
         assert!(result);
     }
 
-    #[test]
-    fn find_network_costs() {
-        todo!()
-        // for height in [20, 22, 24, 26] {
-        //     let params = get_spiral_params(height);
-        //     let mut spiral_client = SpiralClient::init(&params);
-        //     let public_params = spiral_client.generate_keys();
-
-        //     let query_bytes = public_params.serialize().len() + params.query_bytes() * height;
-        //     println!(
-        //         "public parameters for height {} require {} bytes",
-        //         height,
-        //         public_params.serialize().len()
-        //     );
-        //     println!(
-        //         "sub-database queries for height {} require {} bytes",
-        //         height,
-        //         params.query_bytes() * height
-        //     );
-        //     println!("query for height {} requires {} bytes", height, query_bytes);
-
-        //     let query = spiral_client.generate_query(0);
-        //     let sub_db: SpiralDb<{ size_of::<MerkleHash>() }> =
-        //         SpiralDb::from_items(&params, &vec![]);
-        //     let response = sub_db.process_query(&params, &public_params, &query);
-
-        //     let response_bytes = response.len() * height;
-        //     println!(
-        //         "response for height {} requires {} bytes",
-        //         height, response_bytes
-        //     );
-        //     println!(
-        //         "total network costs for height {} are {} bytes",
-        //         height,
-        //         query_bytes + response_bytes
-        //     );
-        // }
-    }
-
     // -----------------------------------------------
     // ------------------ Profiling ------------------
     // -----------------------------------------------
