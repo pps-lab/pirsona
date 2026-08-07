@@ -196,8 +196,8 @@ impl<'a> Client<'a> {
         query
     }
 
-    /// Processes a keyword PIR response, returning a vector of the possible options
-    pub fn process_kpir_response(&self, response: KpirResponse) -> Vec<usize> {
+    /// Processes a keyword PIR response, returning a vector of the possible options and their associated public keys
+    pub fn process_kpir_response(&self, response: KpirResponse) -> Vec<(usize, crate::keyword_pir::PublicKey)> {
         let credential_id = self
             .credential_id
             .as_ref()
@@ -214,20 +214,20 @@ impl<'a> Client<'a> {
                 .spiral_client
                 .decode_response(&response.table_responses[table]);
 
-            for (leaf_idx, cred_bits) in
+            for (leaf_idx, cred_bits, public_key) in
                 extract_bucket_from_response(self.params, &cuckoo_params, &decoded_response, bucket) {
                 if cred_bits == cred_id_bits(&credential_id, &cuckoo_params)
-                    && !result.contains(&leaf_idx) {
-                    result.push(leaf_idx);
+                    && !result.contains(&(leaf_idx, public_key)) {
+                    result.push((leaf_idx, public_key));
                 }
             }
         }
 
         for entry in response.stash_response {
-            let (leaf_idx, cred_bits) = from_kpir_entry(&cuckoo_params, entry);
+            let (leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, &entry);
             if cred_bits == cred_id_bits(&credential_id, &cuckoo_params)
-                && !result.contains(&leaf_idx) {
-                result.push(leaf_idx);
+                && !result.contains(&(leaf_idx, public_key)) {
+                result.push((leaf_idx, public_key));
             }
         }
 
