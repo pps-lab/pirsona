@@ -92,6 +92,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
         items_in_table,
         necessary_items
     );
+    println!("Load factor of cuckoo table will be {} / {}", necessary_items, items_in_table);
     assert!(
         necessary_items > items_in_table / 2,
         "Cuckoo table is unnecessarily large, only needs {} of {} items",
