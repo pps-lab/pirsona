@@ -1108,4 +1108,28 @@ mod test {
 
         assert_eq!(retrieved_bucket[entry_idx], expected);
     }
+
+    /// Note: this test is not expected to pass; I was just curious as to whether reusing parameters directly would work.
+    #[test]
+    fn test_large_spiral_params_small_db() {
+        let large_params = get_spiral_mb_params(17);
+        let small_params = get_spiral_mb_params(8);
+
+        let db = SpiralDb::from_hashes(&small_params, &vec![[1; 32]; 64]);
+
+        let mut small_client = SpiralClient::init(&small_params);
+        let small_pub_params = small_client.generate_keys();
+        let small_query = small_client.generate_query(0);
+        let small_response = db.process_query(&small_params, &small_pub_params, &small_query);
+        let small_result = small_client.decode_response(&small_response);
+
+        let mut large_client = SpiralClient::init(&large_params);
+        let large_pub_params = large_client.generate_keys();
+        let large_query = large_client.generate_query(0);
+        let large_response = db.process_query(&small_params, &large_pub_params, &large_query);
+        let large_result = large_client.decode_response(&large_response);
+
+        assert_eq!(small_result.len(), large_result.len());
+        assert_eq!(small_result, large_result);
+    }
 }
