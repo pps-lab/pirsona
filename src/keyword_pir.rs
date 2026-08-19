@@ -587,9 +587,15 @@ impl KeywordPirDatabase {
             sub_databases: Vec::new(),
         };
 
-        let mut rng = rand::rng();
-        for leaf_idx in 0..size {
-            db.cuckoo_map.insert(Credential::random_with_idx(&mut rng, leaf_idx));
+        let credentials: Vec<_> = (0..size)
+            .into_par_iter()
+            .map_init(rand::rng, |rng, leaf_idx| {
+                Credential::random_with_idx(rng, leaf_idx)
+            })
+            .collect();
+
+        for credential in credentials {
+            db.cuckoo_map.insert(credential);
         }
 
         db.gen_sub_databases();

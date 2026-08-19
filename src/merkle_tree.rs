@@ -10,6 +10,7 @@
 //!  0   1   2   3 <-- leaf indices, which are equal to node indices of the leaves - 2^h
 
 use std::ffi::OsStr;
+use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use crate::{keyword_pir::PublicKey, tree_indexing::*};
 pub type MerkleHash = [u8; 32];
@@ -66,13 +67,23 @@ impl MerkleTree {
         
         // Sets the layer of leaves
         let leaf_offset = (1 << height) - 1;
-        for i in 0..leaves.len() {
-            tree[i + leaf_offset] = merkle_hash!(&leaves[i]);
-        }
+        tree[leaf_offset..leaf_offset + leaves.len()]
+            .par_iter_mut()
+            .zip(leaves.par_iter())
+            .for_each(|(leaf_hash, leaf)| *leaf_hash = merkle_hash!(leaf));
 
         // Sets remaining merkle hashes
-        for node_idx in (1..(1 << height)).rev() {
-            tree[node_idx - 1] = merkle_hash!(&tree[(node_idx << 1) - 1], &tree[node_idx << 1]);
+        for level in (0..height).rev() {
+            let parent_offset = (1 << level) - 1;
+            let child_offset = (1 << (level + 1)) - 1;
+            let (parents, children) = tree.split_at_mut(child_offset);
+
+            parents[parent_offset..child_offset]
+                .par_iter_mut()
+                .enumerate()
+                .for_each(|(i, parent)| {
+                    *parent = merkle_hash!(&children[i << 1], &children[(i << 1) + 1]);
+                });
         }
 
         MerkleTree { 
