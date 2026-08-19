@@ -571,14 +571,10 @@ use crate::{
         }
 
         pub fn random_db(size: usize) -> Self {
-            let mut p_keys: Vec<PublicKey> = Vec::with_capacity(size);
-            let mut rng = rand::rng();
-
-            // Generates random credentials
-            for _ in 0..size {
-                let public_key = rng.random::<PublicKey>();
-                p_keys.push(public_key);
-            }
+            let p_keys: Vec<PublicKey> = (0..size)
+                .into_par_iter()
+                .map_init(rand::rng, |rng, _| rng.random::<PublicKey>())
+                .collect();
 
             TreePirDatabase::from_keys(&p_keys)
         }

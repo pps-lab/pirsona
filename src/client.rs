@@ -147,21 +147,23 @@ impl<'a> Client<'a> {
     }
 
     /// Will panic if a query hasn't been previously generated
-    /// TODO: parallelize, serialize
+    /// TODO: serialize
     pub fn process_treepir_response(&self, response: TreePirResponse) -> MerklePath {
-        let mut result: MerklePath = vec![];
-
-        for sub_db_idx in self.sub_db_indices.as_ref().unwrap() {
-            result.push(extract_hash_from_response(
-                self.params,
-                &self
+        self.sub_db_indices
+            .as_ref()
+            .unwrap()
+            .par_iter()
+            .map(|sub_db_idx| {
+                let decoded_response = self
                     .spiral_client
-                    .decode_response(&response[sub_db_idx.color]),
-                sub_db_idx.idx,
-            ));
-        }
-
-        result
+                    .decode_response(&response[sub_db_idx.color]);
+                extract_hash_from_response(
+                    self.params,
+                    &decoded_response,
+                    sub_db_idx.idx,
+                )
+            })
+            .collect()
     }
 
     /// Creates a keyword PIR query
@@ -205,29 +207,53 @@ impl<'a> Client<'a> {
         let cuckoo_params = get_cuckoo_params(self.height);
         let mut result = Vec::new();
         let num_tables = cuckoo_params.num_tables();
+        let expected_cred_bits = cred_id_bits(credential_id, &cuckoo_params);
 
         assert_eq!(response.table_responses.len(), num_tables);
 
-        for table in 0..num_tables {
-            let bucket = cuckoo_hash(table, &credential_id, cuckoo_params.table_size());
-            let decoded_response = self
-                .spiral_client
-                .decode_response(&response.table_responses[table]);
+        let table_matches: Vec<Vec<_>> = response
+            .table_responses
+            .par_iter()
+            .enumerate()
+            .map(|(table, table_response)| {
+                let bucket = cuckoo_hash(table, credential_id, cuckoo_params.table_size());
+                let decoded_response = self.spiral_client.decode_response(table_response);
 
-            for (leaf_idx, cred_bits, public_key) in
-                extract_bucket_from_response(self.params, &cuckoo_params, &decoded_response, bucket) {
-                if cred_bits == cred_id_bits(&credential_id, &cuckoo_params)
-                    && !result.contains(&(leaf_idx, public_key)) {
-                    result.push((leaf_idx, public_key));
+                extract_bucket_from_response(
+                    self.params,
+                    &cuckoo_params,
+                    &decoded_response,
+                    bucket,
+                )
+                .into_iter()
+                .filter_map(|(leaf_idx, cred_bits, public_key)| {
+                    (cred_bits == expected_cred_bits).then_some((leaf_idx, public_key))
+                })
+                .collect()
+            })
+            .collect();
+
+        for table_match in table_matches {
+            for item in table_match {
+                if !result.contains(&item) {
+                    result.push(item);
                 }
             }
         }
 
-        for entry in response.stash_response {
-            let (leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, &entry);
-            if cred_bits == cred_id_bits(&credential_id, &cuckoo_params)
-                && !result.contains(&(leaf_idx, public_key)) {
-                result.push((leaf_idx, public_key));
+        let stash_matches: Vec<_> = response
+            .stash_response
+            .par_iter()
+            .filter_map(|entry| {
+                let (leaf_idx, cred_bits, public_key) =
+                    from_kpir_entry(&cuckoo_params, entry);
+                (cred_bits == expected_cred_bits).then_some((leaf_idx, public_key))
+            })
+            .collect();
+
+        for item in stash_matches {
+            if !result.contains(&item) {
+                result.push(item);
             }
         }
 
