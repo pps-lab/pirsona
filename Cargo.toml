@@ -31,6 +31,10 @@ harness = false
 name = "kpir"
 harness = false
 
+[[bench]]
+name = "spiral"
+harness = false
+
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
 pprof = { version = "0.14", features = ["flamegraph", "criterion","protobuf"] }

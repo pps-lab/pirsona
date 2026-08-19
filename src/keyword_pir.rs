@@ -26,12 +26,12 @@ pub struct CuckooKpirParams {
 }
 
 /// Bits that need to be put into the Spiral version of a KPIR database
-pub type KpirBits = u64;
+pub type KpirBits = Vec<u8>;
 
 impl CuckooKpirParams {
     /// Number of bits that will be stored in each keyword PIR entry
     pub fn kpir_entry_bits(&self) -> usize {
-        self.height + self.cred_id_bits_to_include
+        self.height + self.cred_id_bits_to_include + PUBLIC_KEY_BITS
     }
 
     pub fn bits_per_bucket(&self) -> usize {
@@ -57,11 +57,11 @@ impl CuckooKpirParams {
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     stash_size: 0,
-    bucket_size: 45,
-    table_size: 5100,
+    bucket_size: 55,
+    table_size: 2048,
     max_attempts: 100,
-    num_tables: 5,
-    cred_id_bits_to_include: 15,
+    num_tables: 10,
+    cred_id_bits_to_include: 20,
     height: 20,
 };
 
@@ -78,7 +78,6 @@ pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
 /// - The Spiral params store all elements of the KPIR tables, without much wasted space (tables make up >95% of the spiral database)
 ///     - Note that buckets must fit within the same PIR item
 ///     - Note that any two tables must be in separate PIR items
-/// - KPIR entries can fit in <=64 bits
 /// - The cuckoo parameters will result in the client having to check <0.05 extra items from the KPIR request, in expectation.
 /// Panics if the parameters are incompatible.
 pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Params) {
@@ -93,6 +92,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
         items_in_table,
         necessary_items
     );
+    println!("Load factor of cuckoo table will be {} / {}", necessary_items, items_in_table);
     assert!(
         necessary_items > items_in_table / 2,
         "Cuckoo table is unnecessarily large, only needs {} of {} items",
@@ -110,7 +110,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
     let bits_per_bucket = cuckoo_params.bits_per_bucket();
     let buckets_per_pir_item = pir_item_size_bits / bits_per_bucket;
     assert!(
-        buckets_per_pir_item > 1,
+        buckets_per_pir_item >= 1,
         "PIR items cannot fit a single bucket"
     );
     let item_utilization =
@@ -141,8 +141,6 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
         utilization
     );
 
-    assert!(cuckoo_params.kpir_entry_bits() <= 64);
-
     let client_kpir_items_retrieved =
         cuckoo_params.num_tables * cuckoo_params.bucket_size + cuckoo_params.stash_size;
     let extra_items_to_check = ((client_kpir_items_retrieved - 1) as f64)
@@ -161,6 +159,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
 
 /// Public key is actually only 32 bytes (x-coordinate) + 1 bit (sign of y-coordinate)
 pub type PublicKey = [u8; 33];
+pub const PUBLIC_KEY_BITS: usize = size_of::<PublicKey>() * 8 - 7;
 pub type CredentialId = Vec<u8>;
 
 #[derive(Clone, Debug)]
@@ -193,7 +192,7 @@ pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
 
 /// Returns the bits of cred_id that will be put in kpir_bits
 pub fn cred_id_bits(cred_id: &CredentialId, params: &CuckooKpirParams) -> usize {
-    assert!(params.cred_id_bits_to_include < 64);
+    debug_assert!(params.cred_id_bits_to_include < 64);
     cuckoo_hash(usize::MAX, cred_id, 1 << params.cred_id_bits_to_include)
 }
 
@@ -207,19 +206,63 @@ impl Credential {
     }
 
     /// Packs the necessary data of the credential, as
-    /// leaf_idx || some bits of the credential ID
+    /// public key || cred_id bits || leaf_idx
     pub fn to_kpir_entry(&self, params: &CuckooKpirParams) -> KpirBits {
-        let cred_bits = cred_id_bits(&self.cred_id, params) as KpirBits;
-        let leaf_bits_len = params.height;
-        let leaf_mask = if leaf_bits_len == 64 {
-            KpirBits::MAX
-        } else {
-            (1u64 << leaf_bits_len) - 1
-        };
+        let mut entry = vec![0u8; params.kpir_entry_bits().div_ceil(8)];
+        let cred_bits = cred_id_bits(&self.cred_id, params);
+        let public_key_offs = 0;
+        let cred_bits_offs = PUBLIC_KEY_BITS;
+        let leaf_idx_offs = cred_bits_offs + params.cred_id_bits_to_include;
 
-        assert!(self.leaf_idx as u64 <= leaf_mask);
+        entry[..size_of::<PublicKey>() - 1]
+            .copy_from_slice(&self.public_key[..size_of::<PublicKey>() - 1]);
+        set_bits_in_entry(
+            &mut entry,
+            public_key_offs + (size_of::<PublicKey>() - 1) * 8,
+            (self.public_key[size_of::<PublicKey>() - 1] & 1) as u64,
+            1,
+        );
 
-        ((self.leaf_idx as KpirBits) << params.cred_id_bits_to_include) | cred_bits
+        set_bits_in_entry(
+            &mut entry,
+            cred_bits_offs,
+            cred_bits as u64,
+            params.cred_id_bits_to_include,
+        );
+        set_bits_in_entry(
+            &mut entry,
+            leaf_idx_offs,
+            self.leaf_idx as u64,
+            params.height,
+        );
+
+        entry
+    }
+
+    /// Generates a random credential. Last byte of the public key will be 0 apart from the sign of the y-coordinate
+    /// max_leaf_idx is an exclusive bound
+    pub fn random<T: RngExt>(rng: &mut T, max_leaf_idx: usize) -> Self {
+        let mut p_key: PublicKey = rng.random();
+        let last_byte = size_of::<PublicKey>() - 1;
+        p_key[last_byte] &= 1;
+
+        Self {
+            leaf_idx: fastrand::usize(0..max_leaf_idx),
+            public_key: p_key,
+            cred_id: Vec::from(rng.random::<[u8; 64]>())
+        }
+    }
+
+    pub fn random_with_idx<T: RngExt>(rng: &mut T, leaf_idx: usize) -> Self {
+        let mut p_key: PublicKey = rng.random();
+        let last_byte = size_of::<PublicKey>() - 1;
+        p_key[last_byte] &= 1;
+
+        Self {
+            leaf_idx: leaf_idx,
+            public_key: p_key,
+            cred_id: Vec::from(rng.random::<[u8; 64]>())
+        }
     }
 
     pub fn leaf_idx(&self) -> usize {
@@ -235,18 +278,49 @@ impl Credential {
     }
 }
 
-/// Unpacks the data generated from to_kpir_entry into a tuple of (leaf idx, credential id bits)
-pub fn from_kpir_entry(params: &CuckooKpirParams, entry: KpirBits) -> (usize, usize) {
-    let cred_bits_mask = if params.cred_id_bits_to_include == 64 {
-        KpirBits::MAX
-    } else {
-        (1u64 << params.cred_id_bits_to_include) - 1
-    };
+/// Unpacks the data generated from to_kpir_entry into a tuple of (leaf idx, credential id bits, public key)
+pub fn from_kpir_entry(params: &CuckooKpirParams, entry: &[u8]) -> (usize, usize, PublicKey) {
+    let mut public_key = [0u8; size_of::<PublicKey>()];
+    public_key[..size_of::<PublicKey>() - 1].copy_from_slice(&entry[..size_of::<PublicKey>() - 1]);
+    public_key[size_of::<PublicKey>() - 1] =
+        get_bits_from_entry(entry, (size_of::<PublicKey>() - 1) * 8, 1) as u8;
 
-    let cred_bits = (entry & cred_bits_mask) as usize;
-    let leaf_idx = (entry >> params.cred_id_bits_to_include) as usize;
+    let cred_bits_offs = PUBLIC_KEY_BITS;
+    let leaf_idx_offs = cred_bits_offs + params.cred_id_bits_to_include;
 
-    (leaf_idx, cred_bits)
+    let cred_bits = get_bits_from_entry(entry, cred_bits_offs, params.cred_id_bits_to_include) as usize;
+    let leaf_idx = get_bits_from_entry(entry, leaf_idx_offs, params.height) as usize;
+
+    (leaf_idx, cred_bits, public_key)
+}
+
+fn set_bits_in_entry(entry: &mut [u8], bit_offs: usize, value: u64, bit_len: usize) {
+    for bit_idx in 0..bit_len {
+        let bit = ((value >> bit_idx) & 1) as u8;
+        let absolute_bit = bit_offs + bit_idx;
+        let byte_idx = absolute_bit / 8;
+        let bit_in_byte = absolute_bit % 8;
+        let mask = 1 << bit_in_byte;
+
+        if bit == 1 {
+            entry[byte_idx] |= mask;
+        } else {
+            entry[byte_idx] &= !mask;
+        }
+    }
+}
+
+fn get_bits_from_entry(entry: &[u8], bit_offs: usize, bit_len: usize) -> u64 {
+    let mut result = 0u64;
+    for bit_idx in 0..bit_len {
+        let absolute_bit = bit_offs + bit_idx;
+        let byte_idx = absolute_bit / 8;
+        let bit_in_byte = absolute_bit % 8;
+        let bit = (entry[byte_idx] >> bit_in_byte) & 1;
+        result |= (bit as u64) << bit_idx;
+    }
+
+    result
 }
 
 /// A single bucket of entries in a cuckoo hashing table
@@ -515,11 +589,7 @@ impl KeywordPirDatabase {
 
         let mut rng = rand::rng();
         for leaf_idx in 0..size {
-            db.cuckoo_map.insert(Credential::new(
-                leaf_idx,
-                rng.random::<PublicKey>(),
-                Vec::from(rng.random::<[u8; 64]>()),
-            ));
+            db.cuckoo_map.insert(Credential::random_with_idx(&mut rng, leaf_idx));
         }
 
         db.gen_sub_databases();
@@ -666,17 +736,14 @@ mod tests {
         let mut rng = rand::rng();
 
         let cuckoo_params = HEIGHT_20_CUCKOO_PARAMS;
-        let cred = Credential {
-            cred_id: Vec::from(rng.random::<[u8; 100]>()),
-            leaf_idx: fastrand::usize(..1000),
-            public_key: rng.random(),
-        };
+        let mut cred = Credential::random(&mut rng, 1000);
 
         let kpir_entry = cred.to_kpir_entry(&cuckoo_params);
-        let (new_leaf_idx, cred_bits) = from_kpir_entry(&cuckoo_params, kpir_entry);
+        let (new_leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, &kpir_entry);
 
         assert_eq!(cred_bits, cred_id_bits(&cred.cred_id, &cuckoo_params));
         assert_eq!(new_leaf_idx, cred.leaf_idx);
+        assert_eq!(public_key, cred.public_key);
     }
 
     #[test]
@@ -727,12 +794,13 @@ mod tests {
         let desired_item = db.cuckoo_map.tables[table][bucket][idx_in_bucket].clone();
 
         // Performs PIR step
-        let query = client.make_kpir_query(desired_item.cred_id);
+        let query = client.make_kpir_query(desired_item.cred_id.clone());
         let response = db.process_query(query);
         let parsed_response = client.process_kpir_response(response);
 
-        println!("{:?}", parsed_response);
-        assert!(parsed_response.contains(&desired_item.leaf_idx));
+        println!("number of potential matches: {}", parsed_response.len());
+        println!("potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
+        assert!(parsed_response.contains(&(desired_item.leaf_idx, *desired_item.p_key())));
     }
 
     #[test]
