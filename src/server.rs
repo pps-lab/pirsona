@@ -46,7 +46,10 @@ impl Server {
         // Generates random credentials
         for _ in 0..size {
             let cred_id = Vec::from(rng.random::<[u8; 64]>());
-            let public_key = rng.random::<PublicKey>();
+            let mut public_key = rng.random::<PublicKey>();
+            let last_byte = size_of::<PublicKey>() - 1;
+            public_key[last_byte] &= 1;
+            
             users.push((cred_id, public_key));
         }
 
@@ -151,7 +154,7 @@ mod tests {
             let server_kpir_response = server.process_keyword_pir_request(kpir_query);
             let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
             assert!(
-                potential_indices.contains(&leaf_idx),
+                potential_indices.contains(&(leaf_idx, *public_key)),
                 "kpir failed to retrieve the correct leaf index for credential {}",
                 leaf_idx
             );
@@ -195,57 +198,18 @@ mod tests {
 
         let result = potential_indices
             .iter()
-            .map(|idx| {
+            .map(|(idx, public_key)| {
                 let query = treepir_client.make_treepir_query(*idx);
                 let server_treepir_response = server.process_tree_pir_request(query);
                 let potential_path =
                     treepir_client.process_treepir_response(server_treepir_response);
                 server
                     .tree_db
-                    .valid_path(&potential_path, desired_item.p_key(), *idx)
+                    .valid_path(&potential_path, public_key, *idx)
             })
             .any(|valid| valid);
 
         assert!(result);
-    }
-
-    #[test]
-    fn find_network_costs() {
-        todo!()
-        // for height in [20, 22, 24, 26] {
-        //     let params = get_spiral_params(height);
-        //     let mut spiral_client = SpiralClient::init(&params);
-        //     let public_params = spiral_client.generate_keys();
-
-        //     let query_bytes = public_params.serialize().len() + params.query_bytes() * height;
-        //     println!(
-        //         "public parameters for height {} require {} bytes",
-        //         height,
-        //         public_params.serialize().len()
-        //     );
-        //     println!(
-        //         "sub-database queries for height {} require {} bytes",
-        //         height,
-        //         params.query_bytes() * height
-        //     );
-        //     println!("query for height {} requires {} bytes", height, query_bytes);
-
-        //     let query = spiral_client.generate_query(0);
-        //     let sub_db: SpiralDb<{ size_of::<MerkleHash>() }> =
-        //         SpiralDb::from_items(&params, &vec![]);
-        //     let response = sub_db.process_query(&params, &public_params, &query);
-
-        //     let response_bytes = response.len() * height;
-        //     println!(
-        //         "response for height {} requires {} bytes",
-        //         height, response_bytes
-        //     );
-        //     println!(
-        //         "total network costs for height {} are {} bytes",
-        //         height,
-        //         query_bytes + response_bytes
-        //     );
-        // }
     }
 
     // -----------------------------------------------
