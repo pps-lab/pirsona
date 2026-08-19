@@ -12,7 +12,7 @@ use zk_passkeys::tree_pir::client_coloring::get_sub_indices;
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
 
 const COLORING_RANGE: [usize; 6]  = [20, 22, 24, 26, 28, 30];
-const FULL_DATABASE_RANGE: [usize; 1] = [21];
+const FULL_DATABASE_RANGE: [usize; 3] = [20, 22, 24];
 
 pub fn server_side_coloring(c: &mut Criterion) {
     // Benchmarks server-side coloring on databases of various sizes

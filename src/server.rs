@@ -6,6 +6,7 @@ use crate::keyword_pir::{
 };
 use crate::tree_pir::database::TreePirDatabase;
 use rand::RngExt;
+use rayon::prelude::*;
 use std::ffi::OsStr;
 
 pub struct Server {
@@ -27,10 +28,11 @@ impl Server {
     /// Creates a database from the given list of user credentials.
     /// The leaves of the tree maintain the ordering of the provided vector
     pub fn from_creds(users: Vec<(CredentialId, PublicKey)>) -> Self {
-        // Generates credentials struct
-
-        let keyword_db = KeywordPirDatabase::from_creds(users.clone());
-        let tree_db = TreePirDatabase::from_keys(&users.iter().map(|(_, key)| *key).collect());
+        let public_keys = users.iter().map(|(_, key)| *key).collect();
+        let (keyword_db, tree_db) = rayon::join(
+            || KeywordPirDatabase::from_creds(users),
+            || TreePirDatabase::from_keys(&public_keys),
+        );
 
         Server {
             tree_db,
@@ -40,18 +42,17 @@ impl Server {
 
     /// Generates a random (NOT cryptographically random) database populated with random credentials
     pub fn random_db(size: usize) -> Self {
-        let mut users: Vec<(CredentialId, PublicKey)> = Vec::with_capacity(size);
-        let mut rng = rand::rng();
+        let users = (0..size)
+            .into_par_iter()
+            .map_init(rand::rng, |rng, _| {
+                let cred_id = Vec::from(rng.random::<[u8; 64]>());
+                let mut public_key = rng.random::<PublicKey>();
+                let last_byte = size_of::<PublicKey>() - 1;
+                public_key[last_byte] &= 1;
 
-        // Generates random credentials
-        for _ in 0..size {
-            let cred_id = Vec::from(rng.random::<[u8; 64]>());
-            let mut public_key = rng.random::<PublicKey>();
-            let last_byte = size_of::<PublicKey>() - 1;
-            public_key[last_byte] &= 1;
-            
-            users.push((cred_id, public_key));
-        }
+                (cred_id, public_key)
+            })
+            .collect();
 
         Server::from_creds(users)
     }
@@ -196,6 +197,7 @@ mod tests {
         let treepir_params = get_spiral_treepir_params(height);
         let mut treepir_client = Client::init(&treepir_params, height);
 
+        // NOTE: in actual deployment, not all potential indices should have to be retrieved; ECDSA verifications should be used to reduce the number of candidates.
         let result = potential_indices
             .iter()
             .map(|(idx, public_key)| {

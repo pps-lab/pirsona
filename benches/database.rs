@@ -3,10 +3,9 @@
 //! - Time to remove a credential from the database
 //! - Time to rescale database to be twice as large (not including coloring time; this is counted in the tree_pir benchmarks)
 
-use std::time::{Duration, Instant};
-
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use rand::RngExt;
+use rayon::prelude::*;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
@@ -36,14 +35,12 @@ pub fn remove_credential(c: &mut Criterion) {
     for height in TEST_RANGE {
         let max_idx = 1 << height;
         
-        let mut rng = rand::rng();
-        let mut users :Vec<(CredentialId, PublicKey)> = Vec::with_capacity(max_idx);
-        for _ in 0..max_idx {
-            users.push((
-                Vec::from(rng.random::<[u8; 64]>()),
-                rng.random()
-            ));
-        }
+        let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
+            .into_par_iter()
+            .map_init(rand::rng, |rng, _| {
+                (Vec::from(rng.random::<[u8; 64]>()), rng.random())
+            })
+            .collect();
 
         let mut server = Server::from_creds(users.clone());
 
