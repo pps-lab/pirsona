@@ -49,14 +49,14 @@ fn keyword_query(c: &mut Criterion) {
                     let cred_id = Vec::from(rand::rng().random::<[u8; 64]>());
                     client.make_kpir_query(cred_id)
                 },
-                |query| db.process_query(black_box(query)),
+                |query| db.process_query(black_box(&query)),
                 BatchSize::LargeInput,
             )
         });
 
         let cred_id = Vec::from(rand::rng().random::<[u8; 64]>());
         let query = client.make_kpir_query(cred_id);
-        let response = db.process_query(query);
+        let response = db.process_query(&query);
         group.bench_function("decode", |b| {
             b.iter_batched(
                 || response.clone(),

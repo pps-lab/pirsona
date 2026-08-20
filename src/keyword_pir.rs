@@ -689,7 +689,7 @@ impl KeywordPirDatabase {
     }
 
     /// Processes a KPIR query
-    pub fn process_query(&self, query: KpirQuery) -> KpirResponse {
+    pub fn process_query(&self, query: &KpirQuery) -> KpirResponse {
         let cuckoo_params = &self.cuckoo_map.params;
 
         assert_eq!(query.table_queries.len(), cuckoo_params.num_tables());
@@ -801,7 +801,7 @@ mod tests {
 
         // Performs PIR step
         let query = client.make_kpir_query(desired_item.cred_id.clone());
-        let response = db.process_query(query);
+        let response = db.process_query(&query);
         let parsed_response = client.process_kpir_response(response);
 
         println!("number of potential matches: {}", parsed_response.len());

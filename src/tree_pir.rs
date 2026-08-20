@@ -672,7 +672,7 @@ use crate::{
             self.sub_databases[sub_db_idx].process_query(&self.spiral_params, client_params, query)
         }
 
-        pub fn process_tree_pir_query(&self, request: TreePirQuery) -> TreePirResponse {
+        pub fn process_tree_pir_query(&self, request: &TreePirQuery) -> TreePirResponse {
             let height = self.tree.get_height();
             assert_eq!(height, request.sub_db_queries.len());
 
@@ -763,7 +763,7 @@ use crate::{
             );
 
             // Processes query
-            let response = db.process_tree_pir_query(query);
+            let response = db.process_tree_pir_query(&query);
 
             let mut response_bytes = 0;
             for sub_resp in &response {
@@ -858,7 +858,7 @@ use crate::{
 
             // Processes query
             profile_func!("process_treepir_query", {
-                let _ = db.process_tree_pir_query(query);
+                let _ = db.process_tree_pir_query(&query);
             });
         }
     }

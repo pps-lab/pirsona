@@ -4,6 +4,7 @@ use crate::client::{KpirQuery, KpirResponse, TreePirQuery, TreePirResponse};
 use crate::keyword_pir::{
     Credential, CredentialId, KeywordPirDatabase, PublicKey, get_cuckoo_params,
 };
+use crate::merkle_tree::MerklePath;
 use crate::tree_pir::database::TreePirDatabase;
 use rand::RngExt;
 use rayon::prelude::*;
@@ -84,12 +85,21 @@ impl Server {
         self.keyword_db.get_random_item()
     }
 
-    pub fn process_tree_pir_request(&self, query: TreePirQuery) -> TreePirResponse {
+    pub fn process_tree_pir_request(&self, query: &TreePirQuery) -> TreePirResponse {
         self.tree_db.process_tree_pir_query(query)
     }
 
-    pub fn process_keyword_pir_request(&self, query: KpirQuery) -> KpirResponse {
+    pub fn process_keyword_pir_request(&self, query: &KpirQuery) -> KpirResponse {
         self.keyword_db.process_query(query)
+    }
+
+    pub fn valid_tree_path(
+        &self,
+        path: &MerklePath,
+        public_key: &PublicKey,
+        leaf_idx: usize,
+    ) -> bool {
+        self.tree_db.valid_path(path, public_key, leaf_idx)
     }
 
     // TODO: serialized versions of processing queries
@@ -152,7 +162,7 @@ mod tests {
 
         for (leaf_idx, (cred_id, public_key)) in users.iter().enumerate().step_by(10) {
             let kpir_query = kpir_client.make_kpir_query(cred_id.clone());
-            let server_kpir_response = server.process_keyword_pir_request(kpir_query);
+            let server_kpir_response = server.process_keyword_pir_request(&kpir_query);
             let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
             assert!(
                 potential_indices.contains(&(leaf_idx, *public_key)),
@@ -161,7 +171,7 @@ mod tests {
             );
 
             let treepir_query = treepir_client.make_treepir_query(leaf_idx);
-            let server_treepir_response = server.process_tree_pir_request(treepir_query);
+            let server_treepir_response = server.process_tree_pir_request(&treepir_query);
             let potential_path = treepir_client.process_treepir_response(server_treepir_response);
             assert!(
                 server
@@ -190,7 +200,7 @@ mod tests {
         let kpir_params = get_spiral_kpir_params(height);
         let mut kpir_client = Client::init(&kpir_params, height);
         let kpir_query = kpir_client.make_kpir_query(desired_item.cred_id().clone());
-        let server_kpir_response = server.process_keyword_pir_request(kpir_query);
+        let server_kpir_response = server.process_keyword_pir_request(&kpir_query);
         let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
         println!("Retrieved {} potential indices", potential_indices.len());
 
@@ -202,7 +212,7 @@ mod tests {
             .iter()
             .map(|(idx, public_key)| {
                 let query = treepir_client.make_treepir_query(*idx);
-                let server_treepir_response = server.process_tree_pir_request(query);
+                let server_treepir_response = server.process_tree_pir_request(&query);
                 let potential_path =
                     treepir_client.process_treepir_response(server_treepir_response);
                 server
