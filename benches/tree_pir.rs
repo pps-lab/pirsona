@@ -62,14 +62,14 @@ fn treepir_query(c: &mut Criterion) {
                     let leaf_idx = fastrand::usize(0..max_idx);
                     client.make_treepir_query(leaf_idx)
                 },
-                |query| db.process_tree_pir_query(query),
+                |query| db.process_tree_pir_query(&query),
                 BatchSize::LargeInput,
             )
         });
 
         let leaf_idx = fastrand::usize(0..max_idx);
         let query = client.make_treepir_query(leaf_idx);
-        let response = db.process_tree_pir_query(query);
+        let response = db.process_tree_pir_query(&query);
 
         // Response Processing Benchmarking
         group.bench_function("decode", |b| {
