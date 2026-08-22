@@ -244,6 +244,39 @@ mod tests {
         assert!(result);
     }
 
+    #[test]
+    fn find_server_network_costs() {
+        for height in [20, 22, 24, 26, 28] {
+            let params = get_spiral_treepir_params(height);
+
+
+            let mut spiral_client = SpiralClient::init(&params);
+            let public_params = spiral_client.generate_keys();
+
+            println!(
+                "public parameters for size {} require {} bytes",
+                num_mb,
+                public_params.serialize().len()
+            );
+            println!(
+                "sub-database query for size {} requires {} bytes",
+                num_mb,
+                params.query_bytes()
+            );
+
+            let query = spiral_client.generate_query(0);
+            let sub_db =
+                SpiralDb::from_hashes(&params, &vec![]);
+            let response = sub_db.process_query(&params, &public_params, &query);
+
+            let response_bytes = response.len() ;
+            println!(
+                "response for size {} requires {} bytes",
+                num_mb, response_bytes
+            );
+        }
+    }
+
     // -----------------------------------------------
     // ------------------ Profiling ------------------
     // -----------------------------------------------

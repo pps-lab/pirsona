@@ -28,14 +28,6 @@ name = "full_protocol"
 harness = false
 
 [[bench]]
-name = "full_protocol_alt"
-harness = false
-
-[[bench]]
-name = "full_protocol_22_24"
-harness = false
-
-[[bench]]
 name = "kpir"
 harness = false
 

@@ -1,8 +1,10 @@
 node_modules/
 
 /benches/full_protocol_22_24.rs
-/benches/full_protocol_28.rs
 /benches/full_protocol_alt.rs
+/benches/full_protocol_28.rs
+
+*/__pycache__
 
 *.sh
 *flamegraph*.svg
