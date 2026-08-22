@@ -66,63 +66,63 @@ const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 55,
+    stash_size: 10,
+    bucket_size: 54,
     table_size: 1 << 12,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 20,
-    height: 20,
+    height: 21,
 };
 
 const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 55,
+    stash_size: 10,
+    bucket_size: 54,
     table_size: 1 << 13,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 20,
-    height: 20,
+    height: 22,
 };
 
 const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 55,
+    stash_size: 10,
+    bucket_size: 54,
     table_size: 1 << 14,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 20,
-    height: 20,
+    height: 23,
 };
 
 const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 55,
+    stash_size: 10,
+    bucket_size: 54,
     table_size: 1 << 15,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 20,
-    height: 20,
+    height: 24,
 };
 
 const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 220,
+    stash_size: 10,
+    bucket_size: 214,
     table_size: 1 << 14,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 24,
-    height: 20,
+    height: 25,
 };
 
 const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
-    bucket_size: 220,
+    stash_size: 10,
+    bucket_size: 213,
     table_size: 1 << 15,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 24,
-    height: 20,
+    height: 26,
 };
 
 pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
@@ -845,8 +845,9 @@ mod tests {
 
     #[test]
     pub fn check_compatible_params() {
-        for height in 20..=20 {
+        for height in 20..=26 {
             compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
+            println!("Parameters for height {} are compatible", height);
         }
     }
 
