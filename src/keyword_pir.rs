@@ -4,10 +4,8 @@ use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
 use rayon::prelude::*;
-use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
-use std::hash::Hasher;
 use std::mem::{size_of, swap};
 
 //-----------------------------------------
@@ -60,7 +58,7 @@ const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 55,
     table_size: 1 << 11,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 20,
 };
@@ -70,7 +68,7 @@ const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 54,
     table_size: 1 << 12,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 21,
 };
@@ -80,7 +78,7 @@ const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 54,
     table_size: 1 << 13,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 22,
 };
@@ -90,7 +88,7 @@ const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 54,
     table_size: 1 << 14,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 23,
 };
@@ -100,7 +98,7 @@ const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 54,
     table_size: 1 << 15,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 24,
 };
@@ -110,7 +108,7 @@ const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 214,
     table_size: 1 << 14,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 24,
     height: 25,
 };
@@ -120,7 +118,7 @@ const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     bucket_size: 213,
     table_size: 1 << 15,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 24,
     height: 26,
 };
@@ -248,12 +246,20 @@ impl Default for Credential {
 /// Performs the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound).
 /// Hash is slightly biased but this doesn't cause issues in practice
 pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
-    let mut hasher = FxHasher::default();
-    hasher.write_usize(hash_num);
-    hasher.write(id);
-    let hash = hasher.finish();
+    assert!(bound > 0, "cuckoo hash bound must be non-zero");
 
-    (hash % bound as u64) as usize
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&hash_num.to_le_bytes());
+    hasher.update(id);
+
+    let digest = hasher.finalize();
+    let hash = usize::from_le_bytes(
+        digest.as_bytes()[..size_of::<usize>()]
+            .try_into()
+            .unwrap(),
+    );
+
+    hash % bound
 }
 
 /// Returns the bits of cred_id that will be put in kpir_bits
@@ -801,14 +807,13 @@ mod tests {
     use crate::{
         client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}
     };
-    use rand::RngExt;
 
     #[test]
     pub fn test_to_from_kpir_bits() {
         let mut rng = rand::rng();
 
         let cuckoo_params = HEIGHT_20_CUCKOO_PARAMS;
-        let mut cred = Credential::random(&mut rng, 1000);
+        let cred = Credential::random(&mut rng, 1000);
 
         let kpir_entry = cred.to_kpir_entry(&cuckoo_params);
         let (new_leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, &kpir_entry);
