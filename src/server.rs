@@ -1,6 +1,8 @@
 //! The server for our protocol. Primarily implemented around the Database struct
 
-use crate::client::{KpirQuery, KpirResponse, TreePirQuery, TreePirResponse};
+use crate::client::{
+    KpirQuery, KpirResponse, PubParamId, SerializedPubParams, TreePirQuery, TreePirResponse,
+};
 use crate::keyword_pir::{
     Credential, CredentialId, KeywordPirDatabase, PublicKey, get_cuckoo_params,
 };
@@ -8,11 +10,14 @@ use crate::merkle_tree::MerklePath;
 use crate::tree_pir::database::TreePirDatabase;
 use rand::RngExt;
 use rayon::prelude::*;
+use spiral_rs::client::PublicParameters;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 
 pub struct Server {
     tree_db: TreePirDatabase,
-    keyword_db: KeywordPirDatabase, // TODO: add in a vector of cached public parameters to reduce network costs
+    keyword_db: KeywordPirDatabase,
+    cached_pub_params: HashMap<PubParamId, SerializedPubParams>,
 }
 
 impl Server {
@@ -23,6 +28,7 @@ impl Server {
         Server {
             tree_db,
             keyword_db,
+            cached_pub_params: HashMap::new(),
         }
     }
 
@@ -38,6 +44,7 @@ impl Server {
         Server {
             tree_db,
             keyword_db,
+            cached_pub_params: HashMap::new(),
         }
     }
 
@@ -85,12 +92,29 @@ impl Server {
         self.keyword_db.get_random_item()
     }
 
-    pub fn process_tree_pir_request(&self, query: &TreePirQuery) -> TreePirResponse {
-        self.tree_db.process_tree_pir_query(query)
+    pub fn process_keyword_pir_request(&mut self, query: &KpirQuery) -> KpirResponse {
+        self.cached_pub_params.insert(query.param_id, PublicParameters::serialize(&query.pub_params));
+        self.keyword_db.process_query(query)
     }
 
-    pub fn process_keyword_pir_request(&self, query: &KpirQuery) -> KpirResponse {
-        self.keyword_db.process_query(query)
+    /// Processes a TreePIR query while leaving the clients' public keys in the database. 
+    /// Used for testing and benchmarking, should NOT be used in production as it allows linking requests by 
+    ///     the public parameter ID
+    pub unsafe fn process_tree_pir_request_no_remove(&self, query: &TreePirQuery) -> TreePirResponse {
+        let ser_pub_params: SerializedPubParams = self.cached_pub_params
+            .get(&query.param_id)
+            .expect("Could not find public parameters for the client")
+            .clone();
+
+        self.tree_db.process_tree_pir_query(query, ser_pub_params)
+    }
+
+    pub fn process_tree_pir_request(&mut self, query: &TreePirQuery) -> TreePirResponse {
+        let ser_pub_params: SerializedPubParams = self.cached_pub_params
+            .remove(&query.param_id)
+            .expect("Could not find public parameters for the client");
+
+        self.tree_db.process_tree_pir_query(query, ser_pub_params)
     }
 
     pub fn valid_tree_path(
@@ -120,7 +144,7 @@ mod tests {
     use crate::{
         client::Client,
         profile_func,
-        spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params}
+        spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params},
     };
     use pprof::ProfilerGuard;
     use std::fs::File;
@@ -129,7 +153,7 @@ mod tests {
     // ------------------ Tests ------------------
     // -------------------------------------------
 
-    /// Inserts 100 items into the server one-by-one, then checks that 
+    /// Inserts 100 items into the server one-by-one, then checks that
     /// every 10th (for performance reasons) element can be retrieved correctly
     #[test]
     fn test_server_insertions() {
@@ -194,30 +218,26 @@ mod tests {
     #[test]
     fn test_end_to_end_protocol() {
         let height = 20;
-        let server = Server::random_db(1 << height);
+        let mut server = Server::random_db(1 << height);
         let desired_item = server.get_random_element();
 
         let kpir_params = get_spiral_kpir_params(height);
-        let mut kpir_client = Client::init(&kpir_params, height);
-        let kpir_query = kpir_client.make_kpir_query(desired_item.cred_id().clone());
+        let mut client = Client::init(&kpir_params, height);
+        let kpir_query = client.make_kpir_query(desired_item.cred_id().clone());
         let server_kpir_response = server.process_keyword_pir_request(&kpir_query);
-        let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
+        let potential_indices = client.process_kpir_response(server_kpir_response);
         println!("Retrieved {} potential indices", potential_indices.len());
-
-        let treepir_params = get_spiral_treepir_params(height);
-        let mut treepir_client = Client::init(&treepir_params, height);
 
         // NOTE: in actual deployment, not all potential indices should have to be retrieved; ECDSA verifications should be used to reduce the number of candidates.
         let result = potential_indices
             .iter()
             .map(|(idx, public_key)| {
-                let query = treepir_client.make_treepir_query(*idx);
-                let server_treepir_response = server.process_tree_pir_request(&query);
+                let query = client.make_treepir_query(*idx);
+                // In actual code, should use the version without no_remove
+                let server_treepir_response = unsafe {server.process_tree_pir_request_no_remove(&query)};
                 let potential_path =
-                    treepir_client.process_treepir_response(server_treepir_response);
-                server
-                    .tree_db
-                    .valid_path(&potential_path, public_key, *idx)
+                    client.process_treepir_response(server_treepir_response);
+                server.tree_db.valid_path(&potential_path, public_key, *idx)
             })
             .any(|valid| valid);
 

@@ -179,12 +179,9 @@ pub fn get_spiral_treepir_params(height: usize) -> Params {
     get_spiral_mb_params(num_mb)
 }
 
+/// In this branch, returns the same as the treepir params so that we can reuse public parameters
 pub fn get_spiral_kpir_params(height: usize) -> Params {
-    let num_mb = match height {
-        20 => 4,
-        _ => todo!("Default parameter sets for this height have not yet been chosen"),
-    };
-    get_spiral_mb_params(num_mb)
+    get_spiral_treepir_params(height) 
 }
 
 /// The number of Merkle hashes that can be packed into a singular database item or response ciphertext
