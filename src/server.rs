@@ -246,34 +246,41 @@ mod tests {
 
     #[test]
     fn find_server_network_costs() {
+        // Spiral rounds each response up to a whole 64-bit word. This is the
+        // size calculation used by spiral_rs::server::encode.
+        fn spiral_response_bytes(params: &spiral_rs::params::Params) -> usize {
+            let q1_bits = spiral_rs::arith::log2_ceil(4 * params.pt_modulus) as usize;
+            let response_bits = params.instances
+                * (params.q2_bits as usize * params.n * params.poly_len
+                    + q1_bits * params.n * params.n * params.poly_len);
+            response_bits.div_ceil(64) * size_of::<u64>()
+        }
+
         for height in [20, 22, 24, 26, 28] {
             let params = get_spiral_treepir_params(height);
+            let cuckoo_params = get_cuckoo_params(height);
+            let spiral_query_bytes = params.query_bytes();
+            let spiral_response_bytes = spiral_response_bytes(&params);
+            let param_id_bytes = size_of::<PubParamId>();
 
+            // The public parameters travel with the initial KPIR request. The
+            // "additional query" figures below exclude them, but include the
+            // public-parameter identifier present in both request types.
+            let public_parameter_bytes = params.setup_bytes();
+            let kpir_query_bytes = param_id_bytes + cuckoo_params.num_tables() * spiral_query_bytes;
+            let treepir_query_bytes = param_id_bytes + height * spiral_query_bytes;
 
-            let mut spiral_client = SpiralClient::init(&params);
-            let public_params = spiral_client.generate_keys();
+            let stash_entry_bytes = cuckoo_params.kpir_entry_bits().div_ceil(8);
+            let kpir_response_bytes = cuckoo_params.num_tables() * spiral_response_bytes
+                + cuckoo_params.stash_size() * stash_entry_bytes;
+            let treepir_response_bytes = height * spiral_response_bytes;
 
-            println!(
-                "public parameters for size {} require {} bytes",
-                num_mb,
-                public_params.serialize().len()
-            );
-            println!(
-                "sub-database query for size {} requires {} bytes",
-                num_mb,
-                params.query_bytes()
-            );
-
-            let query = spiral_client.generate_query(0);
-            let sub_db =
-                SpiralDb::from_hashes(&params, &vec![]);
-            let response = sub_db.process_query(&params, &public_params, &query);
-
-            let response_bytes = response.len() ;
-            println!(
-                "response for size {} requires {} bytes",
-                num_mb, response_bytes
-            );
+            println!("height {height}:");
+            println!("  public parameters: {public_parameter_bytes} bytes");
+            println!("  KPIR additional queries: {kpir_query_bytes} bytes");
+            println!("  KPIR response (maximum): {kpir_response_bytes} bytes");
+            println!("  TreePIR additional queries: {treepir_query_bytes} bytes");
+            println!("  TreePIR response: {treepir_response_bytes} bytes");
         }
     }
 
