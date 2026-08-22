@@ -9,19 +9,26 @@ const TEST_HEIGHT_RANGE: [usize; 1] = [20];
 
 fn end_to_end_protocol(c: &mut Criterion) {
     for height in TEST_HEIGHT_RANGE {
-        let server = Server::random_db(1 << height);
+        let mut server = Server::random_db(1 << height);
         let desired_item = server.get_random_element();
         let mut group = c.benchmark_group(format!("full_protocol_height_{height}"));
 
-        let kpir_params = get_spiral_kpir_params(height);
-        let mut kpir_client = Client::init(&kpir_params, height);
+        let spiral_params = get_spiral_kpir_params(height);
+        group.bench_function("pub_param_generation", |b| {
+            b.iter(|| Client::init(&spiral_params, height));
+        });
 
         group.bench_function("kpir_query_generation", |b| {
-            b.iter(|| kpir_client.make_kpir_query(black_box(desired_item.cred_id().clone())))
+            b.iter_batched(|| {
+                Client::init(&spiral_params, height)
+            },
+            |mut client| client.make_kpir_query(black_box(desired_item.cred_id().clone())),
+            BatchSize::LargeInput)
         });
 
         // Reuse one query for server evaluation so query generation is not timed again.
-        let kpir_query = kpir_client.make_kpir_query(desired_item.cred_id().clone());
+        let mut client = Client::init(&spiral_params, height);
+        let kpir_query = client.make_kpir_query(desired_item.cred_id().clone());
         group.bench_function("kpir_server_evaluation", |b| {
             b.iter(|| black_box(server.process_keyword_pir_request(black_box(&kpir_query))))
         });
@@ -32,12 +39,13 @@ fn end_to_end_protocol(c: &mut Criterion) {
         group.bench_function("kpir_response_processing", |b| {
             b.iter_batched(
                 || kpir_response.clone(),
-                |response| black_box(kpir_client.process_kpir_response(response)),
+                |response| black_box(client.process_kpir_response(response)),
                 BatchSize::LargeInput,
             )
         });
 
-        let candidates = kpir_client.process_kpir_response(kpir_response);
+        // In the real 
+        let candidates = client.process_kpir_response(kpir_response);
         let (leaf_idx, public_key) = candidates
             .into_iter()
             .find(|(leaf_idx, public_key)| {
@@ -45,30 +53,29 @@ fn end_to_end_protocol(c: &mut Criterion) {
             })
             .expect("KPIR response did not contain the requested credential");
 
-        // The real protocol's callee selects one candidate before TreePIR. The known
-        // matching candidate stands in for that selection in this benchmark.
-        let treepir_params = get_spiral_treepir_params(height);
-        let mut treepir_client = Client::init(&treepir_params, height);
-
         group.bench_function("treepir_query_generation", |b| {
-            b.iter(|| treepir_client.make_treepir_query(black_box(leaf_idx)))
+            b.iter(|| client.make_treepir_query(black_box(leaf_idx)))
         });
 
-        let treepir_query = treepir_client.make_treepir_query(leaf_idx);
+        let treepir_query = client.make_treepir_query(leaf_idx);
         group.bench_function("treepir_server_evaluation", |b| {
-            b.iter(|| black_box(server.process_tree_pir_request(black_box(&treepir_query))))
+            // NOTE: should always use the version without "no_remove" in production
+            // Storing public parameters indefinitely is a waste of space and 
+            b.iter(|| 
+                unsafe{server.process_tree_pir_request_no_remove(black_box(&treepir_query))}
+            )
         });
 
         let treepir_response = server.process_tree_pir_request(&treepir_query);
         group.bench_function("treepir_response_processing", |b| {
             b.iter_batched(
                 || treepir_response.clone(),
-                |response| black_box(treepir_client.process_treepir_response(response)),
+                |response| client.process_treepir_response(response),
                 BatchSize::LargeInput,
             )
         });
 
-        let merkle_path = treepir_client.process_treepir_response(treepir_response);
+        let merkle_path = client.process_treepir_response(treepir_response);
         assert!(server.valid_tree_path(&merkle_path, &public_key, leaf_idx));
         group.finish();
     }
@@ -76,7 +83,7 @@ fn end_to_end_protocol(c: &mut Criterion) {
 
 criterion_group!(
     name = server_benches;
-    config = Criterion::default();
+    config = Criterion::default().sample_size(20);
     targets = end_to_end_protocol
 );
 criterion_main!(server_benches);
