@@ -5,7 +5,7 @@ use zk_passkeys::client::Client;
 use zk_passkeys::server::Server;
 use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params};
 
-const TEST_HEIGHT_RANGE: [usize; 1] = [20];
+const TEST_HEIGHT_RANGE: [usize; 1] = [22];
 
 fn end_to_end_protocol(c: &mut Criterion) {
     for height in TEST_HEIGHT_RANGE {

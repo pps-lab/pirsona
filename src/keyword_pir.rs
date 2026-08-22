@@ -56,18 +56,84 @@ impl CuckooKpirParams {
 }
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 0,
+    stash_size: 5,
     bucket_size: 55,
-    table_size: 2048,
+    table_size: 1 << 11,
     max_attempts: 100,
     num_tables: 10,
     cred_id_bits_to_include: 20,
     height: 20,
 };
 
+const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 55,
+    table_size: 1 << 12,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 20,
+    height: 20,
+};
+
+const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 55,
+    table_size: 1 << 13,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 20,
+    height: 20,
+};
+
+const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 55,
+    table_size: 1 << 14,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 20,
+    height: 20,
+};
+
+const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 55,
+    table_size: 1 << 15,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 20,
+    height: 20,
+};
+
+const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 220,
+    table_size: 1 << 14,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 24,
+    height: 20,
+};
+
+const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 220,
+    table_size: 1 << 15,
+    max_attempts: 100,
+    num_tables: 10,
+    cred_id_bits_to_include: 24,
+    height: 20,
+};
+
 pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
     match height {
         20 => HEIGHT_20_CUCKOO_PARAMS,
+        21 => HEIGHT_21_CUCKOO_PARAMS,
+        22 => HEIGHT_22_CUCKOO_PARAMS,
+        23 => HEIGHT_23_CUCKOO_PARAMS,
+        24 => HEIGHT_24_CUCKOO_PARAMS,
+        25 => HEIGHT_25_CUCKOO_PARAMS,
+        26 => HEIGHT_26_CUCKOO_PARAMS,
         _ => todo!(),
     }
 }
