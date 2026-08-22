@@ -134,6 +134,35 @@ pub const MB_268: &'static str = r#"
     }
 "#;
 
+pub const MB_536: &'static str = r#"
+    {'n': 2,
+    'nu_1': 10,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1
+    }
+"#;
+
+/// Note: this is equal to CFG_20_256 from Spiral's code
+pub const GB_1: &'static str = r#"
+    {'n': 2,
+    'nu_1': 10,
+    'nu_2': 7,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 8,
+    't_exp_right': 56,
+    'instances': 1
+    }
+"#;
+
 pub const TESTING_HARD: &'static str = r#"
     {'n': 2,
     'nu_1': 9,
@@ -158,6 +187,8 @@ pub fn get_spiral_mb_params(num_mb: usize) -> Params {
         67 => MB_67,
         134 => MB_134,
         268 => MB_268,
+        536 => MB_536,
+        1000 => GB_1,
         _ => todo!("Default parameter sets for databases of this size have not been chosen")
     };
     
@@ -174,6 +205,8 @@ pub fn get_spiral_treepir_params(height: usize) -> Params {
         24 => 67,
         25 => 134,
         26 => 268,
+        27 => 536,
+        28 => 1000,
         _ => todo!("Default parameter sets for this height have not yet been chosen"),
     };
     get_spiral_mb_params(num_mb)

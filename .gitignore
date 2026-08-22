@@ -1,8 +1,13 @@
 node_modules/
 
+/benches/full_protocol_22_24.rs
+/benches/full_protocol_28.rs
+/benches/full_protocol_alt.rs
+
 *.sh
 *flamegraph*.svg
 *.svg
+*.out
 
 # Added by cargo
 

@@ -123,6 +123,26 @@ const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     height: 26,
 };
 
+const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 213,
+    table_size: 1 << 16,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 27,
+};
+
+const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 213,
+    table_size: 1 << 17,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 28,
+};
+
 pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
     match height {
         20 => HEIGHT_20_CUCKOO_PARAMS,
@@ -132,6 +152,8 @@ pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
         24 => HEIGHT_24_CUCKOO_PARAMS,
         25 => HEIGHT_25_CUCKOO_PARAMS,
         26 => HEIGHT_26_CUCKOO_PARAMS,
+        27 => HEIGHT_27_CUCKOO_PARAMS,
+        28 => HEIGHT_28_CUCKOO_PARAMS,
         _ => todo!(),
     }
 }
@@ -244,7 +266,6 @@ impl Default for Credential {
 }
 
 /// Performs the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound).
-/// Hash is slightly biased but this doesn't cause issues in practice
 pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
     assert!(bound > 0, "cuckoo hash bound must be non-zero");
 
@@ -259,6 +280,8 @@ pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
             .unwrap(),
     );
 
+    // This is slightly biased, but in practice bound is
+    // always small enough that the difference is negligible
     hash % bound
 }
 

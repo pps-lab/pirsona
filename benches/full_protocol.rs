@@ -5,13 +5,15 @@ use zk_passkeys::client::Client;
 use zk_passkeys::server::Server;
 use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 
-const TEST_HEIGHT_RANGE: [usize; 1] = [22];
+const TEST_HEIGHT_RANGE: [usize; 1] = [26];
 
 fn end_to_end_protocol(c: &mut Criterion) {
+    let cores = rayon::current_num_threads();
+
     for height in TEST_HEIGHT_RANGE {
         let mut server = Server::random_db(1 << height);
         let desired_item = server.get_random_element();
-        let mut group = c.benchmark_group(format!("full_protocol_height_{height}"));
+        let mut group = c.benchmark_group(format!("full_protocol_h_{height}_c_{cores}"));
 
         let spiral_params = get_spiral_kpir_params(height);
         group.bench_function("pub_param_generation", |b| {
