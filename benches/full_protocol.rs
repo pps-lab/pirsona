@@ -3,7 +3,7 @@
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
 use zk_passkeys::client::Client;
 use zk_passkeys::server::Server;
-use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params};
+use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 
 const TEST_HEIGHT_RANGE: [usize; 1] = [22];
 
