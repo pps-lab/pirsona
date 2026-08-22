@@ -10,6 +10,7 @@ node_modules/
 *flamegraph*.svg
 *.svg
 *.out
+*.tex
 
 # Added by cargo
 

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Render the full_protocol Criterion results as a LaTeX latency table."""
 
-import argparse
 import json
 import math
 from pathlib import Path
@@ -81,18 +80,9 @@ def render_table(criterion_dir: Path) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Convert 128-core full_protocol Criterion results to LaTeX."
-    )
-    parser.add_argument(
-        "criterion_dir",
-        nargs="?",
-        type=Path,
-        default=Path("target/criterion"),
-        help="Criterion results directory (default: target/criterion)",
-    )
-    args = parser.parse_args()
-    print(render_table(args.criterion_dir))
+    output_path = Path(__file__).resolve().parent / "latency.tex"
+    output_path.write_text(render_table(Path("target/criterion")) + "\n", encoding="utf-8")
+    print(f"Wrote {output_path}")
 
 
 if __name__ == "__main__":

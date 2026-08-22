@@ -48,6 +48,10 @@ impl CuckooKpirParams {
         self.table_size
     }
 
+    pub fn stash_size(&self) -> usize {
+        self.stash_size
+    }
+
     pub fn height(&self) -> usize {
         self.height
     }
