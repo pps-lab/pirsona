@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -42,8 +43,11 @@ def mean_milliseconds(criterion_dir: Path, height: int, benchmark: str) -> Optio
 def format_ms(value: Optional[float]) -> str:
     if value is None:
         return ""
-    # Keep small client-side measurements visible without making large values noisy.
-    return f"{value:.3f}".rstrip("0").rstrip(".")
+    if value == 0:
+        return "0.0"
+    decimal_places = 1 - math.floor(math.log10(abs(value)))
+    rounded = round(value, decimal_places)
+    return f"{rounded:.{max(0, decimal_places)}f}"
 
 
 def render_row(label: str, values: list[str]) -> str:

@@ -125,7 +125,7 @@ const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 
 const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     stash_size: 10,
-    bucket_size: 213,
+    bucket_size: 212,
     table_size: 1 << 16,
     max_attempts: 100,
     num_tables: 11,
@@ -135,7 +135,7 @@ const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 
 const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     stash_size: 10,
-    bucket_size: 213,
+    bucket_size: 212,
     table_size: 1 << 17,
     max_attempts: 100,
     num_tables: 11,
@@ -873,7 +873,7 @@ mod tests {
 
     #[test]
     pub fn check_compatible_params() {
-        for height in 20..=26 {
+        for height in 20..=28 {
             compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
             println!("Parameters for height {} are compatible", height);
         }

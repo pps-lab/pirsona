@@ -1040,7 +1040,7 @@ mod test {
         assert!(set_db == make_db);
     }
 
-        #[test]
+    #[test]
     fn find_network_costs() {
         for num_mb in [1, 2, 4, 8, 17, 34, 67, 134, 268]{
             let params = get_spiral_mb_params(num_mb);
