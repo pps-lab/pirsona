@@ -5,6 +5,7 @@ import json
 import math
 import re
 import subprocess
+from html import escape
 from pathlib import Path
 from typing import Optional
 
@@ -20,6 +21,15 @@ BENCHMARK_ROWS = (
     ("TreePIR Eval (ms)$^\\dagger$", "treepir_server_evaluation"),
     ("TreePIR Extract (ms)", "treepir_response_processing"),
     ("ZK Proof Generation (ms)", "zk_proof_generation"),
+)
+LATENCY_COMPONENTS = (
+    ("KPIR Query", "kpir_query_generation", "#9ecae1"),
+    ("KPIR Eval", "kpir_server_evaluation", "#4292c6"),
+    ("KPIR Extract", "kpir_response_processing", "#08519c"),
+    ("TreePIR Query", "treepir_query_generation", "#a1d99b"),
+    ("TreePIR Eval", "treepir_server_evaluation", "#41ab5d"),
+    ("TreePIR Extract", "treepir_response_processing", "#006d2c"),
+    ("ZK Proof Generation", "zk_proof_generation", "#cb181d"),
 )
 
 
@@ -197,25 +207,144 @@ def render_mutations_table(criterion_dir: Path) -> str:
 \end{{figure}}"""
 
 
+def render_stacked_bar_svg(
+    components: list[tuple[str, str, list[float]]],
+    y_axis_label: str,
+    title: str,
+) -> str:
+    width, height = 1000, 580
+    left, top, plot_width, plot_height = 95, 55, 650, 430
+    bottom = top + plot_height
+    max_total = max(
+        (sum(component[2][i] for component in components) for i in range(len(HEIGHTS))),
+        default=0,
+    )
+    y_max = max_total * 1.1 if max_total else 1.0
+    bar_width = 72
+    gap = plot_width / len(HEIGHTS)
+
+    svg = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        '<rect width="100%" height="100%" fill="white"/>',
+        f'<text x="{left + plot_width / 2}" y="28" text-anchor="middle" font-family="sans-serif" font-size="20">{escape(title)}</text>',
+    ]
+
+    for tick in range(6):
+        value = y_max * tick / 5
+        y = bottom - plot_height * tick / 5
+        svg.append(
+            f'<line x1="{left}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="#dddddd"/>'
+        )
+        svg.append(
+            f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>'
+        )
+
+    svg.extend(
+        [
+            f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
+            f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
+        ]
+    )
+
+    for i, benchmark_height in enumerate(HEIGHTS):
+        x = left + gap * (i + 0.5) - bar_width / 2
+        stacked_value = 0.0
+        for _, color, values in components:
+            value = values[i]
+            segment_height = plot_height * value / y_max
+            y = bottom - plot_height * (stacked_value + value) / y_max
+            if value:
+                svg.append(
+                    f'<rect x="{x:.2f}" y="{y:.2f}" width="{bar_width}" height="{segment_height:.2f}" fill="{color}" stroke="white" stroke-width="0.5"/>'
+                )
+            stacked_value += value
+        svg.append(
+            f'<text x="{x + bar_width / 2:.2f}" y="{bottom + 23}" text-anchor="middle" font-family="sans-serif" font-size="14">{benchmark_height}</text>'
+        )
+
+    svg.append(
+        f'<text x="{left + plot_width / 2}" y="{bottom + 58}" text-anchor="middle" font-family="sans-serif" font-size="15">height = log₂(# users)</text>'
+    )
+    svg.append(
+        f'<text x="24" y="{top + plot_height / 2}" text-anchor="middle" font-family="sans-serif" font-size="15" transform="rotate(-90 24 {top + plot_height / 2})">{escape(y_axis_label)}</text>'
+    )
+
+    legend_x, legend_y = left + plot_width + 35, top + 15
+    for i, (label, color, _) in enumerate(components):
+        y = legend_y + i * 31
+        svg.append(f'<rect x="{legend_x}" y="{y}" width="18" height="18" fill="{color}"/>')
+        svg.append(
+            f'<text x="{legend_x + 27}" y="{y + 14}" font-family="sans-serif" font-size="13">{escape(label)}</text>'
+        )
+    svg.append("</svg>")
+    return "\n".join(svg)
+
+
+def render_latency_graph(criterion_dir: Path) -> str:
+    components = [
+        (
+            label,
+            color,
+            [
+                (mean_milliseconds(criterion_dir, height, benchmark) or 0.0) / 1_000
+                for height in HEIGHTS
+            ],
+        )
+        for label, benchmark, color in LATENCY_COMPONENTS
+    ]
+    return render_stacked_bar_svg(components, "Latency (seconds)", "Authentication Latency")
+
+
+def render_network_graph(costs: dict[int, dict[str, int]]) -> str:
+    component_fields = (
+        ("Spiral Public Params", "public_params", "#969696"),
+        ("KPIR Query", "kpir_query", "#9ecae1"),
+        ("KPIR Response", "kpir_response", "#2171b5"),
+        ("TreePIR Query", "treepir_query", "#a1d99b"),
+        ("TreePIR Response", "treepir_response", "#238b45"),
+        ("ZK Proof", None, "#cb181d"),
+    )
+    components = [
+        (
+            label,
+            color,
+            [0.0 if field is None else costs[height][field] / 1_000_000 for height in HEIGHTS],
+        )
+        for label, field, color in component_fields
+    ]
+    return render_stacked_bar_svg(components, "Communication (MB)", "Network Costs")
+
+
 def main() -> None:
     scripts_dir = Path(__file__).resolve().parent
     criterion_dir = REPO_ROOT / "target/criterion"
     latency_path = scripts_dir / "latency.tex"
     network_path = scripts_dir / "network.tex"
     mutations_path = scripts_dir / "mutations.tex"
+    latency_graph_path = scripts_dir / "latency.svg"
+    network_graph_path = scripts_dir / "network.svg"
+    network_costs = server_network_costs()
 
     latency_path.write_text(
         render_table(criterion_dir) + "\n", encoding="utf-8"
     )
     network_path.write_text(
-        render_network_table(server_network_costs()) + "\n", encoding="utf-8"
+        render_network_table(network_costs) + "\n", encoding="utf-8"
     )
     mutations_path.write_text(
         render_mutations_table(criterion_dir) + "\n", encoding="utf-8"
     )
+    latency_graph_path.write_text(
+        render_latency_graph(criterion_dir) + "\n", encoding="utf-8"
+    )
+    network_graph_path.write_text(
+        render_network_graph(network_costs) + "\n", encoding="utf-8"
+    )
     print(f"Wrote {latency_path}")
     print(f"Wrote {network_path}")
     print(f"Wrote {mutations_path}")
+    print(f"Wrote {latency_graph_path}")
+    print(f"Wrote {network_graph_path}")
 
 
 if __name__ == "__main__":
