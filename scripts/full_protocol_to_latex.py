@@ -42,6 +42,17 @@ def mean_milliseconds(criterion_dir: Path, height: int, benchmark: str) -> Optio
         raise ValueError(f"could not read Criterion estimate from {estimates}: {error}") from error
 
 
+def criterion_mean(estimates: Path) -> Optional[float]:
+    """Return Criterion's latest mean point estimate in nanoseconds."""
+    if not estimates.is_file():
+        return None
+    try:
+        data = json.loads(estimates.read_text(encoding="utf-8"))
+        return float(data["mean"]["point_estimate"])
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"could not read Criterion estimate from {estimates}: {error}") from error
+
+
 def format_ms(value: Optional[float]) -> str:
     if value is None:
         return ""
@@ -150,19 +161,61 @@ def render_network_table(costs: dict[int, dict[str, int]]) -> str:
 \end{{figure}}"""
 
 
+def render_mutations_table(criterion_dir: Path) -> str:
+    def mutation_values(benchmark: str, divisor: float) -> list[str]:
+        return [
+            format_ms(
+                None
+                if (estimate := criterion_mean(
+                    criterion_dir
+                    / f"database {benchmark} height {height}"
+                    / "new"
+                    / "estimates.json"
+                )) is None
+                else estimate / divisor
+            )
+            for height in HEIGHTS
+        ]
+
+    rows = [
+        render_row("Credential Insertion (ms)", mutation_values("insertion", 1_000_000)),
+        render_row("Credential Removal (ms)", mutation_values("removal", 1_000_000)),
+        "        \\hline",
+        render_row("Rescaling (s)", mutation_values("rescaling", 1_000_000_000)),
+    ]
+    body = "\n".join(rows)
+
+    return rf"""\begin{{figure}}
+    \centering
+    \begin{{tabular}}{{l | c c c c c}}
+        $h$& 20 & 22 & 24 & 26 & 28 \\
+        \hline
+{body}
+    \end{{tabular}}
+    \caption{{Compute costs of maintaining the database of \oursystem with Merkle Trees, TreePIR, and Spiral.}}
+    \label{{fig:db-maintenence-benchmarks}}
+\end{{figure}}"""
+
+
 def main() -> None:
     scripts_dir = Path(__file__).resolve().parent
+    criterion_dir = REPO_ROOT / "target/criterion"
     latency_path = scripts_dir / "latency.tex"
     network_path = scripts_dir / "network.tex"
+    mutations_path = scripts_dir / "mutations.tex"
 
     latency_path.write_text(
-        render_table(REPO_ROOT / "target/criterion") + "\n", encoding="utf-8"
+        render_table(criterion_dir) + "\n", encoding="utf-8"
     )
     network_path.write_text(
         render_network_table(server_network_costs()) + "\n", encoding="utf-8"
     )
+    mutations_path.write_text(
+        render_mutations_table(criterion_dir) + "\n", encoding="utf-8"
+    )
     print(f"Wrote {latency_path}")
     print(f"Wrote {network_path}")
+    print(f"Wrote {mutations_path}")
 
 
 if __name__ == "__main__":
