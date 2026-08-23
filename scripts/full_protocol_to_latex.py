@@ -124,13 +124,21 @@ def compile_accumulator_circuit(height: int, output_path: Path) -> None:
         shutil.copy2(build_dir / "target/accumulator_circuit.json", output_path)
 
 
-def run_zk_benchmarks() -> dict[int, dict[str, float]]:
+def run_zk_benchmarks(*, compile_circuits: bool = True) -> dict[int, dict[str, float]]:
     results = {}
     for height in HEIGHTS:
         signature_path = REPO_ROOT / "circuits/target" / f"signature_circuit_h_{height}.json"
         accumulator_path = REPO_ROOT / "circuits/target" / f"accumulator_circuit_h_{height}.json"
-        compile_circuit(height, signature_path)
-        compile_accumulator_circuit(height, accumulator_path)
+        if compile_circuits:
+            compile_circuit(height, signature_path)
+            compile_accumulator_circuit(height, accumulator_path)
+        else:
+            missing = [path for path in (signature_path, accumulator_path) if not path.is_file()]
+            if missing:
+                raise FileNotFoundError(
+                    "missing precompiled ZK circuit artifact(s): "
+                    + ", ".join(str(path) for path in missing)
+                )
         result = subprocess.run(
             [
                 "node",
@@ -759,6 +767,11 @@ def main() -> None:
         action="store_true",
         help="generate SVG figures from existing LaTeX tables without rerunning other benchmarks",
     )
+    parser.add_argument(
+        "--precompiled-zk",
+        action="store_true",
+        help="use existing height-specific circuit JSON files instead of running nargo",
+    )
     args = parser.parse_args()
 
     scripts_dir = Path(__file__).resolve().parent
@@ -772,7 +785,11 @@ def main() -> None:
     network_large_font_path = scripts_dir / "network_2x_font.svg"
 
     if args.zk_only:
-        update_only_zk_data(latency_path, network_path, run_zk_benchmarks())
+        update_only_zk_data(
+            latency_path,
+            network_path,
+            run_zk_benchmarks(compile_circuits=not args.precompiled_zk),
+        )
         print(f"Updated ZK data in {latency_path}")
         print(f"Updated ZK data in {network_path}")
     elif not args.figures_from_tables:
