@@ -21,57 +21,75 @@ if (options.help) {
   --warmup N      unmeasured runs per operation (default: 0)
   --threads N     Barretenberg worker threads (default: up to 8)
   --height N      Merkle path length; must match the compiled circuit
-  --circuit PATH  compiled circuit JSON (default: circuits/target/pop_circuit.json)
+  --signature-circuit PATH    compiled signature circuit JSON
+  --accumulator-circuit PATH  compiled accumulator circuit JSON
   --json          output JSON
   --help          show this help`);
   process.exit(0);
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const circuitPath = options.circuit
-  ? resolve(process.cwd(), options.circuit)
+const signatureCircuitPath = options.signatureCircuit
+  ? resolve(process.cwd(), options.signatureCircuit)
   : resolve(here, '../circuits/target/pop_circuit.json');
+const accumulatorCircuitPath = options.accumulatorCircuit
+  ? resolve(process.cwd(), options.accumulatorCircuit)
+  : resolve(here, '../accumulator-circuit/target/accumulator_circuit.json');
 
 let api;
-let backend;
+let signatureBackend;
+let accumulatorBackend;
 try {
-  const circuit = JSON.parse(await readFile(circuitPath, 'utf8'));
-  const merklePathParameter = circuit.abi.parameters.find(parameter => parameter.name === 'merkle_path');
+  const signatureCircuit = JSON.parse(await readFile(signatureCircuitPath, 'utf8'));
+  const accumulatorCircuit = JSON.parse(await readFile(accumulatorCircuitPath, 'utf8'));
+  const merklePathParameter = accumulatorCircuit.abi.parameters.find(parameter => parameter.name === 'merkle_path');
   const circuitHeight = merklePathParameter?.type?.length;
   if (circuitHeight !== options.height) {
     throw new Error(`Circuit Merkle path length ${circuitHeight} does not match requested height ${options.height}`);
   }
   api = await Barretenberg.new();
-  const noir = new Noir(circuit);
-  backend = new UltraHonkBackend(circuit.bytecode, {
+  const signatureNoir = new Noir(signatureCircuit);
+  const accumulatorNoir = new Noir(accumulatorCircuit);
+  const backendOptions = {
     threads: options.threads,
-    // Keep the downloaded proving CRS local to this benchmark package.
     crsPath: resolve(here, '.bb-crs'),
-  });
+  };
+  signatureBackend = new UltraHonkBackend(signatureCircuit.bytecode, backendOptions);
+  accumulatorBackend = new UltraHonkBackend(accumulatorCircuit.bytecode, backendOptions);
   const generatedInputs = await createInputs(api, options.height);
-  const parameterNames = new Set(circuit.abi.parameters.map(parameter => parameter.name));
-  const inputs = Object.fromEntries(
-    Object.entries(generatedInputs).filter(([name]) => parameterNames.has(name)),
-  );
+  const signatureInputs = inputsFor(signatureCircuit, generatedInputs);
+  const accumulatorInputs = inputsFor(accumulatorCircuit, generatedInputs);
 
-  let witness;
-  const witnessMs = await measure(options, async () => {
-    ({ witness } = await noir.execute(inputs));
+  let signatureWitness;
+  const signatureWitnessMs = await measure(options, async () => {
+    ({ witness: signatureWitness } = await signatureNoir.execute(signatureInputs));
   });
+  if (!signatureWitness) ({ witness: signatureWitness } = await signatureNoir.execute(signatureInputs));
 
-  // Ensure proof timing never includes witness generation, even with zero samples.
-  if (!witness) ({ witness } = await noir.execute(inputs));
-
-  let proof;
-  const proveMs = await measure(options, async () => {
-    proof = await backend.generateProof(witness);
+  let accumulatorWitness;
+  const accumulatorWitnessMs = await measure(options, async () => {
+    ({ witness: accumulatorWitness } = await accumulatorNoir.execute(accumulatorInputs));
   });
-  if (!proof) proof = await backend.generateProof(witness);
+  if (!accumulatorWitness) ({ witness: accumulatorWitness } = await accumulatorNoir.execute(accumulatorInputs));
 
-  let verified = false;
+  let signatureProof;
+  const signatureProveMs = await measure(options, async () => {
+    signatureProof = await signatureBackend.generateProof(signatureWitness);
+  });
+  if (!signatureProof) signatureProof = await signatureBackend.generateProof(signatureWitness);
+
+  let accumulatorProof;
+  const accumulatorProveMs = await measure(options, async () => {
+    accumulatorProof = await accumulatorBackend.generateProof(accumulatorWitness);
+  });
+  if (!accumulatorProof) accumulatorProof = await accumulatorBackend.generateProof(accumulatorWitness);
+
+  let signatureVerified = false;
+  let accumulatorVerified = false;
   const verifyMs = await measure(options, async () => {
-    verified = await backend.verifyProof(proof);
-    if (!verified) throw new Error('Generated proof did not verify');
+    signatureVerified = await signatureBackend.verifyProof(signatureProof);
+    accumulatorVerified = await accumulatorBackend.verifyProof(accumulatorProof);
+    if (!signatureVerified || !accumulatorVerified) throw new Error('Generated proof did not verify');
   });
 
   const result = {
@@ -81,25 +99,30 @@ try {
       warmup: options.warmup,
       threads: options.threads,
     },
-    witnessGenerationMs: summarize(witnessMs),
-    proofGenerationMs: summarize(proveMs),
+    signatureWitnessGenerationMs: summarize(signatureWitnessMs),
+    accumulatorWitnessGenerationMs: summarize(accumulatorWitnessMs),
+    signatureProofGenerationMs: summarize(signatureProveMs),
+    accumulatorProofGenerationMs: summarize(accumulatorProveMs),
     verificationMs: summarize(verifyMs),
-    proofBytes: proof.proof.length,
-    publicInputs: proof.publicInputs.length,
-    verified,
+    signatureProofBytes: signatureProof.proof.length,
+    accumulatorProofBytes: accumulatorProof.proof.length,
+    proofBytes: signatureProof.proof.length + accumulatorProof.proof.length,
+    publicInputs: signatureProof.publicInputs.length + accumulatorProof.publicInputs.length,
+    verified: signatureVerified && accumulatorVerified,
   };
 
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else printResult(result);
 } catch (error) {
-  if (error?.code === 'ENOENT' && error?.path === circuitPath) {
-    console.error(`Compiled circuit not found at ${circuitPath}. Run "nargo compile" in circuits first.`);
+  if (error?.code === 'ENOENT') {
+    console.error(`Compiled circuit not found at ${error.path}. Compile both circuits first.`);
   } else {
     console.error(error);
   }
   process.exitCode = 1;
 } finally {
-  if (backend) await backend.destroy();
+  if (signatureBackend) await signatureBackend.destroy();
+  if (accumulatorBackend) await accumulatorBackend.destroy();
   if (api) await api.destroy();
 }
 
@@ -132,7 +155,8 @@ async function createInputs(barretenberg, merklePathLength) {
     dsaEncoding: 'ieee-p1363',
   }));
 
-  const commitment = await keyCommitment(barretenberg, pubKeyX, pubKeyY);
+  const commitmentRandomness = new Fr(BigInt(`0x${crypto.randomBytes(31).toString('hex')}`));
+  const commitment = await keyCommitment(barretenberg, pubKeyX, pubKeyY, commitmentRandomness);
   const merklePath = Array.from({ length: merklePathLength }, (_, i) => new Fr(BigInt(i + 1)));
   const merklePathIndices = Array.from({ length: merklePathLength }, (_, i) => i % 2);
   let merkleRoot = commitment;
@@ -151,6 +175,7 @@ async function createInputs(barretenberg, merklePathLength) {
     client_data_json: pad(clientData, MAX_CLIENT_DATA_LENGTH),
     client_data_json_len: clientData.length,
     challenge_offset: challengeOffset,
+    commitment_randomness: commitmentRandomness.toString(),
     merkle_path: merklePath.map(String),
     merkle_path_indices: merklePathIndices,
     challenge: Array.from(challenge),
@@ -159,15 +184,22 @@ async function createInputs(barretenberg, merklePathLength) {
   };
 }
 
-async function keyCommitment(api, x, y) {
+async function keyCommitment(api, x, y, randomness) {
   const [xHi, xLo] = fieldLimbs(x);
   const [yHi, yLo] = fieldLimbs(y);
   let state = [new Fr(0n), new Fr(0n), new Fr(0n), new Fr(0n)];
-  for (const input of [xHi, xLo, yHi, yLo]) {
+  for (const input of [xHi, xLo, yHi, yLo, randomness]) {
     state[0] = fieldAdd(state[0], input);
     state = await api.poseidon2Permutation(state);
   }
   return state[0];
+}
+
+function inputsFor(circuit, generatedInputs) {
+  const parameterNames = new Set(circuit.abi.parameters.map(parameter => parameter.name));
+  return Object.fromEntries(
+    Object.entries(generatedInputs).filter(([name]) => parameterNames.has(name)),
+  );
 }
 
 async function hashTwo(api, left, right) {
@@ -232,7 +264,8 @@ function parseOptions(args) {
     height: 20,
     json: false,
     help: false,
-    circuit: null,
+    signatureCircuit: null,
+    accumulatorCircuit: null,
   };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json') result.json = true;
@@ -241,7 +274,11 @@ function parseOptions(args) {
     else if (args[i] === '--warmup') result.warmup = nonnegativeInteger(args[++i], '--warmup');
     else if (args[i] === '--threads') result.threads = positiveInteger(args[++i], '--threads');
     else if (args[i] === '--height') result.height = positiveInteger(args[++i], '--height');
-    else if (args[i] === '--circuit') result.circuit = requiredValue(args[++i], '--circuit');
+    else if (args[i] === '--circuit' || args[i] === '--signature-circuit') {
+      const option = args[i];
+      result.signatureCircuit = requiredValue(args[++i], option);
+    }
+    else if (args[i] === '--accumulator-circuit') result.accumulatorCircuit = requiredValue(args[++i], '--accumulator-circuit');
     else throw new Error(`Unknown option: ${args[i]}`);
   }
   return result;
@@ -267,10 +304,12 @@ function nonnegativeInteger(value, option) {
 function printResult(result) {
   console.log(`ZK benchmark (Merkle path length: ${result.configuration.merklePathLength})`);
   console.log(`Iterations: ${result.configuration.iterations}; warmup: ${result.configuration.warmup}; threads: ${result.configuration.threads}`);
-  printTiming('Witness generation', result.witnessGenerationMs);
-  printTiming('Proof generation', result.proofGenerationMs);
+  printTiming('Signature witness', result.signatureWitnessGenerationMs);
+  printTiming('Accumulator witness', result.accumulatorWitnessGenerationMs);
+  printTiming('Signature proof', result.signatureProofGenerationMs);
+  printTiming('Accumulator proof', result.accumulatorProofGenerationMs);
   printTiming('Verification', result.verificationMs);
-  console.log(`Proof: ${result.proofBytes} bytes; ${result.publicInputs} public inputs; verified: ${result.verified}`);
+  console.log(`Proofs: ${result.proofBytes} bytes total; ${result.publicInputs} public inputs; verified: ${result.verified}`);
 }
 
 function printTiming(label, timing) {

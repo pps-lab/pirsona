@@ -27,7 +27,7 @@ Everything else (public key coordinates, signature, authenticator data, clientDa
 | Input | Type | Purpose |
 |-------|------|---------|
 | `challenge` | `[u8; 32]` | Binds proof to a specific session |
-| `pub_key_commitment` | `Field` | Poseidon2 hash of public key for registry lookup |
+| `pub_key_commitment` | `Field` | Randomized Poseidon2 commitment linking both proofs |
 
 ### Private inputs (witness)
 | Input | Type | Source |
@@ -40,6 +40,12 @@ Everything else (public key coordinates, signature, authenticator data, clientDa
 | `client_data_json` | `[u8; 256]` | Zero-padded clientDataJSON |
 | `client_data_json_len` | `u32` | Actual length (typically 106-140) |
 | `challenge_offset` | `u32` | Byte offset of challenge in clientDataJSON (typically 36) |
+| `commitment_randomness` | `Field` | Blinding shared with the accumulator proof |
+
+The protocol uses two circuits. This package proves WebAuthn signature validity;
+`../accumulator-circuit` separately proves Merkle inclusion. Both circuits open
+the same randomized public-key commitment, allowing signature proving to overlap
+the TreePIR round.
 
 ### Circuit logic
 1. **Key commitment** - Splits each P-256 coordinate into 128-bit limbs (avoids BN254 field overflow), computes Poseidon2 hash, asserts it matches the public `pub_key_commitment`.
