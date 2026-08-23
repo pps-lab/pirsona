@@ -6,7 +6,6 @@ use crate::spiral_db_utils::{
 };
 use crate::tree_pir::SubDbIdx;
 use crate::tree_pir::client_coloring::get_sub_indices;
-use fastrand::Rng;
 use rand::RngExt;
 use rayon::prelude::*;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
