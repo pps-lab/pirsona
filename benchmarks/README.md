@@ -30,7 +30,8 @@ Available options:
 ```text
 --iterations N  Number of measured runs for each operation (default: 3)
 --warmup N      Number of unmeasured runs for each operation (default: 0)
---threads N     Barretenberg worker threads (default: up to 8)
+--prover-threads N    Workers per proving backend (default: up to 8)
+--verifier-threads N  Workers per verifier (default: half the CPUs, up to 64)
 --height N      Merkle path length; must match the compiled circuit (default: 20)
 --signature-circuit PATH    Compiled signature circuit JSON
 --accumulator-circuit PATH  Compiled accumulator circuit JSON
@@ -42,7 +43,8 @@ Initialization, key generation, test-vector construction, and Merkle-tree
 construction are deliberately excluded from timings. The benchmark reports each
 operation separately in milliseconds, along with proof size and public-input
 count. The proving CRS is downloaded once and cached in `benchmarks/.bb-crs/`.
-Barretenberg uses up to eight worker threads by default; use `--threads 1` for a
-single-threaded baseline or reduce the value on memory-constrained machines.
+Proof generation uses at most eight workers. The two proof verifiers run
+concurrently and split up to 128 allocated CPUs (64 workers per verifier).
+Use the thread options to reduce these values on memory-constrained machines.
 Run it on an otherwise idle machine and compare results only when using the same
 Noir circuit and dependency versions.
