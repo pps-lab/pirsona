@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Render the full_protocol Criterion results as a LaTeX latency table."""
+"""Generate benchmark tables and stacked-bar figures."""
 
+import argparse
 import json
 import math
 import re
+import shutil
 import subprocess
+import tempfile
 from html import escape
 from pathlib import Path
 from typing import Optional
@@ -22,17 +25,6 @@ BENCHMARK_ROWS = (
     ("TreePIR Extract (ms)", "treepir_response_processing"),
     ("ZK Proof Generation (ms)", "zk_proof_generation"),
 )
-LATENCY_COMPONENTS = (
-    ("KPIR Query", "kpir_query_generation", "#9ecae1"),
-    ("KPIR Eval", "kpir_server_evaluation", "#4292c6"),
-    ("KPIR Extract", "kpir_response_processing", "#08519c"),
-    ("TreePIR Query", "treepir_query_generation", "#a1d99b"),
-    ("TreePIR Eval", "treepir_server_evaluation", "#41ab5d"),
-    ("TreePIR Extract", "treepir_response_processing", "#006d2c"),
-    ("ZK Proof Generation", "zk_proof_generation", "#cb181d"),
-)
-
-
 def mean_milliseconds(criterion_dir: Path, height: int, benchmark: str) -> Optional[float]:
     """Return Criterion's latest mean point estimate, which is stored in ns."""
     estimates = (
@@ -77,17 +69,105 @@ def render_row(label: str, values: list[str]) -> str:
     return f"        {label} & " + " & ".join(values) + r" \\"
 
 
-def render_table(criterion_dir: Path) -> str:
+def compile_circuit(height: int, output_path: Path) -> None:
+    nargo = shutil.which("nargo")
+    if nargo is None:
+        raise RuntimeError(
+            f"nargo is required to compile the height-{height} ZK circuit; install nargo and rerun"
+        )
+
+    circuits_dir = REPO_ROOT / "circuits"
+    with tempfile.TemporaryDirectory(prefix=f"zk-passkeys-h{height}-") as directory:
+        build_dir = Path(directory) / "circuits"
+        shutil.copytree(
+            circuits_dir,
+            build_dir,
+            ignore=shutil.ignore_patterns("target", "prover"),
+        )
+        utils_path = build_dir / "src/utils.nr"
+        source = utils_path.read_text(encoding="utf-8")
+        source, replacements = re.subn(
+            r"pub global TREE_DEPTH: u32 = \d+;",
+            f"pub global TREE_DEPTH: u32 = {height};",
+            source,
+        )
+        if replacements != 1:
+            raise ValueError("could not set TREE_DEPTH in circuits/src/utils.nr")
+        utils_path.write_text(source, encoding="utf-8")
+        subprocess.run([nargo, "compile"], cwd=build_dir, check=True)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(build_dir / "target/pop_circuit.json", output_path)
+
+
+def run_zk_benchmarks() -> dict[int, dict[str, float]]:
+    results = {}
+    for height in HEIGHTS:
+        circuit_path = REPO_ROOT / "circuits/target" / f"pop_circuit_h_{height}.json"
+        compile_circuit(height, circuit_path)
+        result = subprocess.run(
+            [
+                "node",
+                "zk-proof.mjs",
+                "--json",
+                "--height",
+                str(height),
+                "--circuit",
+                str(circuit_path),
+            ],
+            cwd=REPO_ROOT / "benchmarks",
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        try:
+            data = json.loads(result.stdout)
+            if data["configuration"]["merklePathLength"] != height:
+                raise ValueError("ZK benchmark reported the wrong Merkle path length")
+            results[height] = {
+                "generation_ms": float(data["proofGenerationMs"]["mean"]),
+                "verification_ms": float(data["verificationMs"]["mean"]),
+                "proof_bytes": float(data["proofBytes"]),
+            }
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+            raise ValueError(f"could not parse height-{height} ZK benchmark JSON: {error}") from error
+    return results
+
+
+def render_table(criterion_dir: Path, zk: dict[int, dict[str, float]]) -> str:
     rows = []
-    for label, benchmark in BENCHMARK_ROWS:
+    for label, benchmark in BENCHMARK_ROWS[:-1]:
         values = [format_ms(mean_milliseconds(criterion_dir, h, benchmark)) for h in HEIGHTS]
         rows.append(render_row(label, values))
 
-    # Proof verification and total latency are intentionally not populated: the
-    # full_protocol benchmark currently provides no measurements for those rows.
-    rows.append(render_row("ZK Proof Verification (ms)", [""] * len(HEIGHTS)))
+    rows.append(
+        render_row(
+            "ZK Proof Generation (ms)",
+            [format_ms(zk[height]["generation_ms"]) for height in HEIGHTS],
+        )
+    )
+    rows.append(
+        render_row(
+            "ZK Proof Verification (ms)",
+            [format_ms(zk[height]["verification_ms"]) for height in HEIGHTS],
+        )
+    )
     rows.append("        \\hline")
-    rows.append(render_row("Total Latency (ms)", [""] * len(HEIGHTS)))
+    totals = []
+    for height in HEIGHTS:
+        pir_values = [
+            mean_milliseconds(criterion_dir, height, benchmark)
+            for _, benchmark in BENCHMARK_ROWS[:-1]
+        ]
+        totals.append(
+            ""
+            if any(value is None for value in pir_values)
+            else format_ms(
+                sum(pir_values)
+                + zk[height]["generation_ms"]
+                + zk[height]["verification_ms"]
+            )
+        )
+    rows.append(render_row("Total Latency (ms)", totals))
 
     body = "\n".join(rows)
     return rf"""\begin{{figure}}
@@ -141,7 +221,9 @@ def server_network_costs() -> dict[int, dict[str, int]]:
     return costs
 
 
-def render_network_table(costs: dict[int, dict[str, int]]) -> str:
+def render_network_table(
+    costs: dict[int, dict[str, int]], zk: dict[int, dict[str, float]]
+) -> str:
     network_rows = (
         ("Spiral Public Params (MB)", "public_params"),
         ("TreePIR Query (MB)", "treepir_query"),
@@ -153,10 +235,21 @@ def render_network_table(costs: dict[int, dict[str, int]]) -> str:
         render_row(label, [format_ms(costs[h][field] / 1_000_000) for h in HEIGHTS])
         for label, field in network_rows
     ]
-    rows.append(render_row("ZK Proof (MB)", [""] * len(HEIGHTS)))
+    proof_mb = {height: zk[height]["proof_bytes"] / 1_000_000 for height in HEIGHTS}
+    rows.append(
+        render_row("ZK Proof (MB)", [format_ms(proof_mb[height]) for height in HEIGHTS])
+    )
     rows.append("        \\hline")
     rows.append("        \\hline")
-    rows.append(render_row("Total Communication (MB)", [""] * len(HEIGHTS)))
+    rows.append(
+        render_row(
+            "Total Communication (MB)",
+            [
+                format_ms(sum(costs[height].values()) / 1_000_000 + proof_mb[height])
+                for height in HEIGHTS
+            ],
+        )
+    )
     body = "\n".join(rows)
 
     return rf"""\begin{{figure}}
@@ -280,42 +373,148 @@ def render_stacked_bar_svg(
     return "\n".join(svg)
 
 
-def render_latency_graph(criterion_dir: Path) -> str:
+def table_rows(table: str) -> dict[str, list[Optional[float]]]:
+    rows = {}
+    for line in table.splitlines():
+        if "&" not in line or line.lstrip().startswith("$h$"):
+            continue
+        cells = line.strip().removesuffix(r"\\").split("&")
+        if len(cells) != len(HEIGHTS) + 1:
+            continue
+        label = cells[0].strip()
+        values = [float(cell.strip()) if cell.strip() else None for cell in cells[1:]]
+        rows[label] = values
+    return rows
+
+
+def replace_table_row(table: str, label: str, values: list[str]) -> str:
+    replacement = render_row(label, values)
+    lines = table.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip().startswith(f"{label} &"):
+            lines[index] = replacement
+            return "\n".join(lines) + ("\n" if table.endswith("\n") else "")
+    raise ValueError(f"could not find {label!r} in LaTeX table")
+
+
+def total_row(table: str, component_labels: tuple[str, ...]) -> list[str]:
+    rows = table_rows(table)
+    totals = []
+    for index in range(len(HEIGHTS)):
+        values = [rows[label][index] for label in component_labels]
+        totals.append("" if any(value is None for value in values) else format_ms(sum(values)))
+    return totals
+
+
+def update_only_zk_data(
+    latency_path: Path,
+    network_path: Path,
+    zk: dict[int, dict[str, float]],
+) -> None:
+    latency = latency_path.read_text(encoding="utf-8")
+    latency = replace_table_row(
+        latency,
+        "ZK Proof Generation (ms)",
+        [format_ms(zk[height]["generation_ms"]) for height in HEIGHTS],
+    )
+    latency = replace_table_row(
+        latency,
+        "ZK Proof Verification (ms)",
+        [format_ms(zk[height]["verification_ms"]) for height in HEIGHTS],
+    )
+    latency = replace_table_row(
+        latency,
+        "Total Latency (ms)",
+        total_row(
+            latency,
+            (
+                "KPIR Query (ms)",
+                "KPIR Eval (ms)$^\\dagger$",
+                "KPIR Extract (ms)",
+                "TreePIR Query (ms)",
+                "TreePIR Eval (ms)$^\\dagger$",
+                "TreePIR Extract (ms)",
+                "ZK Proof Generation (ms)",
+                "ZK Proof Verification (ms)",
+            ),
+        ),
+    )
+    latency_path.write_text(latency, encoding="utf-8")
+
+    network = network_path.read_text(encoding="utf-8")
+    network = replace_table_row(
+        network,
+        "ZK Proof (MB)",
+        [format_ms(zk[height]["proof_bytes"] / 1_000_000) for height in HEIGHTS],
+    )
+    network = replace_table_row(
+        network,
+        "Total Communication (MB)",
+        total_row(
+            network,
+            (
+                "Spiral Public Params (MB)",
+                "TreePIR Query (MB)",
+                "TreePIR Response (MB)",
+                "KPIR Query (MB)",
+                "KPIR Response (MB)",
+                "ZK Proof (MB)",
+            ),
+        ),
+    )
+    network_path.write_text(network, encoding="utf-8")
+
+
+def render_latency_graph(table: str) -> str:
+    rows = table_rows(table)
+    graph_rows = (
+        ("KPIR Query", "KPIR Query (ms)", "#9ecae1"),
+        ("KPIR Eval", "KPIR Eval (ms)$^\\dagger$", "#4292c6"),
+        ("KPIR Extract", "KPIR Extract (ms)", "#08519c"),
+        ("TreePIR Query", "TreePIR Query (ms)", "#a1d99b"),
+        ("TreePIR Eval", "TreePIR Eval (ms)$^\\dagger$", "#41ab5d"),
+        ("TreePIR Extract", "TreePIR Extract (ms)", "#006d2c"),
+        ("ZK Proof Generation", "ZK Proof Generation (ms)", "#cb181d"),
+        ("ZK Proof Verification", "ZK Proof Verification (ms)", "#fb6a4a"),
+    )
     components = [
-        (
-            label,
-            color,
-            [
-                (mean_milliseconds(criterion_dir, height, benchmark) or 0.0) / 1_000
-                for height in HEIGHTS
-            ],
-        )
-        for label, benchmark, color in LATENCY_COMPONENTS
+        (label, color, [(value or 0.0) / 1_000 for value in rows[row_label]])
+        for label, row_label, color in graph_rows
     ]
     return render_stacked_bar_svg(components, "Latency (seconds)", "Authentication Latency")
 
 
-def render_network_graph(costs: dict[int, dict[str, int]]) -> str:
-    component_fields = (
-        ("Spiral Public Params", "public_params", "#969696"),
-        ("KPIR Query", "kpir_query", "#9ecae1"),
-        ("KPIR Response", "kpir_response", "#2171b5"),
-        ("TreePIR Query", "treepir_query", "#a1d99b"),
-        ("TreePIR Response", "treepir_response", "#238b45"),
-        ("ZK Proof", None, "#cb181d"),
+def render_network_graph(table: str) -> str:
+    rows = table_rows(table)
+    graph_rows = (
+        ("Spiral Public Params", "Spiral Public Params (MB)", "#969696"),
+        ("KPIR Query", "KPIR Query (MB)", "#9ecae1"),
+        ("KPIR Response", "KPIR Response (MB)", "#2171b5"),
+        ("TreePIR Query", "TreePIR Query (MB)", "#a1d99b"),
+        ("TreePIR Response", "TreePIR Response (MB)", "#238b45"),
+        ("ZK Proof", "ZK Proof (MB)", "#cb181d"),
     )
     components = [
-        (
-            label,
-            color,
-            [0.0 if field is None else costs[height][field] / 1_000_000 for height in HEIGHTS],
-        )
-        for label, field, color in component_fields
+        (label, color, [(value or 0.0) for value in rows[row_label]])
+        for label, row_label, color in graph_rows
     ]
     return render_stacked_bar_svg(components, "Communication (MB)", "Network Costs")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--zk-only",
+        action="store_true",
+        help="update only ZK and derived total rows in the existing LaTeX tables",
+    )
+    parser.add_argument(
+        "--figures-from-tables",
+        action="store_true",
+        help="generate SVG figures from existing LaTeX tables without rerunning other benchmarks",
+    )
+    args = parser.parse_args()
+
     scripts_dir = Path(__file__).resolve().parent
     criterion_dir = REPO_ROOT / "target/criterion"
     latency_path = scripts_dir / "latency.tex"
@@ -323,28 +522,38 @@ def main() -> None:
     mutations_path = scripts_dir / "mutations.tex"
     latency_graph_path = scripts_dir / "latency.svg"
     network_graph_path = scripts_dir / "network.svg"
-    network_costs = server_network_costs()
 
-    latency_path.write_text(
-        render_table(criterion_dir) + "\n", encoding="utf-8"
-    )
-    network_path.write_text(
-        render_network_table(network_costs) + "\n", encoding="utf-8"
-    )
-    mutations_path.write_text(
-        render_mutations_table(criterion_dir) + "\n", encoding="utf-8"
-    )
-    latency_graph_path.write_text(
-        render_latency_graph(criterion_dir) + "\n", encoding="utf-8"
-    )
-    network_graph_path.write_text(
-        render_network_graph(network_costs) + "\n", encoding="utf-8"
-    )
-    print(f"Wrote {latency_path}")
-    print(f"Wrote {network_path}")
-    print(f"Wrote {mutations_path}")
-    print(f"Wrote {latency_graph_path}")
-    print(f"Wrote {network_graph_path}")
+    if args.zk_only:
+        update_only_zk_data(latency_path, network_path, run_zk_benchmarks())
+        print(f"Updated ZK data in {latency_path}")
+        print(f"Updated ZK data in {network_path}")
+    elif not args.figures_from_tables:
+        zk = run_zk_benchmarks()
+        network_costs = server_network_costs()
+        latency_path.write_text(
+            render_table(criterion_dir, zk) + "\n", encoding="utf-8"
+        )
+        network_path.write_text(
+            render_network_table(network_costs, zk) + "\n", encoding="utf-8"
+        )
+        mutations_path.write_text(
+            render_mutations_table(criterion_dir) + "\n", encoding="utf-8"
+        )
+        print(f"Wrote {latency_path}")
+        print(f"Wrote {network_path}")
+        print(f"Wrote {mutations_path}")
+
+    if args.figures_from_tables or not args.zk_only:
+        latency_graph_path.write_text(
+            render_latency_graph(latency_path.read_text(encoding="utf-8")) + "\n",
+            encoding="utf-8",
+        )
+        network_graph_path.write_text(
+            render_network_graph(network_path.read_text(encoding="utf-8")) + "\n",
+            encoding="utf-8",
+        )
+        print(f"Wrote {latency_graph_path}")
+        print(f"Wrote {network_graph_path}")
 
 
 if __name__ == "__main__":
