@@ -543,13 +543,22 @@ impl CuckooHashTable {
             for idx_within_bucket in 0..self.tables[table][bucket].len() {
                 let item = &self.tables[table][bucket][idx_within_bucket];
                 if &item.cred_id == id {
+                    if idx_within_bucket == self.tables[table][bucket].len() - 1 {
+                        // We just remove the last element
+                        let item = self.tables[table][bucket].pop().unwrap();
+                        return (
+                            None,
+                            Some(item)
+                        )
+                    } 
+                    // Otherwise, we use swap_remove and have to update the PIR tables based on the new value
                     let item = self.tables[table][bucket].swap_remove(idx_within_bucket);
                     return (
                         Some(TableUpdate {
                             table,
                             bucket,
                             idx_within_bucket,
-                            new_value: item.to_kpir_entry(&self.params),
+                            new_value: self.tables[table][bucket][idx_within_bucket].to_kpir_entry(&self.params),
                         }),
                         Some(item),
                     );
