@@ -717,13 +717,14 @@ impl KeywordPirDatabase {
 
     /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
-        // Generates the sub-databases in parallel
+        // Collects the updates by sub-database
         let num_tables = self.cuckoo_map.params.num_tables;
         let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(num_tables);
         for _ in 0..num_tables {
             sub_databases.push(None);
         }
 
+        // Performs the updates for each sub-database in parallel
         sub_databases
             .par_iter_mut()
             .enumerate()
@@ -740,16 +741,30 @@ impl KeywordPirDatabase {
 
     /// Updates the Spiral PIR databases at the given list of updates.
     fn update_pir_databases(&mut self, updates: Vec<TableUpdate>) {
-        // TODO: parallelize
+        // Collects the updates by the table in which they need to be performed.
+        let mut updates_by_table: Vec<Vec<TableUpdate>> = (0..self.sub_databases.len())
+            .map(|_| Vec::new())
+            .collect();
         for update in updates {
-            self.sub_databases[update.table].set_kpir_item_at_idx(
-                &self.spiral_params,
-                &self.cuckoo_map.params,
-                update.bucket,
-                update.idx_within_bucket,
-                update.new_value,
-            );
+            updates_by_table[update.table].push(update);
         }
+
+        // Each table has its own Spiral database. Preserve update order within
+        // a table because multiple entries may share a packed polynomial.
+        self.sub_databases
+            .par_iter_mut()
+            .zip(updates_by_table)
+            .for_each(|(sub_database, updates)| {
+                for update in updates {
+                    sub_database.set_kpir_item_at_idx(
+                        &self.spiral_params,
+                        &self.cuckoo_map.params,
+                        update.bucket,
+                        update.idx_within_bucket,
+                        update.new_value,
+                    );
+                }
+            });
     }
 
     /// Rescales the table based on the new height of the tree

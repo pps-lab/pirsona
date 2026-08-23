@@ -621,20 +621,32 @@ use crate::{
         fn update_ancestor_hashes(&mut self, tree_leaf_idx: usize) {
             let tree = self.tree.get_tree_vec();
             let height = self.tree.get_height();
+            let mut updates_by_color: Vec<Vec<(usize, MerkleHash)>> =
+                (0..height).map(|_| Vec::new()).collect();
 
-            // Updates ancestor hashes
+            // Collects updates by sub-database
             let mut node_idx = node_idx(tree_leaf_idx, height); // We'll constantly update the hash at this node
             for _ in 0..height {
                 let color = self.tree_coloring[node_idx - 2].color;
                 let sub_db_idx = self.tree_coloring[node_idx - 2].idx;
 
-                self.sub_databases[color].set_hash_at_idx(
-                    &self.spiral_params,
-                    tree[arr_idx(node_idx)],
-                    sub_db_idx,
-                );
+                updates_by_color[color].push((sub_db_idx, tree[arr_idx(node_idx)]));
                 node_idx >>= 1;
             }
+
+            // Performs updates on the various Spiral sub-databases in parallel
+            self.sub_databases
+                .par_iter_mut()
+                .zip(updates_by_color)
+                .for_each(|(sub_database, updates)| {
+                    for (sub_db_idx, hash) in updates {
+                        sub_database.set_hash_at_idx(
+                            &self.spiral_params,
+                            hash,
+                            sub_db_idx,
+                        );
+                    }
+                });
         }
 
         /// Adds a user to the database, returning the leaf index of the insertion
