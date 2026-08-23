@@ -19,7 +19,8 @@ if (options.help) {
 
   --iterations N  measured runs per operation (default: 3)
   --warmup N      unmeasured runs per operation (default: 0)
-  --threads N     Barretenberg worker threads (default: up to 8)
+  --prover-threads N    workers per proving backend (default: 8)
+  --verifier-threads N  workers per verifier (default: half the CPUs, up to 64)
   --height N      Merkle path length; must match the compiled circuit
   --signature-circuit PATH    compiled signature circuit JSON
   --accumulator-circuit PATH  compiled accumulator circuit JSON
@@ -39,6 +40,8 @@ const accumulatorCircuitPath = options.accumulatorCircuit
 let api;
 let signatureBackend;
 let accumulatorBackend;
+let signatureVerifier;
+let accumulatorVerifier;
 try {
   const signatureCircuit = JSON.parse(await readFile(signatureCircuitPath, 'utf8'));
   const accumulatorCircuit = JSON.parse(await readFile(accumulatorCircuitPath, 'utf8'));
@@ -50,12 +53,12 @@ try {
   api = await Barretenberg.new();
   const signatureNoir = new Noir(signatureCircuit);
   const accumulatorNoir = new Noir(accumulatorCircuit);
-  const backendOptions = {
-    threads: options.threads,
+  const proverOptions = {
+    threads: options.proverThreads,
     crsPath: resolve(here, '.bb-crs'),
   };
-  signatureBackend = new UltraHonkBackend(signatureCircuit.bytecode, backendOptions);
-  accumulatorBackend = new UltraHonkBackend(accumulatorCircuit.bytecode, backendOptions);
+  signatureBackend = new UltraHonkBackend(signatureCircuit.bytecode, proverOptions);
+  accumulatorBackend = new UltraHonkBackend(accumulatorCircuit.bytecode, proverOptions);
   const generatedInputs = await createInputs(api, options.height);
   const signatureInputs = inputsFor(signatureCircuit, generatedInputs);
   const accumulatorInputs = inputsFor(accumulatorCircuit, generatedInputs);
@@ -84,11 +87,31 @@ try {
   });
   if (!accumulatorProof) accumulatorProof = await accumulatorBackend.generateProof(accumulatorWitness);
 
-  let signatureVerified = false;
-  let accumulatorVerified = false;
+  // Release the 8-worker proving pools before creating two verifier pools. The
+  // verifiers run concurrently and split up to 128 allocated CPUs between them.
+  await signatureBackend.destroy();
+  signatureBackend = undefined;
+  await accumulatorBackend.destroy();
+  accumulatorBackend = undefined;
+  const verifierOptions = {
+    threads: options.verifierThreads,
+    crsPath: resolve(here, '.bb-crs'),
+  };
+  signatureVerifier = new UltraHonkBackend(signatureCircuit.bytecode, verifierOptions);
+  accumulatorVerifier = new UltraHonkBackend(accumulatorCircuit.bytecode, verifierOptions);
+
+  // Initialize verifier keys and worker state outside the measured region.
+  let [signatureVerified, accumulatorVerified] = await Promise.all([
+    signatureVerifier.verifyProof(signatureProof),
+    accumulatorVerifier.verifyProof(accumulatorProof),
+  ]);
+  if (!signatureVerified || !accumulatorVerified) throw new Error('Generated proof did not verify');
+
   const verifyMs = await measure(options, async () => {
-    signatureVerified = await signatureBackend.verifyProof(signatureProof);
-    accumulatorVerified = await accumulatorBackend.verifyProof(accumulatorProof);
+    [signatureVerified, accumulatorVerified] = await Promise.all([
+      signatureVerifier.verifyProof(signatureProof),
+      accumulatorVerifier.verifyProof(accumulatorProof),
+    ]);
     if (!signatureVerified || !accumulatorVerified) throw new Error('Generated proof did not verify');
   });
 
@@ -97,7 +120,8 @@ try {
       merklePathLength: options.height,
       iterations: options.iterations,
       warmup: options.warmup,
-      threads: options.threads,
+      proverThreads: options.proverThreads,
+      verifierThreads: options.verifierThreads,
     },
     signatureWitnessGenerationMs: summarize(signatureWitnessMs),
     accumulatorWitnessGenerationMs: summarize(accumulatorWitnessMs),
@@ -123,6 +147,8 @@ try {
 } finally {
   if (signatureBackend) await signatureBackend.destroy();
   if (accumulatorBackend) await accumulatorBackend.destroy();
+  if (signatureVerifier) await signatureVerifier.destroy();
+  if (accumulatorVerifier) await accumulatorVerifier.destroy();
   if (api) await api.destroy();
 }
 
@@ -257,10 +283,12 @@ function summarize(samples) {
 }
 
 function parseOptions(args) {
+  const parallelism = availableParallelism();
   const result = {
     iterations: 3,
     warmup: 0,
-    threads: Math.min(availableParallelism(), 8),
+    proverThreads: Math.min(parallelism, 8),
+    verifierThreads: Math.min(Math.max(1, Math.floor(parallelism / 2)), 64),
     height: 20,
     json: false,
     help: false,
@@ -272,7 +300,13 @@ function parseOptions(args) {
     else if (args[i] === '--help' || args[i] === '-h') result.help = true;
     else if (args[i] === '--iterations') result.iterations = positiveInteger(args[++i], '--iterations');
     else if (args[i] === '--warmup') result.warmup = nonnegativeInteger(args[++i], '--warmup');
-    else if (args[i] === '--threads') result.threads = positiveInteger(args[++i], '--threads');
+    else if (args[i] === '--threads') {
+      const threads = positiveInteger(args[++i], '--threads');
+      result.proverThreads = threads;
+      result.verifierThreads = threads;
+    }
+    else if (args[i] === '--prover-threads') result.proverThreads = positiveInteger(args[++i], '--prover-threads');
+    else if (args[i] === '--verifier-threads') result.verifierThreads = positiveInteger(args[++i], '--verifier-threads');
     else if (args[i] === '--height') result.height = positiveInteger(args[++i], '--height');
     else if (args[i] === '--circuit' || args[i] === '--signature-circuit') {
       const option = args[i];
@@ -303,7 +337,7 @@ function nonnegativeInteger(value, option) {
 
 function printResult(result) {
   console.log(`ZK benchmark (Merkle path length: ${result.configuration.merklePathLength})`);
-  console.log(`Iterations: ${result.configuration.iterations}; warmup: ${result.configuration.warmup}; threads: ${result.configuration.threads}`);
+  console.log(`Iterations: ${result.configuration.iterations}; warmup: ${result.configuration.warmup}; prover threads: ${result.configuration.proverThreads}; verifier threads: ${result.configuration.verifierThreads} each`);
   printTiming('Signature witness', result.signatureWitnessGenerationMs);
   printTiming('Accumulator witness', result.accumulatorWitnessGenerationMs);
   printTiming('Signature proof', result.signatureProofGenerationMs);
