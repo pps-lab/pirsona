@@ -1,0 +1,45 @@
+# ZK proof benchmarks
+
+This folder benchmarks witness generation, UltraHonk proof generation, and proof
+verification for the Proof of Person circuit. Every sample uses a valid Merkle
+inclusion proof whose number of siblings matches the compiled circuit's tree depth.
+
+## Run
+
+Compile the circuit, install the benchmark dependencies, and run the benchmark:
+
+```bash
+cd circuits
+nargo compile
+cd ../benchmarks
+npm install
+npm run benchmark
+```
+
+The defaults are three measured iterations and no warmup iterations. Proof
+generation is expensive, so start with one iteration on constrained machines:
+
+```bash
+npm run benchmark -- --iterations 1
+```
+
+Available options:
+
+```text
+--iterations N  Number of measured runs for each operation (default: 3)
+--warmup N      Number of unmeasured runs for each operation (default: 0)
+--threads N     Barretenberg worker threads (default: up to 8)
+--height N      Merkle path length; must match the compiled circuit (default: 20)
+--circuit PATH  Compiled circuit JSON (default: circuits/target/pop_circuit.json)
+--json          Print machine-readable JSON
+--help          Show usage
+```
+
+Initialization, key generation, test-vector construction, and Merkle-tree
+construction are deliberately excluded from timings. The benchmark reports each
+operation separately in milliseconds, along with proof size and public-input
+count. The proving CRS is downloaded once and cached in `benchmarks/.bb-crs/`.
+Barretenberg uses up to eight worker threads by default; use `--threads 1` for a
+single-threaded baseline or reduce the value on memory-constrained machines.
+Run it on an otherwise idle machine and compare results only when using the same
+Noir circuit and dependency versions.
