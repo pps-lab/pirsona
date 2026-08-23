@@ -10,23 +10,40 @@
 //!  0   1   2   3 <-- leaf indices, which are equal to node indices of the leaves - 2^h
 
 use std::ffi::OsStr;
+use ark_bn254::Fr;
+use light_poseidon::{Poseidon, PoseidonBytesHasher};
 use rayon::prelude::*;
-use sha2::{Digest, Sha256};
 use crate::{keyword_pir::PublicKey, tree_indexing::*};
 pub type MerkleHash = [u8; 32];
 pub type MerklePath = Vec<MerkleHash>;
 
 /// Performs the hash that will be used for the Merkle tree.
-/// TODO: Change this from SHA256 to either Poseidon/Sinsemilla
+pub fn poseidon_merkle_hash(inputs: &[&[u8]]) -> MerkleHash {
+    // Split byte strings into elements that are unconditionally smaller than
+    // the BN254 scalar-field modulus, avoiding reduction-induced collisions.
+    let field_elements: Vec<[u8; 32]> = inputs
+        .iter()
+        .flat_map(|input| input.chunks(16))
+        .map(|chunk| {
+            let mut element = [0u8; 32];
+            element[32 - chunk.len()..].copy_from_slice(chunk);
+            element
+        })
+        .collect();
+    let field_element_refs: Vec<&[u8]> = field_elements
+        .iter()
+        .map(|element| element.as_slice())
+        .collect();
+    let mut poseidon = Poseidon::<Fr>::new_circom(field_elements.len())
+        .expect("unsupported number of Merkle hash inputs");
+    poseidon
+        .hash_bytes_be(&field_element_refs)
+        .expect("Merkle hash inputs must be nonempty and at most 32 bytes")
+}
+
 #[macro_export] macro_rules! merkle_hash {
     ($($d:expr),+ $(,)?) => {{
-        let mut hasher = Sha256::new();
-        $(
-            let datum: &[u8] = $d;
-            hasher.update(datum);
-        )+
-        let result: MerkleHash = hasher.finalize().into();
-        result
+        $crate::merkle_tree::poseidon_merkle_hash(&[$($d),+])
     }};
 }
 
@@ -243,6 +260,19 @@ mod tests {
             merkle_hash!(&[1; 32], &[2; 32]),
             [0x2d, 0x1b, 0xe4, 0xdc, 0x51, 0x6e, 0x9a, 0x7d, 0x8f, 0x31, 0x8a, 0xb7, 0x5a, 0x22, 0x91, 0x1e, 0xa1, 0x87, 0x1b, 0xd3, 0x44, 0x3d, 0x7e, 0x12, 0x5c, 0x98, 0x68, 0x76, 0x9e, 0xd1, 0x18, 0x9d]
         )
+    }
+
+    #[test]
+    fn merkle_hash_is_poseidon() {
+        assert_eq!(
+            merkle_hash!(&[1; 32], &[2; 32]),
+            [
+                0x21, 0x8a, 0x99, 0x27, 0xd0, 0x1e, 0xb5, 0x31,
+                0x85, 0xfe, 0x7d, 0x9d, 0x5a, 0xce, 0xe2, 0x04,
+                0xfe, 0x30, 0x09, 0x00, 0x93, 0x7c, 0x7a, 0x5a,
+                0x21, 0x79, 0x2e, 0xb7, 0x5a, 0xa0, 0x61, 0x3d,
+            ],
+        );
     }
 
     #[test]
