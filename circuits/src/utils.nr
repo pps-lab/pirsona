@@ -16,9 +16,9 @@ pub fn bytes32_to_field_limbs(bytes: [u8; 32]) -> (Field, Field) {
 
 /// Poseidon2 hash using the low-level permutation (sponge construction).
 /// Poseidon2::hash is pub(crate) in beta.19, so we build it manually.
-pub fn poseidon2_hash(input: [Field; 4]) -> Field {
+pub fn poseidon2_hash(input: [Field; 5]) -> Field {
     let mut state: [Field; 4] = [0; 4];
-    for i in 0..4 {
+    for i in 0..5 {
         state[0] += input[i];
         state = std::hash::poseidon2_permutation(state, 4);
     }
@@ -27,10 +27,14 @@ pub fn poseidon2_hash(input: [Field; 4]) -> Field {
 
 /// Compute a Poseidon2 commitment to a P-256 public key.
 /// Splits each coordinate into 128-bit limbs and hashes 4 Field elements.
-pub fn compute_key_commitment(pub_key_x: [u8; 32], pub_key_y: [u8; 32]) -> Field {
+pub fn compute_key_commitment(
+    pub_key_x: [u8; 32],
+    pub_key_y: [u8; 32],
+    commitment_randomness: Field,
+) -> Field {
     let (x_hi, x_lo) = bytes32_to_field_limbs(pub_key_x);
     let (y_hi, y_lo) = bytes32_to_field_limbs(pub_key_y);
-    poseidon2_hash([x_hi, x_lo, y_hi, y_lo])
+    poseidon2_hash([x_hi, x_lo, y_hi, y_lo, commitment_randomness])
 }
 
 pub global TREE_DEPTH: u32 = 20;

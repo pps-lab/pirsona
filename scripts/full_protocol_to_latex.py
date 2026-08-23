@@ -99,11 +99,37 @@ def compile_circuit(height: int, output_path: Path) -> None:
         shutil.copy2(build_dir / "target/pop_circuit.json", output_path)
 
 
+def compile_accumulator_circuit(height: int, output_path: Path) -> None:
+    nargo = shutil.which("nargo")
+    if nargo is None:
+        raise RuntimeError("nargo is required to compile the accumulator circuit")
+
+    source_dir = REPO_ROOT / "accumulator-circuit"
+    with tempfile.TemporaryDirectory(prefix=f"zk-passkeys-acc-h{height}-") as directory:
+        build_dir = Path(directory) / "accumulator"
+        shutil.copytree(source_dir, build_dir, ignore=shutil.ignore_patterns("target"))
+        main_path = build_dir / "src/main.nr"
+        source = main_path.read_text(encoding="utf-8")
+        source, replacements = re.subn(
+            r"pub global TREE_DEPTH: u32 = \d+;",
+            f"pub global TREE_DEPTH: u32 = {height};",
+            source,
+        )
+        if replacements != 1:
+            raise ValueError("could not set accumulator TREE_DEPTH")
+        main_path.write_text(source, encoding="utf-8")
+        subprocess.run([nargo, "compile"], cwd=build_dir, check=True)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(build_dir / "target/accumulator_circuit.json", output_path)
+
+
 def run_zk_benchmarks() -> dict[int, dict[str, float]]:
     results = {}
     for height in HEIGHTS:
-        circuit_path = REPO_ROOT / "circuits/target" / f"pop_circuit_h_{height}.json"
-        compile_circuit(height, circuit_path)
+        signature_path = REPO_ROOT / "circuits/target" / f"signature_circuit_h_{height}.json"
+        accumulator_path = REPO_ROOT / "circuits/target" / f"accumulator_circuit_h_{height}.json"
+        compile_circuit(height, signature_path)
+        compile_accumulator_circuit(height, accumulator_path)
         result = subprocess.run(
             [
                 "node",
@@ -111,8 +137,10 @@ def run_zk_benchmarks() -> dict[int, dict[str, float]]:
                 "--json",
                 "--height",
                 str(height),
-                "--circuit",
-                str(circuit_path),
+                "--signature-circuit",
+                str(signature_path),
+                "--accumulator-circuit",
+                str(accumulator_path),
             ],
             cwd=REPO_ROOT / "benchmarks",
             check=True,
@@ -124,7 +152,8 @@ def run_zk_benchmarks() -> dict[int, dict[str, float]]:
             if data["configuration"]["merklePathLength"] != height:
                 raise ValueError("ZK benchmark reported the wrong Merkle path length")
             results[height] = {
-                "generation_ms": float(data["proofGenerationMs"]["mean"]),
+                "signature_generation_ms": float(data["signatureProofGenerationMs"]["mean"]),
+                "accumulator_generation_ms": float(data["accumulatorProofGenerationMs"]["mean"]),
                 "verification_ms": float(data["verificationMs"]["mean"]),
                 "proof_bytes": float(data["proofBytes"]),
             }
@@ -141,8 +170,14 @@ def render_table(criterion_dir: Path, zk: dict[int, dict[str, float]]) -> str:
 
     rows.append(
         render_row(
-            "ZK Proof Generation (ms)",
-            [format_ms(zk[height]["generation_ms"]) for height in HEIGHTS],
+            "ZK Signature Proof (ms)",
+            [format_ms(zk[height]["signature_generation_ms"]) for height in HEIGHTS],
+        )
+    )
+    rows.append(
+        render_row(
+            "ZK Accumulator Proof (ms)",
+            [format_ms(zk[height]["accumulator_generation_ms"]) for height in HEIGHTS],
         )
     )
     rows.append(
@@ -163,7 +198,12 @@ def render_table(criterion_dir: Path, zk: dict[int, dict[str, float]]) -> str:
             if any(value is None for value in pir_values)
             else format_ms(
                 sum(pir_values)
-                + zk[height]["generation_ms"]
+                + max(
+                    zk[height]["signature_generation_ms"],
+                    sum(pir_values[3:6]),
+                )
+                - sum(pir_values[3:6])
+                + zk[height]["accumulator_generation_ms"]
                 + zk[height]["verification_ms"]
             )
         )
@@ -304,17 +344,19 @@ def render_stacked_bar_svg(
     components: list[tuple[str, str, list[float]]],
     y_axis_label: str,
     title: str,
+    heights: tuple[int, ...] = HEIGHTS,
 ) -> str:
     width, height = 1000, 580
     left, top, plot_width, plot_height = 95, 55, 650, 430
     bottom = top + plot_height
     max_total = max(
-        (sum(component[2][i] for component in components) for i in range(len(HEIGHTS))),
+        (sum(component[2][i] for component in components) for i in range(len(heights))),
         default=0,
     )
-    y_max = max_total * 1.1 if max_total else 1.0
+    tick_interval = 2.0
+    y_max = max(tick_interval, math.ceil(max_total / tick_interval) * tick_interval)
     bar_width = 72
-    gap = plot_width / len(HEIGHTS)
+    gap = plot_width / len(heights)
 
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
@@ -322,15 +364,18 @@ def render_stacked_bar_svg(
         f'<text x="{left + plot_width / 2}" y="28" text-anchor="middle" font-family="sans-serif" font-size="20">{escape(title)}</text>',
     ]
 
-    for tick in range(6):
-        value = y_max * tick / 5
-        y = bottom - plot_height * tick / 5
+    minor_interval = tick_interval / 5
+    for minor_tick in range(int(y_max / minor_interval) + 1):
+        value = minor_tick * minor_interval
+        y = bottom - plot_height * value / y_max
+        is_major = minor_tick % 5 == 0
         svg.append(
-            f'<line x1="{left}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="#dddddd"/>'
+            f'<line x1="{left - (6 if is_major else 3)}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="{"#dddddd" if is_major else "#eeeeee"}"/>'
         )
-        svg.append(
-            f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>'
-        )
+        if is_major:
+            svg.append(
+                f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>'
+            )
 
     svg.extend(
         [
@@ -339,7 +384,7 @@ def render_stacked_bar_svg(
         ]
     )
 
-    for i, benchmark_height in enumerate(HEIGHTS):
+    for i, benchmark_height in enumerate(heights):
         x = left + gap * (i + 0.5) - bar_width / 2
         stacked_value = 0.0
         for _, color, values in components:
@@ -412,11 +457,26 @@ def update_only_zk_data(
     zk: dict[int, dict[str, float]],
 ) -> None:
     latency = latency_path.read_text(encoding="utf-8")
-    latency = replace_table_row(
-        latency,
-        "ZK Proof Generation (ms)",
-        [format_ms(zk[height]["generation_ms"]) for height in HEIGHTS],
+    signature_row = render_row(
+        "ZK Signature Proof (ms)",
+        [format_ms(zk[height]["signature_generation_ms"]) for height in HEIGHTS],
     )
+    accumulator_row = render_row(
+        "ZK Accumulator Proof (ms)",
+        [format_ms(zk[height]["accumulator_generation_ms"]) for height in HEIGHTS],
+    )
+    if "ZK Proof Generation (ms) &" in latency:
+        latency = "\n".join(
+            [
+                f"{signature_row}\n{accumulator_row}"
+                if line.strip().startswith("ZK Proof Generation (ms) &")
+                else line
+                for line in latency.splitlines()
+            ]
+        ) + "\n"
+    else:
+        latency = replace_table_row(latency, "ZK Signature Proof (ms)", [format_ms(zk[h]["signature_generation_ms"]) for h in HEIGHTS])
+        latency = replace_table_row(latency, "ZK Accumulator Proof (ms)", [format_ms(zk[h]["accumulator_generation_ms"]) for h in HEIGHTS])
     latency = replace_table_row(
         latency,
         "ZK Proof Verification (ms)",
@@ -425,19 +485,7 @@ def update_only_zk_data(
     latency = replace_table_row(
         latency,
         "Total Latency (ms)",
-        total_row(
-            latency,
-            (
-                "KPIR Query (ms)",
-                "KPIR Eval (ms)$^\\dagger$",
-                "KPIR Extract (ms)",
-                "TreePIR Query (ms)",
-                "TreePIR Eval (ms)$^\\dagger$",
-                "TreePIR Extract (ms)",
-                "ZK Proof Generation (ms)",
-                "ZK Proof Verification (ms)",
-            ),
-        ),
+        pipeline_totals(latency),
     )
     latency_path.write_text(latency, encoding="utf-8")
 
@@ -465,23 +513,128 @@ def update_only_zk_data(
     network_path.write_text(network, encoding="utf-8")
 
 
+def pipeline_totals(table: str) -> list[str]:
+    rows = table_rows(table)
+    totals = []
+    for index in range(len(HEIGHTS)):
+        kpir = [rows[label][index] for label in (
+            "KPIR Query (ms)", "KPIR Eval (ms)$^\\dagger$", "KPIR Extract (ms)")]
+        treepir = [rows[label][index] for label in (
+            "TreePIR Query (ms)", "TreePIR Eval (ms)$^\\dagger$", "TreePIR Extract (ms)")]
+        signature = rows["ZK Signature Proof (ms)"][index]
+        accumulator = rows["ZK Accumulator Proof (ms)"][index]
+        verification = rows["ZK Proof Verification (ms)"][index]
+        values = kpir + treepir + [signature, accumulator, verification]
+        totals.append(
+            "" if any(value is None for value in values)
+            else format_ms(sum(kpir) + max(sum(treepir), signature) + accumulator + verification)
+        )
+    return totals
+
+
+def render_pipeline_svg(
+    specs: tuple[tuple[str, str, str], ...],
+    values: dict[str, list[float]],
+    heights: tuple[int, ...],
+) -> str:
+    """Render the protocol timeline, with signature proving parallel to TreePIR."""
+    width, height = 1060, 610
+    left, top, plot_width, plot_height = 95, 55, 650, 450
+    bottom = top + plot_height
+    kpir_names = ("KPIR Query", "KPIR Eval", "KPIR Extract")
+    tree_names = ("TreePIR Query", "TreePIR Eval", "TreePIR Extract")
+    totals = [
+        sum(values[name][i] for name in kpir_names)
+        + max(sum(values[name][i] for name in tree_names), values["Signature Proof"][i])
+        + values["Accumulator Proof"][i]
+        + values["Proof Verification"][i]
+        for i in range(len(heights))
+    ]
+    tick_interval = 2.0
+    y_max = max(tick_interval, math.ceil(max(totals) / tick_interval) * tick_interval)
+    gap = plot_width / len(heights)
+    bar_width = 88
+    color = {label: fill for label, _, fill in specs}
+
+    svg = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        '<rect width="100%" height="100%" fill="white"/>',
+        f'<text x="{left + plot_width / 2}" y="28" text-anchor="middle" font-family="sans-serif" font-size="20">Authentication Latency</text>',
+    ]
+    minor_interval = tick_interval / 5
+    for minor_tick in range(int(y_max / minor_interval) + 1):
+        value = minor_tick * minor_interval
+        y = bottom - plot_height * value / y_max
+        is_major = minor_tick % 5 == 0
+        svg.append(f'<line x1="{left - (6 if is_major else 3)}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="{"#dddddd" if is_major else "#eeeeee"}"/>')
+        if is_major:
+            svg.append(f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>')
+    svg.extend([
+        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
+        f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
+    ])
+
+    def rect(x: float, stage_bottom: float, value: float, width_: float, fill: str) -> None:
+        if not value:
+            return
+        segment_height = plot_height * value / y_max
+        y = bottom - plot_height * (stage_bottom + value) / y_max
+        svg.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{width_:.2f}" height="{segment_height:.2f}" fill="{fill}" stroke="white" stroke-width="0.5"/>')
+
+    for i, benchmark_height in enumerate(heights):
+        x = left + gap * (i + 0.5) - bar_width / 2
+        elapsed = 0.0
+        for name in kpir_names:
+            rect(x, elapsed, values[name][i], bar_width, color[name])
+            elapsed += values[name][i]
+
+        tree_elapsed = 0.0
+        half_width = bar_width / 2
+        for name in tree_names:
+            rect(x, elapsed + tree_elapsed, values[name][i], half_width, color[name])
+            tree_elapsed += values[name][i]
+        rect(x + half_width, elapsed, values["Signature Proof"][i], half_width, color["Signature Proof"])
+        elapsed += max(tree_elapsed, values["Signature Proof"][i])
+
+        rect(x, elapsed, values["Accumulator Proof"][i], bar_width, color["Accumulator Proof"])
+        elapsed += values["Accumulator Proof"][i]
+        rect(x, elapsed, values["Proof Verification"][i], bar_width, color["Proof Verification"])
+        svg.append(f'<text x="{x + bar_width / 2:.2f}" y="{bottom + 23}" text-anchor="middle" font-family="sans-serif" font-size="14">{benchmark_height}</text>')
+
+    svg.append(f'<text x="{left + plot_width / 2}" y="{bottom + 58}" text-anchor="middle" font-family="sans-serif" font-size="15">height = log₂(# users)</text>')
+    svg.append(f'<text x="24" y="{top + plot_height / 2}" text-anchor="middle" font-family="sans-serif" font-size="15" transform="rotate(-90 24 {top + plot_height / 2})">Latency (seconds)</text>')
+    legend_x, legend_y = left + plot_width + 35, top + 10
+    for index, (label, _, fill) in enumerate(specs):
+        y = legend_y + index * 31
+        svg.append(f'<rect x="{legend_x}" y="{y}" width="18" height="18" fill="{fill}"/>')
+        svg.append(f'<text x="{legend_x + 27}" y="{y + 14}" font-family="sans-serif" font-size="13">{escape(label)}</text>')
+    svg.append("</svg>")
+    return "\n".join(svg)
+
+
 def render_latency_graph(table: str) -> str:
     rows = table_rows(table)
-    graph_rows = (
+    specs = (
         ("KPIR Query", "KPIR Query (ms)", "#9ecae1"),
         ("KPIR Eval", "KPIR Eval (ms)$^\\dagger$", "#4292c6"),
         ("KPIR Extract", "KPIR Extract (ms)", "#08519c"),
         ("TreePIR Query", "TreePIR Query (ms)", "#a1d99b"),
         ("TreePIR Eval", "TreePIR Eval (ms)$^\\dagger$", "#41ab5d"),
         ("TreePIR Extract", "TreePIR Extract (ms)", "#006d2c"),
-        ("ZK Proof Generation", "ZK Proof Generation (ms)", "#cb181d"),
-        ("ZK Proof Verification", "ZK Proof Verification (ms)", "#fb6a4a"),
+        ("Signature Proof", "ZK Signature Proof (ms)", "#cb181d"),
+        ("Accumulator Proof", "ZK Accumulator Proof (ms)", "#ef3b2c"),
+        ("Proof Verification", "ZK Proof Verification (ms)", "#fb6a4a"),
     )
-    components = [
-        (label, color, [(value or 0.0) / 1_000 for value in rows[row_label]])
-        for label, row_label, color in graph_rows
+    complete_indices = [
+        index for index in range(len(HEIGHTS))
+        if all(rows[row_label][index] is not None for _, row_label, _ in specs)
     ]
-    return render_stacked_bar_svg(components, "Latency (seconds)", "Authentication Latency")
+    heights = tuple(HEIGHTS[index] for index in complete_indices)
+    values = {
+        label: [rows[row_label][index] / 1_000 for index in complete_indices]
+        for label, row_label, _ in specs
+    }
+    return render_pipeline_svg(specs, values, heights)
 
 
 def render_network_graph(table: str) -> str:
@@ -494,11 +647,16 @@ def render_network_graph(table: str) -> str:
         ("TreePIR Response", "TreePIR Response (MB)", "#238b45"),
         ("ZK Proof", "ZK Proof (MB)", "#cb181d"),
     )
+    complete_indices = [
+        index for index in range(len(HEIGHTS))
+        if all(rows[row_label][index] is not None for _, row_label, _ in graph_rows)
+    ]
+    heights = tuple(HEIGHTS[index] for index in complete_indices)
     components = [
-        (label, color, [(value or 0.0) for value in rows[row_label]])
+        (label, color, [rows[row_label][index] for index in complete_indices])
         for label, row_label, color in graph_rows
     ]
-    return render_stacked_bar_svg(components, "Communication (MB)", "Network Costs")
+    return render_stacked_bar_svg(components, "Communication (MB)", "Network Costs", heights)
 
 
 def main() -> None:

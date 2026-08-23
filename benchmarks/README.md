@@ -1,8 +1,8 @@
 # ZK proof benchmarks
 
-This folder benchmarks witness generation, UltraHonk proof generation, and proof
-verification for the Proof of Person circuit. Every sample uses a valid Merkle
-inclusion proof whose number of siblings matches the compiled circuit's tree depth.
+This folder benchmarks the two linked UltraHonk proofs used by the pipelined
+Proof of Person protocol. The signature proof can run in parallel with TreePIR;
+the accumulator proof runs after the Merkle witness arrives.
 
 ## Run
 
@@ -10,6 +10,8 @@ Compile the circuit, install the benchmark dependencies, and run the benchmark:
 
 ```bash
 cd circuits
+nargo compile
+cd ../accumulator-circuit
 nargo compile
 cd ../benchmarks
 npm install
@@ -30,7 +32,8 @@ Available options:
 --warmup N      Number of unmeasured runs for each operation (default: 0)
 --threads N     Barretenberg worker threads (default: up to 8)
 --height N      Merkle path length; must match the compiled circuit (default: 20)
---circuit PATH  Compiled circuit JSON (default: circuits/target/pop_circuit.json)
+--signature-circuit PATH    Compiled signature circuit JSON
+--accumulator-circuit PATH  Compiled accumulator circuit JSON
 --json          Print machine-readable JSON
 --help          Show usage
 ```
