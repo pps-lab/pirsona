@@ -18,7 +18,7 @@ CORES = 128
 ZK_ITERATIONS = 20
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BENCHMARK_ROWS = (
-    ("Pub Param Generation (ms)", "pub_param_generation"),
+    ("Public Parameter Generation (ms)", "pub_param_generation"),
     ("KPIR Query (ms)", "kpir_query_generation"),
     ("KPIR Eval (ms)$^\\dagger$", "kpir_server_evaluation"),
     ("KPIR Extract (ms)", "kpir_response_processing"),

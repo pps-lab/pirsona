@@ -2,7 +2,7 @@
 
 On a computer which already has Rust, Noir, and npm installed, to run all benchmarks and generate the figures seen in the paper, run:
 
-```sh
+```bash
 cargo bench --package zk-passkeys --bench full_protocol
 cargo bench --package zk-passkeys --bench database
 (cd benchmarks; npm ci)
@@ -13,9 +13,48 @@ Note that this should take ~8 hours, and will require a machine with 512 GB of R
 To run partial benchmarks on a smaller machine, one should edit the database sizes at the top of ``full_protocol.rs`` and ``database.rs`` in the benches folder.
 
 If Nargo isn't installed, the last line can be replaced with 
-```sh
+```bash
 python3 ./scripts/full_protocol_to_latex.py --precompiled-zk
 ```
+
+## Running on AWS cluster:
+
+Connecting:
+```bash
+ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-3-144-161-40.us-east-2.compute.amazonaws.com
+```
+
+
+```bash
+sudo yum install git -y
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo yum install npm
+sudo yum install gcc
+curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
+source ~/.bashrc
+noirup -v 1.0.0-beta.5
+sed -n '282p' /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
+source ~/.bashrc
+
+git clone https://github.com/pps-lab/zk-passkeys
+cd zk-passkeys/
+git checkout zk_proof
+
+cargo bench --package zk-passkeys --bench full_protocol
+cargo bench --package zk-passkeys --bench database
+(cd benchmarks; npm ci)
+python3 ./scripts/full_protocol_to_latex.py --precompiled-zk
+```
+
+Copying results. From my local terminal in Downloads folder:
+```sh
+MACHINE=ec2-user@ec2-3-144-161-40.us-east-2.compute.amazonaws.com
+FOLDER=c8i-32x
+mkdir ./$FOLDER
+scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
+scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts
+```
+
 
 
 ## Future Optimizations:
