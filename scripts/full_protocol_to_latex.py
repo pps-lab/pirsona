@@ -455,6 +455,26 @@ def replace_table_row(table: str, label: str, values: list[str]) -> str:
     raise ValueError(f"could not find {label!r} in LaTeX table")
 
 
+def replace_or_insert_table_row(
+    table: str,
+    label: str,
+    values: list[str],
+    *,
+    before_label: str,
+) -> str:
+    if any(line.strip().startswith(f"{label} &") for line in table.splitlines()):
+        return replace_table_row(table, label, values)
+
+    lines = table.splitlines()
+    insert_at = next(
+        index
+        for index, line in enumerate(lines)
+        if line.strip().startswith(f"{before_label} &")
+    )
+    lines.insert(insert_at, render_row(label, values))
+    return "\n".join(lines) + ("\n" if table.endswith("\n") else "")
+
+
 def total_row(table: str, component_labels: tuple[str, ...]) -> list[str]:
     rows = table_rows(table)
     totals = []
@@ -521,6 +541,53 @@ def update_only_zk_data(
                 "KPIR Response (MB)",
                 "ZK Proof (MB)",
             ),
+        ),
+    )
+    network_path.write_text(network, encoding="utf-8")
+
+
+def update_only_pir_data(
+    latency_path: Path,
+    network_path: Path,
+    criterion_dir: Path,
+    network_costs: dict[int, dict[str, int]],
+) -> None:
+    """Refresh PIR-derived rows while preserving all existing ZK measurements."""
+    latency = latency_path.read_text(encoding="utf-8")
+    for label, benchmark in BENCHMARK_ROWS[:-1]:
+        values = [
+            format_ms(mean_milliseconds(criterion_dir, height, benchmark))
+            for height in HEIGHTS
+        ]
+        latency = replace_or_insert_table_row(
+            latency,
+            label,
+            values,
+            before_label="KPIR Query (ms)",
+        )
+    latency = replace_table_row(latency, "Total Latency (ms)", pipeline_totals(latency))
+    latency_path.write_text(latency, encoding="utf-8")
+
+    network = network_path.read_text(encoding="utf-8")
+    network_rows = (
+        ("Spiral Public Params (MB)", "public_params"),
+        ("TreePIR Query (MB)", "treepir_query"),
+        ("TreePIR Response (MB)", "treepir_response"),
+        ("KPIR Query (MB)", "kpir_query"),
+        ("KPIR Response (MB)", "kpir_response"),
+    )
+    for label, field in network_rows:
+        network = replace_table_row(
+            network,
+            label,
+            [format_ms(network_costs[height][field] / 1_000_000) for height in HEIGHTS],
+        )
+    network = replace_table_row(
+        network,
+        "Total Communication (MB)",
+        total_row(
+            network,
+            tuple(label for label, _ in network_rows) + ("ZK Proof (MB)",),
         ),
     )
     network_path.write_text(network, encoding="utf-8")
@@ -765,12 +832,18 @@ def render_large_font_variant(svg: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--zk-only",
         action="store_true",
         help="update only ZK and derived total rows in the existing LaTeX tables",
     )
-    parser.add_argument(
+    mode.add_argument(
+        "--pir-only",
+        action="store_true",
+        help="update only PIR/public-parameter rows and derived totals, preserving ZK data",
+    )
+    mode.add_argument(
         "--figures-from-tables",
         action="store_true",
         help="generate SVG figures from existing LaTeX tables without rerunning other benchmarks",
@@ -800,6 +873,15 @@ def main() -> None:
         )
         print(f"Updated ZK data in {latency_path}")
         print(f"Updated ZK data in {network_path}")
+    elif args.pir_only:
+        update_only_pir_data(
+            latency_path,
+            network_path,
+            criterion_dir,
+            server_network_costs(),
+        )
+        print(f"Updated PIR data in {latency_path}")
+        print(f"Updated PIR data in {network_path}")
     elif not args.figures_from_tables:
         zk = run_zk_benchmarks()
         network_costs = server_network_costs()
