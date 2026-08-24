@@ -10,6 +10,7 @@ python3 ./scripts/full_protocol_to_latex.py
 ```
 
 Note that this should take ~8 hours, and will require a machine with 512 GB of RAM. The python script will automatically handle running the ZK benchmarks and computing the network costs for the protocol.
+To run partial benchmarks on a smaller machine, one should edit the database sizes at the top of ``full_protocol.rs`` and ``database.rs`` in the benches folder.
 
 If Nargo isn't installed, the last line can be replaced with 
 ```sh
