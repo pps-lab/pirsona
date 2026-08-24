@@ -9,12 +9,13 @@ use rayon::prelude::*;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
-const TEST_RANGE: [usize; 1] = [20];
+const MUTATION_TEST_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
+const RESCALING_TEST_RANGE: [usize; 4] = [20, 22, 24, 26];
 
 /// Inserting a credential, without rescaling.
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in MUTATION_TEST_RANGE {
         let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
@@ -32,7 +33,7 @@ pub fn insert_credential(c: &mut Criterion) {
 }
 
 pub fn remove_credential(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in MUTATION_TEST_RANGE {
         let max_idx = 1 << height;
         
         let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
@@ -60,7 +61,7 @@ pub fn remove_credential(c: &mut Criterion) {
 }
 
 pub fn rescale_database(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in RESCALING_TEST_RANGE {
         let max_idx = 1 << height;
         let mut rng = rand::rng();
 
@@ -81,6 +82,7 @@ pub fn rescale_database(c: &mut Criterion) {
     }
 }
 
+// Mutation benches are fast enough (a few ms) that doing a lot of them is good
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
