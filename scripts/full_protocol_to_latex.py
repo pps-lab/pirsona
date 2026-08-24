@@ -18,6 +18,7 @@ CORES = 128
 ZK_ITERATIONS = 20
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BENCHMARK_ROWS = (
+    ("Pub Param Generation (ms)", "pub_param_generation"),
     ("KPIR Query (ms)", "kpir_query_generation"),
     ("KPIR Eval (ms)$^\\dagger$", "kpir_server_evaluation"),
     ("KPIR Extract (ms)", "kpir_response_processing"),
@@ -211,9 +212,9 @@ def render_table(criterion_dir: Path, zk: dict[int, dict[str, float]]) -> str:
                 sum(pir_values)
                 + max(
                     zk[height]["signature_generation_ms"],
-                    sum(pir_values[3:6]),
+                    sum(pir_values[4:7]),
                 )
-                - sum(pir_values[3:6])
+                - sum(pir_values[4:7])
                 + zk[height]["accumulator_generation_ms"]
                 + zk[height]["verification_ms"]
             )
@@ -536,10 +537,11 @@ def pipeline_totals(table: str) -> list[str]:
         signature = rows["ZK Signature Proof (ms)"][index]
         accumulator = rows["ZK Accumulator Proof (ms)"][index]
         verification = rows["ZK Proof Verification (ms)"][index]
-        values = kpir + treepir + [signature, accumulator, verification]
+        public_params = rows["Public Parameter Generation (ms)"][index]
+        values = [public_params] + kpir + treepir + [signature, accumulator, verification]
         totals.append(
             "" if any(value is None for value in values)
-            else format_ms(sum(kpir) + max(sum(treepir), signature) + accumulator + verification)
+            else format_ms(public_params + sum(kpir) + max(sum(treepir), signature) + accumulator + verification)
         )
     return totals
 
@@ -553,10 +555,12 @@ def render_pipeline_svg(
     width, height = 1060, 610
     left, top, plot_width, plot_height = 95, 55, 650, 450
     bottom = top + plot_height
+    setup_names = ("Public Parameters",)
     kpir_names = ("KPIR Query", "KPIR Eval", "KPIR Extract")
     tree_names = ("TreePIR Query", "TreePIR Eval", "TreePIR Extract")
     totals = [
-        sum(values[name][i] for name in kpir_names)
+        sum(values[name][i] for name in setup_names)
+        + sum(values[name][i] for name in kpir_names)
         + max(sum(values[name][i] for name in tree_names), values["Signature Proof"][i])
         + values["Accumulator Proof"][i]
         + values["Proof Verification"][i]
@@ -596,6 +600,9 @@ def render_pipeline_svg(
     for i, benchmark_height in enumerate(heights):
         x = left + gap * (i + 0.5) - bar_width / 2
         elapsed = 0.0
+        for name in setup_names:
+            rect(x, elapsed, values[name][i], bar_width, color[name])
+            elapsed += values[name][i]
         for name in kpir_names:
             rect(x, elapsed, values[name][i], bar_width, color[name])
             elapsed += values[name][i]
@@ -628,6 +635,7 @@ def render_pipeline_svg(
 def render_latency_graph(table: str) -> str:
     rows = table_rows(table)
     specs = (
+        ("Public Parameters", "Public Parameter Generation (ms)", "#756bb1"),
         ("KPIR Query", "KPIR Query (ms)", "#9ecae1"),
         ("KPIR Eval", "KPIR Eval (ms)$^\\dagger$", "#4292c6"),
         ("KPIR Extract", "KPIR Extract (ms)", "#08519c"),
