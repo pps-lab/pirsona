@@ -1,12 +1,26 @@
-# Prover-of-Personhood
+# Pirsona: Privacy-Preserving User Presence Verification for the Web
 
-## TODOs:
+On a computer which already has Rust, Noir, and npm installed, to run all benchmarks and generate the figures seen in the paper, run:
 
-Optimizations
-- Parallelize
- - Response processing in client.rs
- - update_ancestor_hashes in server.rs
- - Stop re-initializing memory to 0 in make_db_with_hashes, and make it so comparing databases only compares the hashes that have actually been set
+```sh
+cargo bench --package zk-passkeys --bench full_protocol
+cargo bench --package zk-passkeys --bench database
+(cd benchmarks; npm ci)
+python3 ./scripts/full_protocol_to_latex.py
+```
+
+Note that this should take ~8 hours, and will require a machine with 512 GB of RAM. The python script will automatically handle running the ZK benchmarks and computing the network costs for the protocol.
+
+If Nargo isn't installed, the last line can be replaced with 
+```sh
+python3 ./scripts/full_protocol_to_latex.py --precompiled-zk
+```
+
+
+## Future Optimizations:
+
+- Stop re-initializing memory to 0 in make_db_with_hashes, and make it so comparing databases only compares the hashes that have actually been set
+- Instead of hashes, store raw public keys in Merkle leaves. Update ZK circuit to have one fewer hash.
 
 ## High-level description
 
@@ -14,10 +28,6 @@ For now just ask me (Boyan), or see [intro presentation](https://docs.google.com
 
 
 
-
-## Notes
-
-- I use ```usize``` for indexing so if the database ever has more than 2^32 elements on a 32-bit architecture this code won't work.
 
 <!-- ## TODOs
 

@@ -5,7 +5,7 @@ use zk_passkeys::client::Client;
 use zk_passkeys::server::Server;
 use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 
-const TEST_HEIGHT_RANGE: [usize; 1] = [26];
+const TEST_HEIGHT_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
 
 fn end_to_end_protocol(c: &mut Criterion) {
     let cores = rayon::current_num_threads();
