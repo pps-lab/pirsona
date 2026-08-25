@@ -10,7 +10,7 @@ use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
 const MUTATION_TEST_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
-const RESCALING_TEST_RANGE: [usize; 4] = [20, 22, 24, 26];
+const RESCALING_TEST_RANGE: [usize; 2] = [24, 26];
 
 /// Inserting a credential, without rescaling.
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
@@ -96,4 +96,5 @@ criterion_group!(
     targets = rescale_database
 );
 
-criterion_main!(mutation_benches, rescaling_bench);
+// Mutation bench commented out for AWS testing
+criterion_main!(rescaling_bench);

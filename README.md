@@ -21,7 +21,7 @@ python3 ./scripts/full_protocol_to_latex.py --precompiled-zk
 
 Connecting:
 ```bash
-ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-3-144-161-40.us-east-2.compute.amazonaws.com
+ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
 ```
 
 
@@ -33,23 +33,30 @@ sudo yum install gcc
 curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
 source ~/.bashrc
 noirup -v 1.0.0-beta.5
-sed -n '282p' /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
 source ~/.bashrc
 
 git clone https://github.com/pps-lab/zk-passkeys
 cd zk-passkeys/
 git checkout zk_proof
-
-cargo bench --package zk-passkeys --bench full_protocol
-cargo bench --package zk-passkeys --bench database
 (cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --precompiled-zk
+
+date
+cargo bench --package zk-passkeys --bench full_protocol
+date
+cargo bench --package zk-passkeys --bench database
+date
+python3 ./scripts/full_protocol_to_latex.py
+sed -i \
+    's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
+    /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
+date
+python3 ./scripts/full_protocol_to_latex.py
 ```
 
 Copying results. From my local terminal in Downloads folder:
 ```sh
-MACHINE=ec2-user@ec2-3-144-161-40.us-east-2.compute.amazonaws.com
-FOLDER=c8i-32x
+MACHINE=ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
+FOLDER=c8i-96x
 mkdir ./$FOLDER
 scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
 scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts
