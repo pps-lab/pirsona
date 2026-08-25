@@ -14,6 +14,8 @@ from typing import Optional
 
 
 HEIGHTS = (20, 22, 24, 26, 28)
+# Criterion names its groups full_protocol_h_<height>_c_<cores>, so this has to
+# match the machine the benchmarks were run on. Override with --cores.
 CORES = 128
 ZK_ITERATIONS = 20
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -68,6 +70,10 @@ def format_ms(value: Optional[float]) -> str:
 
 
 def render_row(label: str, values: list[str]) -> str:
+    if values and not any(value.strip() for value in values):
+        # A row of blank cells almost always means the Criterion group name did
+        # not match: check --cores against the machine that produced the data.
+        print(f"  warning: no data for row {label!r}; emitting an empty row")
     return f"        {label} & " + " & ".join(values) + r" \\"
 
 
@@ -831,6 +837,8 @@ def render_large_font_variant(svg: str) -> str:
 
 
 def main() -> None:
+    global CORES
+
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -853,10 +861,28 @@ def main() -> None:
         action="store_true",
         help="use existing height-specific circuit JSON files instead of running nargo",
     )
+    parser.add_argument(
+        "--cores",
+        type=int,
+        default=CORES,
+        help=(
+            "core count in the Criterion group names "
+            "(full_protocol_h_<height>_c_<cores>); default %(default)s"
+        ),
+    )
+    parser.add_argument(
+        "--criterion-dir",
+        type=Path,
+        default=REPO_ROOT / "target/criterion",
+        help="directory holding the Criterion output; default %(default)s",
+    )
     args = parser.parse_args()
+    CORES = args.cores
 
     scripts_dir = Path(__file__).resolve().parent
-    criterion_dir = REPO_ROOT / "target/criterion"
+    criterion_dir = args.criterion_dir
+    if not criterion_dir.is_dir():
+        parser.error(f"criterion directory not found: {criterion_dir}")
     latency_path = scripts_dir / "latency.tex"
     network_path = scripts_dir / "network.tex"
     mutations_path = scripts_dir / "mutations.tex"
