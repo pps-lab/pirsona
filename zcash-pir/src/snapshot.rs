@@ -142,19 +142,28 @@ impl Snapshot {
     }
 }
 
-/// The work a *minimal* update would cost if the architecture were exploited
-/// rather than rebuilt: re-export only the rows an insertion touches, recommit
-/// their leaves, and re-hash the path to the root.
+/// Re-exports two Tier 1 rows, recommits one leaf, and re-hashes a single path
+/// to the root.
 ///
-/// This is a strict **lower bound**, not an implementation. It deliberately
-/// excludes any update to the PIR hint, because:
+/// This is an **aspirational floor, not this design's floor**, and it is not an
+/// implementation of anything. It presumes two things that are not true of the
+/// deployed system:
 ///
-/// - no implementation in this family exposes an incremental hint update, and
-/// - whether SimplePIR's rank-one hint update survives YPIR's negacyclic-`A`
-///   preprocessing is **unverified**.
+/// - **An incremental PIR hint update.** No implementation in this family
+///   exposes one, and whether SimplePIR's rank-one hint update survives YPIR's
+///   negacyclic-`A` preprocessing is **unverified**. This is the dominant term,
+///   so excluding it is not a small omission.
+/// - **A leaf layout stable under insertion.** Punctured ranges are consecutive
+///   overlapping triples over a globally sorted list, so inserting one
+///   nullifier mid-set shifts every subsequent range and therefore every
+///   downstream row -- not the two rows counted here. Two rows is what an
+///   append-only indexed-Merkle-tree layout would touch, which is a different
+///   data structure.
 ///
-/// Its value is the gap it exposes: how much of the deployed insertion cost is
-/// inherent to the architecture versus a consequence of rebuilding wholesale.
+/// It is reported as a table footnote only, and deliberately kept out of the
+/// figures: read as a bar next to the real numbers it invites the conclusion
+/// that a 300 microsecond update is within reach of this design, which is
+/// exactly what has not been shown.
 pub fn row_local_update(snapshot: &Snapshot, leaf_idx: usize) -> Hash {
     use crate::export::export_tier1_row;
     use crate::imt::{poseidon2, poseidon2_hasher, poseidon3, poseidon3_hasher};
@@ -162,8 +171,8 @@ pub fn row_local_update(snapshot: &Snapshot, leaf_idx: usize) -> Hash {
     let split = &snapshot.split;
     let leaves_per_row = split.tier1_leaves();
 
-    // An insertion splits one punctured range and appends another, so it
-    // touches the row holding that range and possibly its neighbour.
+    // Two rows: what an append-only layout would touch. The real punctured-range
+    // layout shifts every downstream row, so this undercounts by design.
     let row = leaf_idx / leaves_per_row;
     let neighbour = (row + 1).min(split.tier1_rows() - 1);
     let _row_bytes = export_tier1_row(&snapshot.ranges, row, split);

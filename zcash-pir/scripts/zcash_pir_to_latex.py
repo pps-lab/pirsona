@@ -15,7 +15,7 @@ import json
 import math
 import re
 import subprocess
-from html import escape
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -214,9 +214,11 @@ def render_insertion_table(
         "Cost of admitting a single entry. The Zcash nullifier-PIR design treats "
         "each snapshot as immutable, so one insertion re-runs every stage above. "
         "$^\\dagger$ Dominant term, and capacity-driven: it does not shrink on a "
-        "sparsely populated tree. $^\\ddagger$ Lower bound if only the rows an "
-        "insertion touches were rebuilt; excludes any PIR hint update, which no "
-        "implementation in this family provides.",
+        "sparsely populated tree. $^\\ddagger$ Cost of re-exporting two Tier 1 rows "
+        "and re-hashing a single path. This is an aspirational floor rather than "
+        "this design's: it presumes both an incremental PIR hint update, which no "
+        "implementation in this family provides, and a leaf layout stable under "
+        "insertion, which the sorted punctured-range layout is not.",
         "fig:zcash-pir-insertion",
         heights,
     )
@@ -305,31 +307,36 @@ def render_network_table(costs: dict[int, dict[str, int]], heights: tuple[int, .
 # ---------------------------------------------------------------------------
 # Figures
 #
-# SVG is emitted by hand, as in `scripts/full_protocol_to_latex.py`: the repo
-# has no plotting dependency and the Python side is stdlib-only. Figures are
-# rendered from the generated LaTeX tables, so `--figures-from-tables` can
-# redraw them without re-running any benchmark.
+# Rendered with matplotlib through the shared `scripts/plotstyle.py`, so every
+# figure in the paper uses the same typeface, palette and weights. Output is
+# PDF: vector, and with embedded TrueType so the text stays selectable.
+#
+# Figures are built from the generated LaTeX tables rather than from Criterion
+# directly, so `--figures-from-tables` can redraw them without re-running a
+# benchmark.
 # ---------------------------------------------------------------------------
 
-# Blues for the tree work, greens for the export, red for the PIR
-# precomputation that dominates -- the same family convention the root script
-# uses. Legend labels are kept short so the 2x-font variant still fits.
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import plotstyle as ps  # noqa: E402  (path must be set first)
+
+
+# Ordered stages get an ordered ramp; the PIR precomputation gets an accent,
+# because the single thing this figure exists to show is that it dominates.
 BREAKDOWN_SERIES = (
-    ("Ranges", "Punctured Ranges (ms)", "#9ecae1"),
-    ("Leaves", "Leaf Commitment (ms)", "#4292c6"),
-    ("Tree", "Tree Rebuild (ms)", "#08519c"),
-    ("Tier 0", "Tier 0 Export (ms)", "#a1d99b"),
-    ("Tier 1", "Tier 1 Export (ms)", "#41ab5d"),
-    ("Encode", "Tier 1 Encode (ms)", "#006d2c"),
-    ("YPIR Setup", "YPIR Precomputation (s)$^\\dagger$", "#cb181d"),
+    ("Punctured ranges", "Punctured Ranges (ms)"),
+    ("Leaf commitment", "Leaf Commitment (ms)"),
+    ("Tree rebuild", "Tree Rebuild (ms)"),
+    ("Tier 0 export", "Tier 0 Export (ms)"),
+    ("Tier 1 export", "Tier 1 Export (ms)"),
+    ("Tier 1 encode", "Tier 1 Encode (ms)"),
+    ("YPIR precomputation", "YPIR Precomputation (s)$^\\dagger$"),
 )
 
-# Display names are plain text: these label an SVG, not a LaTeX table, so the
-# `\oursystem` macro must not leak through into the figure legend.
+# Display names are plain text: these label a figure, not a LaTeX table, so the
+# `\oursystem` macro must not leak through into the legend.
 COMPARISON_SERIES = (
-    ("Zcash rebuild", "Full Rebuild (s)", "#cb181d"),
-    ("Zcash row-local", "Row-Local Lower Bound (ms)$^\\ddagger$", "#fb6a4a"),
-    ("Pirsona insert", r"\oursystem Insertion (ms)", "#4292c6"),
+    ("Zcash nullifier PIR", ps.VERMILLION, "Full Rebuild (s)"),
+    ("Pirsona", ps.BLUE, r"\oursystem Insertion (ms)"),
 )
 
 
@@ -378,151 +385,6 @@ def complete_columns(
     ]
 
 
-def nice_interval(span: float) -> float:
-    """A round tick interval giving roughly four to eight major ticks."""
-    if span <= 0:
-        return 1.0
-    rough = span / 5
-    magnitude = 10 ** math.floor(math.log10(rough))
-    for step in (1, 2, 2.5, 5, 10):
-        if rough <= step * magnitude:
-            return step * magnitude
-    return 10 * magnitude
-
-
-def _axis_frame(n_bars: int, slot: float, legend_width: int, fs: float) -> tuple:
-    """Canvas geometry that adapts to the number of columns and the font scale.
-
-    The plotting area stays a fixed size; only the margins that hold text grow
-    with `fs`. That is what makes the 2x variant a genuine presentation
-    variant -- larger text relative to the plot -- rather than a uniform zoom.
-    Adapting to `n_bars` keeps a partial sweep from rendering as one bar adrift
-    in a wide empty axis.
-    """
-    left = int(95 * fs)
-    top = int(55 * fs)
-    plot_width = int(max(260, min(650, slot * n_bars)))
-    plot_height = 430
-    width = left + plot_width + int(legend_width * fs)
-    height = top + plot_height + int(95 * fs)
-    return left, top, plot_width, plot_height, width, height
-
-
-def _svg_header(width: int, height: int, title: str, fs: float) -> list[str]:
-    return [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        '<rect width="100%" height="100%" fill="white"/>',
-        f'<text x="{width / 2}" y="{28 * fs:.0f}" text-anchor="middle" font-family="sans-serif" font-size="{20 * fs:g}">{escape(title)}</text>',
-    ]
-
-
-def _x_axis_labels(svg, heights, xs, bottom, left, plot_width, fs) -> None:
-    for x, benchmark_height in zip(xs, heights):
-        svg.append(
-            f'<text x="{x:.2f}" y="{bottom + 23 * fs:.2f}" text-anchor="middle" font-family="sans-serif" font-size="{14 * fs:g}">{benchmark_height}</text>'
-        )
-    svg.append(
-        f'<text x="{left + plot_width / 2}" y="{bottom + 58 * fs:.2f}" text-anchor="middle" font-family="sans-serif" font-size="{15 * fs:g}">Tree height h</text>'
-    )
-
-
-def _y_axis_label(svg, label, left, top, plot_height, fs) -> None:
-    x = 24 * fs
-    y = top + plot_height / 2
-    svg.append(
-        f'<text x="{x:.0f}" y="{y}" text-anchor="middle" font-family="sans-serif" font-size="{15 * fs:g}" transform="rotate(-90 {x:.0f} {y})">{escape(label)}</text>'
-    )
-
-
-def _legend(svg, entries, legend_x, legend_y, fs) -> None:
-    swatch = 18 * fs
-    spacing = 31 * fs
-    for i, (label, color) in enumerate(entries):
-        y = legend_y + i * spacing
-        svg.append(
-            f'<rect x="{legend_x:.0f}" y="{y:.0f}" width="{swatch:.0f}" height="{swatch:.0f}" fill="{color}"/>'
-        )
-        svg.append(
-            f'<text x="{legend_x + swatch + 9 * fs:.0f}" y="{y + 14 * fs:.0f}" font-family="sans-serif" font-size="{13 * fs:g}">{escape(label)}</text>'
-        )
-
-
-def render_stacked_bar_svg(
-    components: list[tuple[str, str, list[float]]],
-    y_axis_label: str,
-    title: str,
-    heights: tuple[int, ...],
-    fs: float = 1.0,
-) -> str:
-    """Stacked bars on a linear axis, one column per tree height."""
-    left, top, plot_width, plot_height, width, height = _axis_frame(
-        len(heights), 130, 205, fs
-    )
-    bottom = top + plot_height
-    max_total = max(
-        (sum(component[2][i] for component in components) for i in range(len(heights))),
-        default=0.0,
-    )
-    tick_interval = nice_interval(max_total)
-    y_max = max(tick_interval, math.ceil(max_total / tick_interval) * tick_interval)
-    gap = plot_width / len(heights)
-    bar_width = min(96.0, gap * 0.5)
-
-    svg = _svg_header(width, height, title, fs)
-
-    minor_interval = tick_interval / 5
-    for minor_tick in range(int(round(y_max / minor_interval)) + 1):
-        value = minor_tick * minor_interval
-        y = bottom - plot_height * value / y_max
-        is_major = minor_tick % 5 == 0
-        svg.append(
-            f'<line x1="{left - (6 if is_major else 3)}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="{"#dddddd" if is_major else "#eeeeee"}"/>'
-        )
-        if is_major:
-            svg.append(
-                f'<text x="{left - 10}" y="{y + 5 * fs:.2f}" text-anchor="end" font-family="sans-serif" font-size="{13 * fs:g}">{escape(format_ms(value))}</text>'
-            )
-
-    svg.extend(
-        [
-            f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-            f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-        ]
-    )
-
-    centres = []
-    for i in range(len(heights)):
-        centre = left + gap * (i + 0.5)
-        centres.append(centre)
-        x = centre - bar_width / 2
-        stacked = 0.0
-        for _, color, values in components:
-            value = values[i]
-            if value:
-                segment = plot_height * value / y_max
-                y = bottom - plot_height * (stacked + value) / y_max
-                svg.append(
-                    f'<rect x="{x:.2f}" y="{y:.2f}" width="{bar_width:.2f}" height="{segment:.2f}" fill="{color}" stroke="white" stroke-width="0.5"/>'
-                )
-            stacked += value
-        total_y = bottom - plot_height * stacked / y_max
-        svg.append(
-            f'<text x="{centre:.2f}" y="{total_y - 8:.2f}" text-anchor="middle" font-family="sans-serif" font-size="{13 * fs:g}">{escape(format_ms(stacked))}</text>'
-        )
-
-    _x_axis_labels(svg, heights, centres, bottom, left, plot_width, fs)
-    _y_axis_label(svg, y_axis_label, left, top, plot_height, fs)
-    _legend(
-        svg,
-        [(label, color) for label, color, _ in components],
-        left + plot_width + 35 * fs,
-        top + 15 * fs,
-        fs,
-    )
-    svg.append("</svg>")
-    return "\n".join(svg)
-
-
 def compact_ms(value: float) -> str:
     """Compact magnitude label for a millisecond quantity.
 
@@ -537,185 +399,120 @@ def compact_ms(value: float) -> str:
     return format_ms(value)
 
 
-def _log_tick_label(exponent: int) -> str:
-    value = 10.0 ** exponent
-    if value >= 1_000_000:
-        return f"{value / 1_000_000:g}M"
-    if value >= 1_000:
-        return f"{value / 1_000:g}k"
-    return f"{value:g}"
+def format_seconds(value: float) -> str:
+    """A duration in the largest unit that keeps it readable."""
+    if value < 60:
+        return f"{value:.3g} s"
+    if value < 3600:
+        return f"{value / 60:.3g} min"
+    return f"{value / 3600:.3g} h"
 
 
-def render_grouped_log_bar_svg(
-    series: list[tuple[str, str, list[Optional[float]]]],
-    y_axis_label: str,
-    title: str,
-    heights: tuple[int, ...],
-    fs: float = 1.0,
-) -> str:
-    """Grouped bars on a base-10 log axis.
+def _breakdown_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
+    """Which stage of a rebuild costs what, as a share of the total.
 
-    A linear axis is useless here: the quantities span roughly four orders of
-    magnitude, so the smaller bars would be invisible. Each bar carries its
-    value, which is what makes the ratio readable.
+    Shares rather than absolute seconds: rebuild time grows by roughly 4x every
+    two levels, so on an absolute axis every height below the largest collapses
+    into a sliver and the composition becomes invisible. The absolute total sits
+    above each bar, and the comparison figure carries the magnitude story.
     """
-    n_series = len(series)
-    left, top, plot_width, plot_height, width, height = _axis_frame(
-        len(heights), 170, 215, fs
-    )
-    bottom = top + plot_height
+    labels = tuple(label for _, label in BREAKDOWN_SERIES)
+    columns = complete_columns(rows, labels, heights)
+    if not columns:
+        return None
 
-    values = [v for _, _, vs in series for v in vs if v is not None and v > 0]
-    if not values:
-        raise ValueError("no positive values to plot")
-    min_exp = math.floor(math.log10(min(values)))
-    max_exp = math.ceil(math.log10(max(values)))
-    if max_exp == min_exp:
-        max_exp += 1
-    decades = max_exp - min_exp
-
-    def y_of(value: float) -> float:
-        return bottom - plot_height * (math.log10(value) - min_exp) / decades
-
-    svg = _svg_header(width, height, title, fs)
-
-    for exponent in range(min_exp, max_exp + 1):
-        y = y_of(10.0 ** exponent)
-        svg.append(
-            f'<line x1="{left - 6}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="#dddddd"/>'
+    stage_colours = ps.sequential(len(BREAKDOWN_SERIES) - 1) + [ps.VERMILLION]
+    series = [
+        (
+            name,
+            colour,
+            [row_milliseconds(rows, label)[i] / 1_000 for i in columns],
         )
-        svg.append(
-            f'<text x="{left - 10}" y="{y + 5 * fs:.2f}" text-anchor="end" font-family="sans-serif" font-size="{13 * fs:g}">{escape(_log_tick_label(exponent))}</text>'
-        )
-        # Minor ticks at 2..9 within the decade, so the log spacing reads.
-        for minor in range(2, 10):
-            value = minor * 10.0 ** exponent
-            if math.log10(value) > max_exp:
-                break
-            ym = y_of(value)
-            svg.append(
-                f'<line x1="{left}" y1="{ym:.2f}" x2="{left + plot_width}" y2="{ym:.2f}" stroke="#f2f2f2"/>'
-            )
-
-    svg.extend(
-        [
-            f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-            f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-        ]
-    )
-
-    gap = plot_width / len(heights)
-    bar_width = min(46.0, gap / (n_series + 1.2))
-    centres = []
-    for i in range(len(heights)):
-        centre = left + gap * (i + 0.5)
-        centres.append(centre)
-        group_width = bar_width * n_series
-        for j in range(n_series):
-            value = series[j][2][i]
-            if value is None or value <= 0:
-                continue
-            x = centre - group_width / 2 + j * bar_width
-            y = y_of(value)
-            svg.append(
-                f'<rect x="{x:.2f}" y="{y:.2f}" width="{bar_width - 3:.2f}" height="{bottom - y:.2f}" fill="{_series_color(series, j)}" stroke="white" stroke-width="0.5"/>'
-            )
-            svg.append(
-                f'<text x="{x + (bar_width - 3) / 2:.2f}" y="{y - 6:.2f}" text-anchor="middle" font-family="sans-serif" font-size="{12 * fs:g}">{escape(compact_ms(value))}</text>'
-            )
-
-    _x_axis_labels(svg, heights, centres, bottom, left, plot_width, fs)
-    _y_axis_label(svg, y_axis_label, left, top, plot_height, fs)
-    _legend(
-        svg,
-        [(label, _series_color(series, j)) for j, (label, _, _) in enumerate(series)],
-        left + plot_width + 35 * fs,
-        top + 15 * fs,
-        fs,
-    )
-    svg.append("</svg>")
-    return "\n".join(svg)
-
-
-def _series_color(series, index: int) -> str:
-    return series[index][1]
-
-
-def render_insertion_figures(
-    table: str, heights: tuple[int, ...], fs: float = 1.0
-) -> dict[str, str]:
-    """Both insertion figures, drawn from the rendered LaTeX table."""
-    rows = table_rows(table, heights)
-    figures: dict[str, str] = {}
-
-    # Stacked breakdown, in seconds, over the heights that have a full set of
-    # stage measurements.
-    stage_labels = tuple(label for _, label, _ in BREAKDOWN_SERIES)
-    columns = complete_columns(rows, stage_labels, heights)
-    if columns:
-        subset = tuple(heights[i] for i in columns)
-        components = [
-            (
-                name,
-                color,
-                [row_milliseconds(rows, label)[i] / 1_000 for i in columns],
-            )
-            for name, label, color in BREAKDOWN_SERIES
-        ]
-        figures["zcash_pir_insertion_breakdown"] = render_stacked_bar_svg(
-            components,
-            "Rebuild time (s)",
-            "Cost of one insertion, by stage",
-            subset,
-            fs,
-        )
-
-    # Log-scale comparison. Columns are kept if any series has a value, so the
-    # Zcash bars still render before the Pirsona baseline has been run.
-    comparison = []
-    for name, label, color in COMPARISON_SERIES:
-        try:
-            comparison.append((name, color, row_milliseconds(rows, label)))
-        except ValueError:
-            comparison.append((name, color, [None] * len(heights)))
-    keep = [
-        i
-        for i in range(len(heights))
-        if any(vs[i] is not None for _, _, vs in comparison)
+        for (name, label), colour in zip(BREAKDOWN_SERIES, stage_colours)
     ]
-    if keep:
-        subset = tuple(heights[i] for i in keep)
-        series = [(name, color, [vs[i] for i in keep]) for name, color, vs in comparison]
-        figures["zcash_pir_insertion_comparison"] = render_grouped_log_bar_svg(
-            series,
-            "Time per insertion (ms, log scale)",
-            "Insertion cost: Zcash PIR vs Pirsona",
-            subset,
-            fs,
-        )
+    totals = [sum(v for _, _, vs in series for v in [vs[k]]) for k in range(len(columns))]
 
-    return figures
+    fig, ax = ps.figure(width="onehalf", aspect=0.5)
+    ps.stacked_bars(
+        ax,
+        [str(heights[i]) for i in columns],
+        series,
+        total_labels=[format_seconds(t) for t in totals],
+        normalize=True,
+    )
+    ax.set_ylim(top=112)
+    ps.finish(
+        ax,
+        xlabel="Tree height $h$",
+        ylabel="Share of rebuild time (%)",
+        legend_loc="below",
+        legend_cols=3,
+        reverse=True,
+    )
+    return ps.save(fig, out_dir / "zcash_pir_insertion_breakdown", formats)[0]
 
 
-def write_figures(table: str, heights: tuple[int, ...], out_dir: Path) -> None:
-    """Writes each figure and its 2x-font presentation variant.
+def _comparison_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
+    """Log-scale comparison against Pirsona's incremental insert.
 
-    Both scales are rendered natively rather than by rescaling the finished
-    SVG, so the larger text gets margins sized for it instead of overflowing.
+    A linear axis is useless here: the two quantities differ by more than three
+    orders of magnitude, so the Pirsona bar would be invisible.
     """
-    figures = render_insertion_figures(table, heights)
-    if not figures:
+    series = []
+    for name, colour, label in COMPARISON_SERIES:
+        try:
+            series.append((name, colour, row_milliseconds(rows, label)))
+        except ValueError:
+            series.append((name, colour, [None] * len(heights)))
+
+    keep = [i for i in range(len(heights)) if any(vs[i] is not None for _, _, vs in series)]
+    if not keep:
+        return None
+
+    subset = [(name, colour, [vs[i] for i in keep]) for name, colour, vs in series]
+    annotations = [
+        ["" if v is None else compact_ms(v) for v in vs] for _, _, vs in subset
+    ]
+
+    fig, ax = ps.figure(width="single", aspect=0.72)
+    ps.grouped_bars(
+        ax,
+        [str(heights[i]) for i in keep],
+        subset,
+        log=True,
+        annotations=annotations,
+    )
+    ps.tidy_log_axis(ax)
+    # Headroom for the value labels, which sit above the tallest bar.
+    top = max(v for _, _, vs in subset for v in vs if v is not None)
+    ax.set_ylim(top=top * 3)
+    ps.finish(
+        ax,
+        xlabel="Tree height $h$",
+        ylabel="Time per insertion (ms)",
+        legend_loc="above",
+    )
+    return ps.save(fig, out_dir / "zcash_pir_insertion_comparison", formats)[0]
+
+
+def write_figures(
+    table: str,
+    heights: tuple[int, ...],
+    out_dir: Path,
+    formats: tuple[str, ...] = ("pdf",),
+) -> None:
+    """Writes the insertion figures from the rendered LaTeX table."""
+    rows = table_rows(table, heights)
+    written = [
+        _breakdown_figure(rows, heights, out_dir, formats),
+        _comparison_figure(rows, heights, out_dir, formats),
+    ]
+    if not any(written):
         print("No complete measurements yet; skipped figures.")
         return
-    large = render_insertion_figures(table, heights, fs=2.0)
-    for name, svg in figures.items():
-        path = out_dir / f"{name}.svg"
-        path.write_text(svg + "\n", encoding="utf-8")
-        print(f"Wrote {path}")
-
-        large_path = out_dir / f"{name}_2x_font.svg"
-        large_path.write_text(large[name] + "\n", encoding="utf-8")
-        print(f"Wrote {large_path}")
+    for path in written:
+        if path is not None:
+            print(f"Wrote {path}")
 
 
 def main() -> None:
@@ -759,11 +556,17 @@ def main() -> None:
     parser.add_argument(
         "--skip-figures",
         action="store_true",
-        help="write the LaTeX tables but no SVG figures",
+        help="write the LaTeX tables but no figures",
+    )
+    parser.add_argument(
+        "--png",
+        action="store_true",
+        help="also write PNG alongside the PDF, for quick eyeballing",
     )
     args = parser.parse_args()
 
     heights = tuple(args.heights)
+    formats = ("pdf", "png") if args.png else ("pdf",)
     cores = args.cores
     if cores is None:
         # The group name embeds rayon's thread count; infer it rather than
@@ -786,7 +589,9 @@ def main() -> None:
     if args.figures_from_tables:
         if not insertion_path.is_file():
             raise SystemExit(f"{insertion_path} does not exist; run without --figures-from-tables first")
-        write_figures(insertion_path.read_text(encoding="utf-8"), heights, args.out_dir)
+        write_figures(
+            insertion_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
+        )
         return
 
     insertion_path.write_text(
@@ -809,7 +614,9 @@ def main() -> None:
         print(f"Wrote {network_path}")
 
     if not args.skip_figures:
-        write_figures(insertion_path.read_text(encoding="utf-8"), heights, args.out_dir)
+        write_figures(
+            insertion_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
+        )
 
 
 if __name__ == "__main__":

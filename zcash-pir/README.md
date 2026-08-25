@@ -32,59 +32,43 @@ cargo test --release                       # correctness, incl. a full PIR round
 cargo bench --bench insertion              # the primary result
 cargo bench --bench nullifier_pir          # retrieval latency
 cargo run --release --example frontier     # the tier-split frontier
-python3 scripts/zcash_pir_to_latex.py      # LaTeX tables and SVG figures
+python3 scripts/zcash_pir_to_latex.py      # LaTeX tables and PDF figures
 ```
 
 ## Figures
 
-`scripts/zcash_pir_to_latex.py` writes two figures alongside the tables, each
-with a `_2x_font` presentation variant:
+`scripts/zcash_pir_to_latex.py` writes two PDF figures alongside the tables:
 
-- **`zcash_pir_insertion_breakdown.svg`** — stacked bars, linear, seconds.
-  Shows which stage of a rebuild dominates. At depth 19 the YPIR
-  precomputation is roughly three quarters of the total.
-- **`zcash_pir_insertion_comparison.svg`** — grouped bars on a **log axis**,
-  comparing the full rebuild, the row-local lower bound, and Pirsona's
-  incremental insert. A linear axis is useless here: the three quantities span
-  about four orders of magnitude, so every bar but one would be invisible. Each
-  bar carries its value, which is what makes the ratio readable.
+- **`zcash_pir_insertion_breakdown.pdf`** — stacked bars showing each rebuild
+  stage as a **share** of the total, with the absolute total above each bar.
+  Shares rather than seconds because rebuild time grows by roughly 4x every two
+  levels: on an absolute axis every height below the largest collapses into a
+  sliver and the composition, which is the whole point, becomes invisible.
+- **`zcash_pir_insertion_comparison.pdf`** — the headline. Grouped bars on a
+  **log axis** against Pirsona's incremental insert. Log because the two differ
+  by more than three orders of magnitude, so on a linear axis the Pirsona bar
+  would be invisible.
 
-Both are drawn by hand-emitted SVG, as in the root `full_protocol_to_latex.py`
-— the Python side is stdlib-only, with no plotting dependency. Figures are
-rendered *from* the generated LaTeX tables, so
+Both come from the shared style module at `../scripts/plotstyle.py`, so every
+figure in the paper uses one typeface, palette and set of weights. It uses the
+Okabe-Ito palette (colourblind-safe and legible in greyscale), serif type
+matching LaTeX body text, and PDF output with embedded TrueType so figure text
+stays selectable in the compiled paper. **This is the only part of the pipeline
+with a non-stdlib dependency**: `pip install -r ../scripts/requirements.txt`.
+
+Figures are rendered *from* the generated LaTeX tables, so
 
 ```bash
 python3 scripts/zcash_pir_to_latex.py --figures-from-tables
 ```
 
 redraws them without re-running a single benchmark. `--skip-figures` writes only
-the tables.
+the tables; `--png` also emits PNG for quick eyeballing.
 
-Heights with no measurements are dropped from the figures rather than plotted as
-zero, so a partial sweep renders honestly and fills in as more heights are run.
-The comparison figure keeps a height as soon as *any* series has a value, so the
-Zcash bars appear before the Pirsona baseline has been run; the breakdown
-requires a complete set of stage measurements.
-
-Heights default to what fits on a workstation. Override without editing:
-
-```text
-ZCASH_PIR_HEIGHTS="19 20 22 24 26 28"   Tree heights to sweep (default: 19 20 22)
-```
-
-The full paper sweep is `19 20 22 24 26 28`. Depth 26 needs roughly 24 GB and
-depth 28 roughly 96 GB of RAM, so run those on the same large instance the root
-README calls for. `scripts/zcash_pir_to_latex.py` takes `--heights`,
-`--cores`, `--criterion-dir`, `--pirsona-criterion-dir`, and `--out-dir`; it
-infers the thread count from the Criterion directory names rather than
-hardcoding it, which is what silently emptied the archived tables in
-`AWS Benchmarks/`.
-
-The `\oursystem Insertion` comparison row is populated from the root crate's
-`database insertion height {h}` benchmark, so run `cargo bench --bench database`
-first. That group was previously registered but never executed — this branch
-re-enables it, which is why the archived `mutations.tex` has empty insertion and
-removal cells.
+Heights with no measurements are dropped rather than plotted as zero, so a
+partial sweep renders honestly and fills in as more heights are run. The
+comparison figure keeps a height as soon as *either* system has a value; the
+breakdown needs a complete set of stage measurements.
 
 ## Depth 19, the deployed configuration
 
@@ -101,7 +85,6 @@ with AVX-512 will be faster), at full 524,288-leaf occupancy.
 | Tier 1 encode | 63 ms |
 | **YPIR precomputation** | **4.98 s** |
 | **Full rebuild** | **≈ 6.7 s** |
-| Row-local lower bound | 302 µs |
 | *Pirsona `add_user`* | *1.26 ms* |
 
 Retrieval is one round trip totalling ≈ 220 ms (Tier 0 search 15 ns, query
@@ -113,13 +96,13 @@ generation 69 ms, server evaluation 144 ms, decode 3.8 ms, subtree rebuild
 - **Tier 0 search is excluded from the steady-state latency total.** The
   payload is downloaded once and cached, so a returning client never pays it
   again. It is reported separately and counted in `Cold Start (MB)`.
-- **The `row_local_update` lower bound excludes any PIR hint update.** No
-  implementation in this family exposes one, and whether SimplePIR's rank-one
-  hint update survives YPIR's negacyclic-`A` preprocessing is **unverified**.
-  The number is therefore a strict lower bound on a minimal update, not a
-  measurement of one. Its value is the gap it exposes: how much of the deployed
-  insertion cost is inherent to the architecture rather than a consequence of
-  rebuilding wholesale.
+- **The `row_local_update` figure (302 µs) is an aspirational floor, not this
+  design's floor**, and appears as a table footnote only, never as a bar. It
+  presumes an incremental PIR hint update, which no implementation in this
+  family provides and whose soundness under YPIR's negacyclic-`A` preprocessing
+  is **unverified**; and a leaf layout stable under insertion, which the sorted
+  punctured-range layout is not — inserting one nullifier shifts every
+  downstream row, not the two the figure counts.
 - **Fleet redeploy and cache invalidation are not measured.** `pir-tree-spec.md`
   requires a new snapshot to be published and the fleet redeployed, so the real
   operational cost of an insertion is strictly higher than what appears here.
