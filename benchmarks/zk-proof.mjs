@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { Noir } from '@noir-lang/noir_js';
-import { Barretenberg, Fr, UltraHonkBackend } from '@aztec/bb.js';
+import { Barretenberg, BarretenbergVerifier, Fr, UltraHonkBackend } from '@aztec/bb.js';
 
 const BN254_FIELD_MODULUS = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 const P256_ORDER = BigInt('0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551');
@@ -87,6 +87,12 @@ try {
   });
   if (!accumulatorProof) accumulatorProof = await accumulatorBackend.generateProof(accumulatorWitness);
 
+  // Derive both verification keys while the proving backends are still alive, so
+  // that key generation stays out of the measured verification region. A relying
+  // party holds these keys ahead of time; it does not rebuild them per session.
+  const signatureVerificationKey = await signatureBackend.getVerificationKey();
+  const accumulatorVerificationKey = await accumulatorBackend.getVerificationKey();
+
   // Release the 8-worker proving pools before creating two verifier pools. The
   // verifiers run concurrently and split up to 128 allocated CPUs between them.
   await signatureBackend.destroy();
@@ -97,20 +103,23 @@ try {
     threads: options.verifierThreads,
     crsPath: resolve(here, '.bb-crs'),
   };
-  signatureVerifier = new UltraHonkBackend(signatureCircuit.bytecode, verifierOptions);
-  accumulatorVerifier = new UltraHonkBackend(accumulatorCircuit.bytecode, verifierOptions);
+  // BarretenbergVerifier takes the verification key as an argument. UltraHonkBackend
+  // .verifyProof() would instead re-derive it from the circuit bytecode on every call,
+  // which costs far more than the verification it is meant to measure.
+  signatureVerifier = new BarretenbergVerifier(verifierOptions);
+  accumulatorVerifier = new BarretenbergVerifier(verifierOptions);
 
-  // Initialize verifier keys and worker state outside the measured region.
+  // Initialize the verifier SRS and worker state outside the measured region.
   let [signatureVerified, accumulatorVerified] = await Promise.all([
-    signatureVerifier.verifyProof(signatureProof),
-    accumulatorVerifier.verifyProof(accumulatorProof),
+    signatureVerifier.verifyUltraHonkProof(signatureProof, signatureVerificationKey),
+    accumulatorVerifier.verifyUltraHonkProof(accumulatorProof, accumulatorVerificationKey),
   ]);
   if (!signatureVerified || !accumulatorVerified) throw new Error('Generated proof did not verify');
 
   const verifyMs = await measure(options, async () => {
     [signatureVerified, accumulatorVerified] = await Promise.all([
-      signatureVerifier.verifyProof(signatureProof),
-      accumulatorVerifier.verifyProof(accumulatorProof),
+      signatureVerifier.verifyUltraHonkProof(signatureProof, signatureVerificationKey),
+      accumulatorVerifier.verifyUltraHonkProof(accumulatorProof, accumulatorVerificationKey),
     ]);
     if (!signatureVerified || !accumulatorVerified) throw new Error('Generated proof did not verify');
   });

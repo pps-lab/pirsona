@@ -40,7 +40,12 @@ Available options:
 ```
 
 Initialization, key generation, test-vector construction, and Merkle-tree
-construction are deliberately excluded from timings. The benchmark reports each
+construction are deliberately excluded from timings. In particular, both
+verification keys are derived up front and passed to `BarretenbergVerifier`, so
+the measured verification region contains only the UltraHonk verifier. Timing
+`UltraHonkBackend.verifyProof()` instead would re-derive the verification key
+from the circuit bytecode on every call, which costs roughly a second for the
+signature circuit and dwarfs the verification itself. The benchmark reports each
 operation separately in milliseconds, along with proof size and public-input
 count. The proving CRS is downloaded once and cached in `benchmarks/.bb-crs/`.
 Proof generation uses at most eight workers. The two proof verifiers run
