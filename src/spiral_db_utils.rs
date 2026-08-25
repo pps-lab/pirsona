@@ -198,6 +198,10 @@ pub fn get_spiral_mb_params(num_mb: usize) -> Params {
 /// Hardcoded parameters to use for various sub-database sizes.
 pub fn get_spiral_treepir_params(height: usize) -> Params {
     let num_mb: usize = match height {
+        // Added for comparison against the Zcash nullifier-PIR deployment,
+        // which evaluates at depth 19. Continues the doubling progression; our
+        // choice, not one the original parameter search produced.
+        19 => 2,
         20 => 4,
         21 => 8,
         22 => 17,

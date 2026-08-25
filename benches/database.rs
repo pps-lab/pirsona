@@ -9,7 +9,9 @@ use rayon::prelude::*;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
-const MUTATION_TEST_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
+// Height 19 is included so Pirsona can be compared against the Zcash
+// nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
+const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
 const RESCALING_TEST_RANGE: [usize; 2] = [24, 26];
 
 /// Inserting a credential, without rescaling.
@@ -96,5 +98,8 @@ criterion_group!(
     targets = rescale_database
 );
 
-// Mutation bench commented out for AWS testing
-criterion_main!(rescaling_bench);
+// Both groups run: the mutation benchmarks are Pirsona's insertion baseline,
+// which the Zcash nullifier-PIR comparison in zcash-pir/ is measured against.
+// They were previously excluded here, which is why the insertion and removal
+// rows of the archived mutations.tex are empty.
+criterion_main!(mutation_benches, rescaling_bench);
