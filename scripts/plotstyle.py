@@ -151,15 +151,23 @@ def use_style(context: str = "paper") -> None:
             "patch.linewidth": 0,
             "figure.dpi": 150,
             "savefig.dpi": 300,
-            "savefig.bbox": "tight",
-            "savefig.pad_inches": 0.02,
+            # "standard", not "tight": tight cropping shrinks the canvas to
+            # its ink, so a figure built at exactly one column wide comes out
+            # narrower and then gets upscaled by \includegraphics, enlarging
+            # every label. Constrained layout (see `figure`) packs the content
+            # inside the requested canvas instead, so the PDF is exactly the
+            # width asked for and goes into the paper at 1:1.
+            "savefig.bbox": "standard",
+            "savefig.pad_inches": 0.0,
             "savefig.transparent": False,
         }
     )
 
 
-# Usable text widths for a two-column ACM/IEEE-style article, in inches.
-WIDTHS = {"single": 3.33, "onehalf": 5.0, "double": 7.0}
+# Usable text widths in inches. `single` is \columnwidth and `double` is
+# \textwidth for the paper's USENIX two-column 10pt layout (241.02pt and
+# 505.89pt respectively); include at `width=\columnwidth` for a 1:1 placement.
+WIDTHS = {"single": 3.335, "onehalf": 5.0, "double": 7.0}
 
 
 def figure(
@@ -174,7 +182,7 @@ def figure(
     """
     use_style(context)
     inches = WIDTHS.get(width, width) if isinstance(width, str) else float(width)
-    fig, ax = plt.subplots(figsize=(inches, inches * aspect))
+    fig, ax = plt.subplots(figsize=(inches, inches * aspect), layout="constrained")
     return fig, ax
 
 
@@ -285,7 +293,12 @@ def grouped_bars(
 
     finite = [v for _, _, vs in series for v in vs if v is not None and v > 0]
     if log and finite:
-        floor = 10 ** _floor_decade(min(finite))
+        # One decade below the smallest measurement. A bar sitting just above
+        # the axis floor would otherwise be a sliver: zero, the usual baseline,
+        # does not exist in log space. Bar *lengths* are therefore not
+        # proportional to values -- label them, and say "log scale" in the
+        # caption.
+        floor = 10 ** (_floor_decade(min(finite)) - 1)
         ax.set_ylim(bottom=floor)
     else:
         floor = 0.0
@@ -298,13 +311,13 @@ def grouped_bars(
                 continue
             xs.append(x)
             bottoms.append(floor)
-            heights.append(v - floor if not log else v)
-        if log:
-            ax.bar(xs, heights, bar_width * 0.88, bottom=floor, label=label,
-                   color=colour, edgecolor="none")
-        else:
-            ax.bar(xs, heights, bar_width * 0.88, label=label, color=colour,
-                   edgecolor="none")
+            # Height is measured from the baseline, not from zero: matplotlib
+            # draws [bottom, bottom + height], so passing the raw value would
+            # overshoot every bar by the baseline. Invisible when values are
+            # large, badly wrong when they are close to the floor.
+            heights.append(v - floor)
+        ax.bar(xs, heights, bar_width * 0.88, bottom=floor, label=label,
+               color=colour, edgecolor="none")
 
         if annotations is not None:
             for x, v, text in zip(offsets, values, annotations[j]):
