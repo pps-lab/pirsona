@@ -3,6 +3,11 @@ name = "zk-passkeys"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = []
+# Answer each Spiral sub-database query on many cores instead of one.
+parallel-query = []
+
 [dependencies]
 ark-bn254 = "0.5"
 blake3 = "1.8.7"

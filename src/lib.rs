@@ -4,6 +4,7 @@
 pub mod tree_indexing;
 pub mod keyword_pir;
 pub mod merkle_tree;
+pub mod parallel_query;
 pub mod spiral_db_utils;
 pub mod tree_pir;
 pub mod server;
