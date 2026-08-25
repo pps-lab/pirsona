@@ -57,6 +57,20 @@ impl CuckooKpirParams {
     }
 }
 
+// Added so Pirsona can be measured at the depth the Zcash nullifier-PIR
+// deployment evaluates at (see zcash-pir/). Follows the height-20 shape with
+// the table halved; these are our choice, not one the original parameter
+// search produced.
+const HEIGHT_19_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 5,
+    bucket_size: 55,
+    table_size: 1 << 10,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 20,
+    height: 19,
+};
+
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     stash_size: 5,
     bucket_size: 55,
@@ -149,6 +163,7 @@ const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 
 pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
     match height {
+        19 => HEIGHT_19_CUCKOO_PARAMS,
         20 => HEIGHT_20_CUCKOO_PARAMS,
         21 => HEIGHT_21_CUCKOO_PARAMS,
         22 => HEIGHT_22_CUCKOO_PARAMS,
@@ -901,7 +916,7 @@ mod tests {
 
     #[test]
     pub fn check_compatible_params() {
-        for height in 20..=28 {
+        for height in 19..=28 {
             compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
             println!("Parameters for height {} are compatible", height);
         }
