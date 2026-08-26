@@ -62,7 +62,7 @@ impl CuckooKpirParams {
 // the table halved; these are our choice, not one the original parameter
 // search produced.
 const HEIGHT_19_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
+    stash_size: 0,
     bucket_size: 55,
     table_size: 1 << 10,
     max_attempts: 100,
@@ -72,7 +72,7 @@ const HEIGHT_19_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
+    stash_size: 0,
     bucket_size: 55,
     table_size: 1 << 11,
     max_attempts: 100,
@@ -82,7 +82,7 @@ const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 12,
     max_attempts: 100,
@@ -92,7 +92,7 @@ const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 13,
     max_attempts: 100,
@@ -102,7 +102,7 @@ const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 14,
     max_attempts: 100,
@@ -112,7 +112,7 @@ const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 15,
     max_attempts: 100,
@@ -122,7 +122,7 @@ const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 214,
     table_size: 1 << 14,
     max_attempts: 100,
@@ -132,7 +132,7 @@ const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 213,
     table_size: 1 << 15,
     max_attempts: 100,
@@ -142,7 +142,7 @@ const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 212,
     table_size: 1 << 16,
     max_attempts: 100,
@@ -152,7 +152,7 @@ const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 212,
     table_size: 1 << 17,
     max_attempts: 100,
