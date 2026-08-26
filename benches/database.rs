@@ -11,7 +11,7 @@ use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
-const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
+const MUTATION_TEST_RANGE: [usize; 1] = [28];
 const RESCALING_TEST_RANGE: [usize; 2] = [24, 26];
 
 /// Inserting a credential, without rescaling.
@@ -88,7 +88,7 @@ pub fn rescale_database(c: &mut Criterion) {
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
-    targets = insert_credential, remove_credential
+    targets = remove_credential//insert_credential, remove_credential
 );
 
 // Creating the new databases takes long enough that we perform fewer iterations
@@ -102,4 +102,4 @@ criterion_group!(
 // which the Zcash nullifier-PIR comparison in zcash-pir/ is measured against.
 // They were previously excluded here, which is why the insertion and removal
 // rows of the archived mutations.tex are empty.
-criterion_main!(mutation_benches, rescaling_bench);
+criterion_main!(mutation_benches); // , rescaling_bench);
