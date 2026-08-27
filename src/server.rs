@@ -12,7 +12,6 @@ use rand::RngExt;
 use rayon::prelude::*;
 use spiral_rs::client::PublicParameters;
 use std::collections::HashMap;
-use std::ffi::OsStr;
 
 pub struct Server {
     tree_db: TreePirDatabase,
@@ -125,17 +124,6 @@ impl Server {
     ) -> bool {
         self.tree_db.valid_path(path, public_key, leaf_idx)
     }
-
-    // TODO: serialized versions of processing queries
-
-    // TODO: is it better to create functionality for serialization?
-    pub fn from_file(_filepath: &OsStr) -> Self {
-        todo!()
-    }
-
-    pub fn to_file(&self, _filepath: &OsStr) {
-        todo!()
-    }
 }
 
 #[cfg(test)]
@@ -154,11 +142,12 @@ mod tests {
     // -------------------------------------------
 
     /// Inserts 100 items into the server one-by-one, then checks that
-    /// every 10th (for performance reasons) element can be retrieved correctly
+    /// every 20th (for performance reasons) element can be retrieved correctly
+    /// This test is quite slow (~20 minutes)
     #[test]
     fn test_server_insertions() {
         let height = 20;
-        let size = 100; // TODO: set this to 1000
+        let size = 100;
         let mut users: Vec<(CredentialId, PublicKey)> = Vec::with_capacity(size);
         let mut rng = rand::rng();
 
@@ -184,7 +173,7 @@ mod tests {
         let treepir_params = get_spiral_treepir_params(height);
         let mut treepir_client = Client::init(&treepir_params, height);
 
-        for (leaf_idx, (cred_id, public_key)) in users.iter().enumerate().step_by(10) {
+        for (leaf_idx, (cred_id, public_key)) in users.iter().enumerate().step_by(20) {
             let kpir_query = kpir_client.make_kpir_query(cred_id.clone());
             let server_kpir_response = server.process_keyword_pir_request(&kpir_query);
             let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
@@ -207,12 +196,6 @@ mod tests {
 
             println!("Item at index {} retrieved correctly", leaf_idx)
         }
-    }
-
-    #[test]
-    fn test_database_rescaling() {
-        // Creates a database with 2^20 users, then inserts a user and checks that database functionalities still work appropriately
-        todo!()
     }
 
     #[test]

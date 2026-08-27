@@ -521,7 +521,6 @@ impl SpiralDb {
         let starting_coeff = starting_bit / p_bits;
         let ending_coeff = ending_bit / p_bits;
 
-        // TODO: figure out how to get rid of the +64; it's kind of bad to need that much extra space
         let mut coeff_data = vec![0u8; (ending_coeff - starting_coeff + 1).div_ceil(8) + 64];
         let data_slice = coeff_data.as_mut_slice();
 
@@ -744,7 +743,7 @@ mod test {
     /// These assumptions are stronger than those Spiral makes.
     #[test]
     fn check_valid_params() {
-        for height in [20, 22, 24, 26] {
+        for height in [20, 22, 24, 26, 28] {
             let params = get_spiral_treepir_params(height);
 
             // Verifies assumptions about the amount of data we can pack into a matrix
@@ -1060,8 +1059,8 @@ mod test {
     }
 
     #[test]
-    fn find_network_costs() {
-        for num_mb in [1, 2, 4, 8, 17, 34, 67, 134, 268]{
+    fn find_spiral_network_costs() {
+        for num_mb in [1, 2, 4, 8, 17, 34, 67, 134, 268, 536, 1000]{
             let params = get_spiral_mb_params(num_mb);
             let mut spiral_client = SpiralClient::init(&params);
             let public_params = spiral_client.generate_keys();
@@ -1156,29 +1155,5 @@ mod test {
         );
 
         assert_eq!(retrieved_bucket[entry_idx], expected);
-    }
-
-    /// Note: this test is not expected to pass; I was just curious as to whether reusing parameters directly would work.
-    #[test]
-    fn test_large_spiral_params_small_db() {
-        let large_params = get_spiral_mb_params(17);
-        let small_params = get_spiral_mb_params(8);
-
-        let db = SpiralDb::from_hashes(&small_params, &vec![[1; 32]; 64]);
-
-        let mut small_client = SpiralClient::init(&small_params);
-        let small_pub_params = small_client.generate_keys();
-        let small_query = small_client.generate_query(0);
-        let small_response = db.process_query(&small_params, &small_pub_params, &small_query);
-        let small_result = small_client.decode_response(&small_response);
-
-        let mut large_client = SpiralClient::init(&large_params);
-        let large_pub_params = large_client.generate_keys();
-        let large_query = large_client.generate_query(0);
-        let large_response = db.process_query(&small_params, &large_pub_params, &large_query);
-        let large_result = large_client.decode_response(&large_response);
-
-        assert_eq!(small_result.len(), large_result.len());
-        assert_eq!(small_result, large_result);
     }
 }
