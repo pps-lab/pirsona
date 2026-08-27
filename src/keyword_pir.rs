@@ -725,11 +725,6 @@ impl KeywordPirDatabase {
         db
     }
 
-    ///
-    pub fn load_factor(&self) -> f64 {
-        todo!()
-    }
-
     /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
         // Collects the updates by sub-database
@@ -861,10 +856,6 @@ impl KeywordPirDatabase {
             stash_response,
         }
     }
-
-    pub fn process_serialized_query(&self, query: Vec<u8>) -> Vec<u8> {
-        todo!()
-    }
 }
 
 #[cfg(test)]
@@ -945,10 +936,5 @@ mod tests {
         println!("number of potential matches: {}", parsed_response.len());
         println!("potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
         assert!(parsed_response.contains(&(desired_item.leaf_idx, *desired_item.p_key())));
-    }
-
-    #[test]
-    pub fn test_kpir_db_mutations() {
-        todo!()
     }
 }

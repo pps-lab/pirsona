@@ -9,7 +9,6 @@
 //!  ...  
 //!  0   1   2   3 <-- leaf indices, which are equal to node indices of the leaves - 2^h
 
-use std::ffi::OsStr;
 use ark_bn254::Fr;
 use light_poseidon::{Poseidon, PoseidonBytesHasher};
 use rayon::prelude::*;
@@ -209,58 +208,11 @@ impl MerkleTree {
         
         cur_hash == self.tree[0]
     }
-
-    /// TODO: how do I want to make this compatible with also storing other db information?
-    /// I could make it take a file writing buffer instead of a filepath?
-    pub fn from_file(_filepath: &OsStr) -> Self {
-        todo!()
-    }
-
-    pub fn to_file(&self, _filepath: &OsStr) {
-        todo!()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Hex conversion functions by Henry Duke Pickle (ty lol :) )
-    fn parse_hex_char(one: char) -> u8 {
-        if '0' <= one && one <= '9' {
-            (one as u8) - ('0' as u8)
-        } else {
-            (one as u8) - ('a' as u8) + 10
-        }
-    }
-
-    fn parse_byte(first: char, second: char) -> u8 {
-        parse_hex_char(first) * 0x10 + parse_hex_char(second)
-    }
-
-    fn parse_hex_str(str: &str) -> Vec<u8> {
-        str.chars()
-            .collect::<Vec<char>>()
-            .chunks(2)
-            .map(|x| parse_byte(x[0], x[1]))
-            .collect::<Vec<u8>>()
-    }
-
-    #[test]
-    // Checks the merkle hash function against sha256sum. TODO: fix this and figure out what's going on
-    // 0000000000000000000000000000000000000000
-    fn merkle_hash_is_sha256() {
-        println!("{:?}", merkle_hash!(&[0; 32]));
-        assert_eq!(
-            merkle_hash!(&[0; 32]),
-            parse_hex_str("4c7f3da0386523b102328418c28d886bb9dc9c555671884e8fcc9bcba407e819").as_slice() //.iter().rev().collect::<Vec<u8>>().as_slice()
-        );
-
-        assert_eq!(
-            merkle_hash!(&[1; 32], &[2; 32]),
-            [0x2d, 0x1b, 0xe4, 0xdc, 0x51, 0x6e, 0x9a, 0x7d, 0x8f, 0x31, 0x8a, 0xb7, 0x5a, 0x22, 0x91, 0x1e, 0xa1, 0x87, 0x1b, 0xd3, 0x44, 0x3d, 0x7e, 0x12, 0x5c, 0x98, 0x68, 0x76, 0x9e, 0xd1, 0x18, 0x9d]
-        )
-    }
 
     #[test]
     fn merkle_hash_is_poseidon() {

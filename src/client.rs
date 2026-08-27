@@ -60,21 +60,8 @@ impl<'a> TreePirQuery<'a> {
 }
 
 pub type PirResponse = Vec<u8>;
-// pub struct TreePIRResponse{
-//     root_hash: MerkleHash,
-//     sub_database_responses: Vec<PirResponse>
-// }
 pub type TreePirResponse = Vec<PirResponse>;
 
-// pub fn serialize_response(params: Params, response: TreePirResponse) -> Vec<u8> {
-//     todo!()
-// }
-
-// pub fn deserialize_response(params: Params, height: usize, mut data: &[u8]) -> TreePirResponse {
-//     todo!()
-// }
-
-/// TODO: serialization and deserialization
 pub struct KpirQuery<'a> {
     pub param_id: PubParamId,
     pub table_queries: Vec<SpiralQuery<'a>>,
@@ -82,7 +69,6 @@ pub struct KpirQuery<'a> {
 }
 
 #[derive(Clone)]
-/// TODO: serialization and deserialization
 pub struct KpirResponse {
     pub table_responses: Vec<Vec<u8>>,
     pub stash_response: Vec<KpirBits>,
@@ -267,8 +253,6 @@ impl<'a> Client<'a> {
 
         result
     }
-
-    // TODO: serialized versions of get and process kpir response
 }
 
 #[cfg(test)]
@@ -290,10 +274,5 @@ mod test {
         let reserialization = deserialization.serialize();
 
         assert_eq!(serialization, reserialization);
-    }
-
-    #[test]
-    fn check_response_serialization() {
-        todo!()
     }
 }

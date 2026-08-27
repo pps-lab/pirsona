@@ -23,10 +23,6 @@ spiral-rs = {version = "0.2.0", features = ["server"]}
 debug = true
 
 [[bench]]
-name = "tree_pir"
-harness = false
-
-[[bench]]
 name = "database"
 harness = false
 

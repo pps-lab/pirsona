@@ -4,7 +4,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use zk_passkeys::spiral_db_utils::{SpiralDb, get_spiral_mb_params};
 use spiral_rs::client::Client as SpiralClient;
 
-const TEST_SIZES: [usize; 9] = [1, 2, 4, 8, 17, 34, 67, 134, 268];
+const TEST_SIZES: [usize; 11] = [1, 2, 4, 8, 17, 34, 67, 134, 268, 536, 1000];
 
 /// Simulates the time it will take to run a query to a Spiral database of a given size
 fn spiral_db_simulation(c: &mut Criterion) {
