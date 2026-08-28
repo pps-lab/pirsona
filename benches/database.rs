@@ -60,6 +60,7 @@ fn rescaling_heights() -> Vec<usize> {
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
     for height in mutation_heights() {
+        println!("Benchmarking insertions for height {}", height);
         let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
@@ -78,6 +79,7 @@ pub fn insert_credential(c: &mut Criterion) {
 
 pub fn remove_credential(c: &mut Criterion) {
     for height in removal_heights() {
+        println!("Benchmarking removals for height {}", height);
         let max_idx = 1 << height;
         
         let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
@@ -106,6 +108,7 @@ pub fn remove_credential(c: &mut Criterion) {
 
 pub fn rescale_database(c: &mut Criterion) {
     for height in rescaling_heights() {
+        println!("Benchmarking rescaling for height {}", height);
         let max_idx = 1 << height;
         let mut rng = rand::rng();
 
@@ -130,7 +133,7 @@ pub fn rescale_database(c: &mut Criterion) {
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
-    targets = remove_credential//insert_credential, remove_credential
+    targets = insert_credential, remove_credential
 );
 
 // Creating the new databases takes long enough that we perform fewer iterations

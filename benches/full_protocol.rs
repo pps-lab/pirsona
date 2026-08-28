@@ -8,9 +8,9 @@ use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 const TEST_HEIGHT_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
 
 /// Heights to benchmark. Defaults to `TEST_HEIGHT_RANGE`; override with e.g.
-/// `PIR_BENCH_HEIGHTS=24 26`.
+/// `PIR_BENCH_HEIGHTS="24 26"`.
 fn bench_heights() -> Vec<usize> {
-    match std::env::var("BENCH_HEIGHTS") {
+    match std::env::var("PIR_BENCH_HEIGHTS") {
         Ok(spec) => {
             let heights: Vec<usize> = spec
                 .split_whitespace()
