@@ -14,10 +14,52 @@ use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
 const RESCALING_TEST_RANGE: [usize; 4] = [20, 22, 24, 26];
 
+/// Heights to sweep, overridable so a run can be narrowed without editing.
+///
+/// This matters more here than a name filter does. Every height in the list
+/// pays its setup cost inside the loop body, before Criterion's filter is
+/// consulted: `remove_credential` builds a full 2^h database and
+/// `rescale_database` builds two. Restricting the list is the only way to
+/// avoid that work.
+///
+/// ```text
+/// PIR_MUTATION_HEIGHTS="19 20 22 24 26 28" PIR_RESCALING_HEIGHTS="" \
+///     cargo bench --bench database
+/// ```
+///
+/// An empty value means no heights, which skips a group entirely.
+fn heights_from_env(var: &str, default: &[usize]) -> Vec<usize> {
+    match std::env::var(var) {
+        Ok(spec) => spec
+            .split_whitespace()
+            .map(|h| {
+                h.parse()
+                    .unwrap_or_else(|_| panic!("{var} must be whitespace-separated integers"))
+            })
+            .collect(),
+        Err(_) => default.to_vec(),
+    }
+}
+
+fn mutation_heights() -> Vec<usize> {
+    heights_from_env("PIR_MUTATION_HEIGHTS", &MUTATION_TEST_RANGE)
+}
+
+/// Removal has its own knob because it is the expensive half of the group:
+/// insertion starts from an empty tree, removal builds a full 2^h database
+/// first. An insertion-only sweep sets this to empty.
+fn removal_heights() -> Vec<usize> {
+    heights_from_env("PIR_REMOVAL_HEIGHTS", &MUTATION_TEST_RANGE)
+}
+
+fn rescaling_heights() -> Vec<usize> {
+    heights_from_env("PIR_RESCALING_HEIGHTS", &RESCALING_TEST_RANGE)
+}
+
 /// Inserting a credential, without rescaling.
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
-    for height in MUTATION_TEST_RANGE {
+    for height in mutation_heights() {
         let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
@@ -35,7 +77,7 @@ pub fn insert_credential(c: &mut Criterion) {
 }
 
 pub fn remove_credential(c: &mut Criterion) {
-    for height in MUTATION_TEST_RANGE {
+    for height in removal_heights() {
         let max_idx = 1 << height;
         
         let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
@@ -63,7 +105,7 @@ pub fn remove_credential(c: &mut Criterion) {
 }
 
 pub fn rescale_database(c: &mut Criterion) {
-    for height in RESCALING_TEST_RANGE {
+    for height in rescaling_heights() {
         let max_idx = 1 << height;
         let mut rng = rand::rng();
 
