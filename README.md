@@ -12,7 +12,14 @@ python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 
 Note that this should take ~8 hours, and will require a machine with 512 GB of RAM. The python script will automatically handle running the ZK benchmarks and computing the network costs for the protocol. It will also automatically generate some of the key tables from our paper.
 
-
+The version of Noir + the sha library we use have a bug; it can be fixed by running 
+```
+python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+sed -i \
+    's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
+    [folder in which nargo is]/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
+```
+(The first line here is just so that Noir first fetches the library so the file that needs to be changed can be changed)
 
 To run partial benchmarks on a smaller machine, set ``PIR_BENCH_HEIGHTS`` (see below) rather than editing the benches; ``database.rs`` still needs its ranges edited at the top of the file.
 
@@ -62,11 +69,6 @@ Use `--pir-only` to refresh the PIR and public-parameter rows while keeping
 existing ZK measurements, which avoids re-running the prover.
 
 ## Running on AWS cluster:
-
-Connecting:
-```bash
-ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-219-14-11.us-east-2.compute.amazonaws.com
-```
 
 
 ```bash
