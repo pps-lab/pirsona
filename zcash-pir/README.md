@@ -35,6 +35,22 @@ cargo run --release --example frontier     # the tier-split frontier
 python3 scripts/zcash_pir_to_latex.py      # LaTeX tables and PDF figures
 ```
 
+The latency table puts both systems side by side, so the Pirsona half has to be
+measured on the **same machine** -- Criterion's group name embeds rayon's thread
+count, and the script reads one thread count for both halves:
+
+```bash
+cd ..                                              # the root crate
+PIR_BENCH_HEIGHTS=19 cargo bench --bench full_protocol
+cd zcash-pir
+ZCASH_PIR_HEIGHTS=19 cargo bench --bench nullifier_pir
+python3 scripts/zcash_pir_to_latex.py --heights 19
+```
+
+Restrict both height lists to what you intend to measure. Each bench builds the
+database for every height in its list before Criterion's name filter applies,
+so a name filter alone does not save the setup cost.
+
 ## Figures
 
 `scripts/zcash_pir_to_latex.py` writes two PDF figures alongside the tables:
@@ -72,31 +88,44 @@ breakdown needs a complete set of stage measurements.
 
 ## Depth 19, the deployed configuration
 
-Measured on an M5 Pro (15 threads, arm64, so the scalar PIR path — a server
-with AVX-512 will be faster), at full 524,288-leaf occupancy.
+At full 524,288-leaf occupancy, on both machines the sweep was run on. The
+paper's figures use the **m8i** column: the insertion sweep to depth 26 needs
+more memory than a laptop has, and a figure must not mix hosts.
 
-| Insertion stage | Time |
-|---|---|
-| Punctured ranges | 4.2 ms |
-| Leaf commitment | 963 ms |
-| Tree rebuild | 718 ms |
-| Tier 0 export | 12 µs |
-| Tier 1 export | 830 µs |
-| Tier 1 encode | 63 ms |
-| **YPIR precomputation** | **4.98 s** |
-| **Full rebuild** | **≈ 6.7 s** |
-| *Pirsona `add_user`* | *1.26 ms* |
+| Insertion stage | M5 Pro, 15 threads | m8i.24xlarge, 96 threads |
+|---|---|---|
+| Punctured ranges | 4.2 ms | 27 ms |
+| Leaf commitment | 963 ms | 317 ms |
+| Tree rebuild | 718 ms | 236 ms |
+| Tier 0 export | 12 µs | 50 µs |
+| Tier 1 export | 830 µs | 860 µs |
+| Tier 1 encode | 63 ms | 158 ms |
+| **YPIR precomputation** | **4.98 s** | **6.74 s** |
+| **Full rebuild** | **≈ 6.7 s** | **≈ 7.5 s** |
+| *Pirsona `add_user`* | *1.26 ms* | *1.86 ms* |
+
+**The two columns are not a uniform speed multiple, and the ordering flips
+between rows.** The 96-thread Xeon is ~3x faster on the Poseidon-bound stages,
+which parallelise; it is *slower* on every memory-bound one — punctured ranges
+by 6x, Tier 1 encode by 2.5x, and the YPIR precomputation by 35%. At depth 19
+the whole leaf array fits in the M5's cache and streams from main memory on the
+Xeon. Quote a speedup between these machines and you will be wrong in one
+direction or the other depending on which stage you picked.
+
+The full sweep is archived under `AWS Benchmarks/m8i-24x-zcash-insertion/`.
 
 Retrieval is one round trip totalling ≈ 220 ms (Tier 0 search 15 ns, query
 generation 69 ms, server evaluation 144 ms, decode 3.8 ms, subtree rebuild
-4.7 ms) at 1.65 MB per query.
+4.7 ms) at 1.65 MB per query, measured on the M5 Pro — the latency sweep was
+run there for both systems, so those figures are internally consistent even
+though they do not share a host with the insertion sweep.
 
 ## What is excluded from the timings, and why
 
 - **Tier 0 search is excluded from the steady-state latency total.** The
   payload is downloaded once and cached, so a returning client never pays it
   again. It is reported separately and counted in `Cold Start (MB)`.
-- **The `row_local_update` figure (302 µs) is an aspirational floor, not this
+- **The `row_local_update` figure (545 µs at depth 19) is an aspirational floor, not this
   design's floor**, and appears as a table footnote only, never as a bar. It
   presumes an incremental PIR hint update, which no implementation in this
   family provides and whose soundness under YPIR's negacyclic-`A` preprocessing
@@ -145,10 +174,28 @@ digests:
 
 - **Occupancy matters and is reported both ways.** The Ironwood pool holds
   ~31,000 nullifiers against a 524,288-leaf capacity. Stages that scale with
-  occupancy collapse — leaf commitment falls from 963 ms to 31 ms, tree rebuild
-  from 718 ms to 25 ms — while the YPIR precomputation is capacity-driven and
+  occupancy collapse — leaf commitment falls from 317 ms to 10 ms, tree rebuild
+  from 236 ms to 9.6 ms — while the YPIR precomputation is capacity-driven and
   does not move. At real occupancy the precomputation is essentially the entire
   insertion cost. Quoting one number without saying which would mislead.
+- **The latency table is compute only; no byte crosses a wire.** Read it
+  alongside the communication numbers, which run the other way. At depth 19
+  Zcash finishes its online path in roughly a quarter of Pirsona's time but
+  sends 1.7 MB per query against Pirsona's 0.72 MB, almost all of it the CDKS
+  packing key that YPIR re-sends on every request because it keeps no client
+  state. On a constrained uplink that gap closes, and Pirsona additionally pays
+  a second sequential round trip that its total does not show. Neither figure
+  alone settles which is faster in the field.
+- **Zcash buys its fast online path with its slow offline one.** The server
+  evaluation is quick because the SimplePIR hint is precomputed; that
+  precomputation is the dominant term in the insertion table. The two results
+  are the same trade seen from opposite ends and should be quoted together.
+- **Pirsona's depth-19 parameters are our choice, not the authors'.** Neither
+  `get_spiral_treepir_params` nor `get_cuckoo_params` covered height 19, which
+  is Valar's evaluation point rather than one Pirsona's parameter search
+  targeted. The Spiral preset continues the existing doubling progression
+  (2 MB, against 4 MB at height 20) and the cuckoo table halves; both pass the
+  repository's own `compatible_params` check, but they were not tuned.
 - **The two systems prove different predicates.** Zcash proves *non-membership*
   of a nullifier; Pirsona proves *presence* of a credential. The retrieval
   mechanism is the comparable part, not the feature set.

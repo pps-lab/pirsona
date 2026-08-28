@@ -30,26 +30,7 @@ python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)" --precompiled-zk
 
 ## Server benchmark configuration
 
-Three settings change how fast the server answers a PIR query. None of them
-change the protocol, the parameters, or any message on the wire, so the network
-costs are identical either way. Leave any of them out and the numbers get worse,
-in one case silently.
-
-### `RUSTFLAGS="-C target-cpu=native"`
-
-`spiral-rs` gates its vectorised NTT and polynomial routines behind
-`#[cfg(target_feature = "avx2")]`, which is a **compile-time** check. The default
-`x86_64-unknown-linux-gnu` target enables only SSE2, so a plain `cargo bench`
-takes the scalar fallback on every one of them.
-
-Worth 1.7x on both PIR evaluations at `h = 20`, falling to about 1.1x at
-`h = 28` — the gain shrinks as the tree grows because
-`multiply_reg_by_database`, which dominates at large `h`, has no vector path at
-all. It also cuts client-side public parameter generation by about 1.3x.
-
-Use a named target such as `-C target-cpu=x86-64-v4` instead if the machine that
-builds is not the machine that runs.
-
+Setting `RUSTFLAGS="-C target-cpu=native"` when running the benchmarks takes advantage of vectorized instructions (e.g., Spiral's NTT).
 
 ### `--cores` when generating the tables
 
