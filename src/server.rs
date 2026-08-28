@@ -143,7 +143,6 @@ mod tests {
 
     /// Inserts 100 items into the server one-by-one, then checks that
     /// every 20th (for performance reasons) element can be retrieved correctly
-    /// This test is quite slow (~20 minutes)
     #[test]
     fn test_server_insertions() {
         let height = 20;
@@ -154,38 +153,35 @@ mod tests {
         // Generates random credentials
         for _ in 0..size {
             let cred_id = Vec::from(rng.random::<[u8; 64]>());
-            let public_key = rng.random::<PublicKey>();
+            let mut public_key = rng.random::<PublicKey>();
+            public_key[32] &= 1; // y-coordinate should only have one bit.
             users.push((cred_id, public_key));
         }
 
         let mut server = Server::new(height);
-        for user in &users {
-            let (cred_id, public_key) = user;
+        for (cred_id, public_key) in &users {
             server.add_user(cred_id.clone(), public_key.clone());
         }
 
         println!("Finished adding users to the server");
 
-        let height = 20;
-        let kpir_params = get_spiral_kpir_params(height);
-        let mut kpir_client = Client::init(&kpir_params, height);
-
-        let treepir_params = get_spiral_treepir_params(height);
-        let mut treepir_client = Client::init(&treepir_params, height);
-
         for (leaf_idx, (cred_id, public_key)) in users.iter().enumerate().step_by(20) {
-            let kpir_query = kpir_client.make_kpir_query(cred_id.clone());
+            let params = get_spiral_kpir_params(height);
+            let mut client = Client::init(&params, height);
+
+            let kpir_query = client.make_kpir_query(cred_id.clone());
             let server_kpir_response = server.process_keyword_pir_request(&kpir_query);
-            let potential_indices = kpir_client.process_kpir_response(server_kpir_response);
+            let potential_indices = client.process_kpir_response(server_kpir_response);
+
             assert!(
                 potential_indices.contains(&(leaf_idx, *public_key)),
                 "kpir failed to retrieve the correct leaf index for credential {}",
                 leaf_idx
             );
 
-            let treepir_query = treepir_client.make_treepir_query(leaf_idx);
+            let treepir_query = client.make_treepir_query(leaf_idx);
             let server_treepir_response = server.process_tree_pir_request(&treepir_query);
-            let potential_path = treepir_client.process_treepir_response(server_treepir_response);
+            let potential_path = client.process_treepir_response(server_treepir_response);
             assert!(
                 server
                     .tree_db
