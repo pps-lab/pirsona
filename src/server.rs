@@ -124,6 +124,10 @@ impl Server {
     ) -> bool {
         self.tree_db.valid_path(path, public_key, leaf_idx)
     }
+
+    pub fn get_height(&self) -> usize {
+        self.tree_db.get_height()
+    }
 }
 
 #[cfg(test)]

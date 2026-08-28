@@ -12,7 +12,7 @@ use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
 const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
-const RESCALING_TEST_RANGE: [usize; 4] = [20, 22, 24, 26];
+const RESCALING_TEST_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
 
 /// Heights to sweep, overridable so a run can be narrowed without editing.
 ///
@@ -106,10 +106,10 @@ pub fn remove_credential(c: &mut Criterion) {
     }
 }
 
+/// Measures the cost of rescaling to a database with the given height
 pub fn rescale_database(c: &mut Criterion) {
     for height in rescaling_heights() {
-        println!("Benchmarking rescaling for height {}", height);
-        let max_idx = 1 << height;
+        let max_idx = 1 << (height-1);
         let mut rng = rand::rng();
 
         c.bench_function(&format!("database rescaling height {}", height), |b| {
