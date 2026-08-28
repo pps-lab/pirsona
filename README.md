@@ -1,56 +1,45 @@
 # Pirsona: Privacy-Preserving User Presence Verification for the Web
 
-On a computer which already has Rust, Noir (version 1.0.0-beta.5), and npm installed, to run all benchmarks and generate the figures seen in the paper, run:
+## Abstract
 
-```bash
-export RUSTFLAGS="-C target-cpu=native"
-cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-cargo bench --package zk-passkeys --features parallel-query --bench database
-(cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
-```
+CAPTCHAs have been the primary defence against automated abuse on the web for the past decade,
+but advances in AI are rapidly eroding their effectiveness as machines become increasingly capable of solving them.
+Client-side trusted hardware offers a promising alternative, in which an authenticator provides cryptographic evidence that a physical user interaction occurred.
+However, using attestation directly for repeated presence checks undermines unlinkability, because attestation can expose device-specific information that links users across sessions.
+We present Pirsona, a system that decouples one-time credential attestation from subsequent user-presence checks. At enrollment, the server verifies an attestation once and adds the corresponding public key to an accumulator. To demonstrate presence, a client proves in zero knowledge that it holds an authenticator signature on a fresh challenge under a key contained in the accumulator, without revealing which key. 
+To support stateless browser clients, Pirsona needs to privately retrieve their public key and a fresh membership witness from the large, dynamic credential set for every presence check.
+We formalize this requirement as keyed blind witness retrieval and construct an efficient two-round protocol for dynamic Merkle-tree accumulators that combines keyword private information retrieval with private Merkle-path retrieval, while supporting incremental insertion without globally re-encoding the database.
+Pirsona is compatible with standard WebAuthn authentication as well as alternative attestation mechanisms. Our evaluation shows that, even with stateless clients and credential sets containing hundreds of millions of entries, a presence check completes in 4.2 s and insertion takes 3.1 ms.
 
-Note that this should take ~8 hours, and will require a machine with 512 GB of RAM. The python script will automatically handle running the ZK benchmarks and computing the network costs for the protocol. It will also automatically generate some of the key tables from our paper.
+## Artifact Contents
 
-The version of Noir + the sha library we use have a bug; it can be fixed by running 
-```
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
-sed -i \
-    's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
-    [folder in which nargo is]/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
-```
-(The first line here is just so that Noir first fetches the library so the file that needs to be changed can be changed)
+PIR and database design:
+- [src](./src/) Source code for our implementation of the PIR and database management of Pirsona. Contains a [re-implementation of TreePIR](./src/tree_pir.rs).
+- [benches](./benchmarks/) Benchmarks for our PIR circuit, insertions, removals, and rescaling.
 
-To run partial benchmarks on a smaller machine, set ``PIR_BENCH_HEIGHTS`` (see below) rather than editing the benches; ``database.rs`` still needs its ranges edited at the top of the file.
+Zero-Knowledge Proofs:
 
-If Nargo isn't installed, the last line can be replaced with
-```bash
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)" --precompiled-zk
-```
+- [accumulator-circuit](./accumulator-circuit/)
+- [circuits](./circuits/)
+- []
 
-## Server benchmark configuration
 
-Setting `RUSTFLAGS="-C target-cpu=native"` when running the benchmarks takes advantage of vectorized instructions (e.g., Spiral's NTT).
+Comparison to ZCash:
+- [zcash-pir](./zcash-pir/)
 
-### `--cores` when generating the tables
+Utilities: 
+- [scripts](./scripts/)
 
-Criterion names its groups `full_protocol_h_<height>_c_<cores>`, so
-`full_protocol_to_latex.py` has to be told the core count of the machine the
-results came from; it defaults to 128. **Getting this wrong is silent** — the
-script finds no matching directory and writes a table of empty cells rather than
-failing. It warns about a fully blank row, but pass `--cores` and check the
-output:
+## Building
 
-```bash
-python3 ./scripts/full_protocol_to_latex.py --cores 384
-python3 ./scripts/full_protocol_to_latex.py --cores 384 --criterion-dir /path/to/criterion
-```
+### Hardware Requirements
 
-Use `--pir-only` to refresh the PIR and public-parameter rows while keeping
-existing ZK measurements, which avoids re-running the prover.
+A machine with AVX512 is required to run these benchmarks. To reproduce the key figures from our paper for up to 2^28 users, you will need 512GB of RAM.
 
-## Running on AWS cluster:
 
+### Setup
+
+Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
 
 ```bash
 sudo yum install git -y
@@ -61,22 +50,62 @@ curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
 source ~/.bashrc
 noirup -v 1.0.0-beta.5
 source ~/.bashrc
+```
 
-git clone [repo name]
-cd zk-passkeys/
-git checkout zk_proof
+To retrieve our code download our code from [https://anonymous.4open.science/r/zk-passkeys-E902/](https://anonymous.4open.science/r/zk-passkeys-E902/) and unzip it. This can be done by running
+
+```bash
+curl -fL \
+  "https://anonymous.4open.science/api/repo/zk-passkeys-E902/zip" \
+  -o zk-passkeys.zip
+unzip zk-passkeys.zip -d zk-passkeys
+cd zk-passkeys
+```
+
+To fix the Noir bug from this version, run
+```bash
 (cd benchmarks; npm ci)
-
-export RUSTFLAGS="-C target-cpu=native"
-
-date
-cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-date
-cargo bench --package zk-passkeys --features parallel-query --bench database
-date
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 sed -i \
     's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
     /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
+source ~/.bashrc
+```
+
+### Running
+
+To reproduce all key figures from our paper, from the zk-passkeys directory run
+
+```bash
+export RUSTFLAGS="-C target-cpu=native"
+cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+cargo bench --package zk-passkeys --features parallel-query --bench database
+(cd benchmarks; npm ci)
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+```
+
+The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.
+
+
+If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by setting the following environment variables before running the benches:
+```bash
+PIR_BENCH_HEIGHTS=20
+```
+Where PIR_BENCH_HEIGHTS is the list of sizes to test
+
+
+To run partial benchmarks on a smaller machine, set ``PIR_BENCH_HEIGHTS`` (see below) rather than editing the benches; ``database.rs`` still needs its ranges edited at the top of the file.
+
+If Nargo isn't installed, the last line can be replaced with
+```bash
+python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)" --precompiled-zk
+```
+
+
+## Running on AWS cluster:
+
+```bash
+git clone [repo name]
+cd zk-passkeys/
+git checkout zk_proof
 ```

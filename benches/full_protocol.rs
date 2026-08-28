@@ -8,19 +8,17 @@ use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 const TEST_HEIGHT_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
 
 /// Heights to benchmark. Defaults to `TEST_HEIGHT_RANGE`; override with e.g.
-/// `PIR_BENCH_HEIGHTS=24,26`. The database for every height in the list is built
-/// before Criterion's name filter applies, so restricting the list is the only
-/// way to avoid paying for heights you are not measuring.
+/// `PIR_BENCH_HEIGHTS=24 26`.
 fn bench_heights() -> Vec<usize> {
-    match std::env::var("PIR_BENCH_HEIGHTS") {
+    match std::env::var("BENCH_HEIGHTS") {
         Ok(spec) => {
             let heights: Vec<usize> = spec
-                .split(',')
+                .split_whitespace()
                 .filter_map(|h| h.trim().parse().ok())
                 .collect();
             assert!(
                 !heights.is_empty(),
-                "PIR_BENCH_HEIGHTS was set to {spec:?} but parsed to no heights"
+                "BENCH_HEIGHTS was set to {spec:?} but parsed to no heights"
             );
             heights
         }
