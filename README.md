@@ -36,10 +36,9 @@ Utilities:
 
 A machine with AVX512 is required to run these benchmarks. To reproduce the key figures from our paper for up to 2^28 users, you will need 512GB of RAM.
 
-
 ### Setup
 
-Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
+Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix for sha256), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
 
 ```bash
 sudo yum install git -y
@@ -52,7 +51,7 @@ noirup -v 1.0.0-beta.5
 source ~/.bashrc
 ```
 
-To retrieve our code download our code from [https://anonymous.4open.science/r/zk-passkeys-E902/](https://anonymous.4open.science/r/zk-passkeys-E902/) and unzip it. This can be done by running
+To retrieve our codebase, download our code from [https://anonymous.4open.science/r/zk-passkeys-E902/](https://anonymous.4open.science/r/zk-passkeys-E902/) and unzip it. This can be done by running
 
 ```bash
 curl -fL \
@@ -87,25 +86,12 @@ python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.
 
 
-If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by setting the following environment variables before running the benches:
+If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax:
 ```bash
-PIR_BENCH_HEIGHTS=20
+export RUSTFLAGS="-C target-cpu=native"
+PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench database
+(cd benchmarks; npm ci)
+python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 ```
-Where PIR_BENCH_HEIGHTS is the list of sizes to test
-
-
-To run partial benchmarks on a smaller machine, set ``PIR_BENCH_HEIGHTS`` (see below) rather than editing the benches; ``database.rs`` still needs its ranges edited at the top of the file.
-
-If Nargo isn't installed, the last line can be replaced with
-```bash
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)" --precompiled-zk
-```
-
-
-## Running on AWS cluster:
-
-```bash
-git clone [repo name]
-cd zk-passkeys/
-git checkout zk_proof
-```
+Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...
