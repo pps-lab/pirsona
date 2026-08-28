@@ -581,7 +581,7 @@ use crate::{
 
         /// Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
         fn gen_sub_databases(&mut self) {
-            self.sub_databases = Vec::with_capacity(self.tree.get_height());
+            self.sub_databases.clear();
 
             let tree_vec: &Vec<[u8; 32]> = self.tree.get_tree_vec();
             let height = self.tree.get_height();

@@ -727,6 +727,8 @@ impl KeywordPirDatabase {
 
     /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
+        self.sub_databases.clear();
+
         // Collects the updates by sub-database
         let num_tables = self.cuckoo_map.params.num_tables;
         let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(num_tables);
