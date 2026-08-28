@@ -33,13 +33,37 @@ REBUILD_STAGES = (
     ("Tier 1 Export (ms)", "tier1_export"),
 )
 
-RETRIEVAL_PHASES = (
-    ("Tier 0 Search (ms)", "tier0_search"),
+# Retrieval phases of each system, in protocol order. The two blocks line up
+# role by role -- query generation, server evaluation, response extraction --
+# except that each Pirsona role appears twice, once per round trip.
+#
+# Rows marked with a star are excluded from the online total. They are the
+# per-client one-off each design pays before its first query and never again:
+# Zcash caches the Tier 0 payload, Pirsona reuses its Spiral public parameters
+# across logins. Counting either against a steady-state query would flatter the
+# other system.
+ZCASH_PHASES = (
+    ("Tier 0 Search (ms)$^\\ast$", "tier0_search"),
     ("PIR Query (ms)", "ypir_query_gen"),
     ("PIR Eval (ms)", "ypir_server_eval"),
     ("PIR Extract (ms)", "ypir_decode"),
     ("Subtree Rebuild (ms)", "subtree_rebuild"),
 )
+
+PIRSONA_PHASES = (
+    ("Public Parameters (ms)$^\\ast$", "pub_param_generation"),
+    ("KPIR Query (ms)", "kpir_query_generation"),
+    ("KPIR Eval (ms)", "kpir_server_evaluation"),
+    ("KPIR Extract (ms)", "kpir_response_processing"),
+    ("TreePIR Query (ms)", "treepir_query_generation"),
+    ("TreePIR Eval (ms)", "treepir_server_evaluation"),
+    ("TreePIR Extract (ms)", "treepir_response_processing"),
+)
+
+# Benchmarks summed into each system's online total: everything above minus the
+# starred amortized row.
+ZCASH_ONLINE = tuple(b for _, b in ZCASH_PHASES if b != "tier0_search")
+PIRSONA_ONLINE = tuple(b for _, b in PIRSONA_PHASES if b != "pub_param_generation")
 
 NETWORK_ROWS = (
     ("Tier 0 Broadcast (MB)", "tier0"),
@@ -68,6 +92,18 @@ def format_ms(value: Optional[float]) -> str:
     decimal_places = 1 - math.floor(math.log10(abs(value)))
     rounded = round(value, decimal_places)
     return f"{rounded:.{max(0, decimal_places)}f}"
+
+
+def format_ms_floor(value: Optional[float]) -> str:
+    """As `format_ms`, but collapses anything under 10 us to a bound.
+
+    Two significant figures on a 15 ns binary search renders as "0.000015",
+    which reads as a typo next to a 300 ms column and carries no information
+    the bound does not.
+    """
+    if value is not None and 0 < value < 0.01:
+        return "$<$0.01"
+    return format_ms(value)
 
 
 def render_row(label: str, values: list[str]) -> str:
@@ -224,47 +260,87 @@ def render_insertion_table(
     )
 
 
-def render_latency_table(criterion_dir: Path, cores: int, heights: tuple[int, ...]) -> str:
-    def phase(bench: str) -> list[str]:
-        values = []
-        for height in heights:
-            estimate = criterion_mean(
-                criterion_dir
-                / f"zcash_pir_h_{height}_c_{cores}"
-                / bench
-                / "new"
-                / "estimates.json"
-            )
-            values.append(format_ms(None if estimate is None else estimate / 1_000_000))
-        return values
+def render_latency_table(
+    criterion_dir: Path,
+    pirsona_dir: Path,
+    cores: int,
+    heights: tuple[int, ...],
+) -> str:
+    """Retrieval latency of both systems, phase by phase, in one table.
 
-    rows = [render_row(label, phase(bench)) for label, bench in RETRIEVAL_PHASES]
+    The two blocks are directly comparable because they end at the same place:
+    a verified authentication path in the client's hands. What differs is how
+    many round trips it took to get there, which the totals do not show and the
+    caption has to.
+    """
 
-    totals = []
-    for height in heights:
-        # Tier 0 search is excluded: the payload is cached across queries.
-        parts = [
-            criterion_mean(
-                criterion_dir
-                / f"zcash_pir_h_{height}_c_{cores}"
-                / bench
-                / "new"
-                / "estimates.json"
-            )
-            for _, bench in RETRIEVAL_PHASES
-        ]
-        totals.append(
-            "" if any(p is None for p in parts) else format_ms(sum(parts) / 1_000_000)
+    def zcash_ms(height: int, bench: str) -> Optional[float]:
+        estimate = criterion_mean(
+            criterion_dir
+            / f"zcash_pir_h_{height}_c_{cores}"
+            / bench
+            / "new"
+            / "estimates.json"
         )
+        return None if estimate is None else estimate / 1_000_000
+
+    def pirsona_ms(height: int, bench: str) -> Optional[float]:
+        estimate = criterion_mean(
+            pirsona_dir
+            / f"full_protocol_h_{height}_c_{cores}"
+            / bench
+            / "new"
+            / "estimates.json"
+        )
+        return None if estimate is None else estimate / 1_000_000
+
+    def block(phases, reader, online: tuple[str, ...], total_label: str) -> list[str]:
+        rows = [
+            render_row(label, [format_ms_floor(reader(h, bench)) for h in heights])
+            for label, bench in phases
+        ]
+        totals = []
+        for height in heights:
+            parts = [reader(height, bench) for bench in online]
+            totals.append("" if any(p is None for p in parts) else format_ms(sum(parts)))
+        rows.append("        \\hline")
+        rows.append(render_row(total_label, totals))
+        return rows
+
+    if not any(
+        (pirsona_dir / f"full_protocol_h_{h}_c_{cores}").is_dir() for h in heights
+    ):
+        available = sorted(p.name for p in pirsona_dir.glob("full_protocol_h_*_c_*"))
+        print(
+            f"  warning: no Pirsona latency group at {cores} threads; the "
+            f"comparison block will be empty. Present: {available}"
+        )
+
+    rows = block(ZCASH_PHASES, zcash_ms, ZCASH_ONLINE, "Zcash Online Total (ms)")
     rows.append("        \\hline")
-    rows.append(render_row("Total Latency (ms)", totals))
+    rows.append("        \\hline")
+    rows.extend(
+        block(
+            PIRSONA_PHASES,
+            pirsona_ms,
+            PIRSONA_ONLINE,
+            r"\oursystem Online Total (ms)",
+        )
+    )
 
     return figure(
         "\n".join(rows),
-        "Retrieval latency of the Zcash nullifier-PIR architecture. A single "
-        "round trip: the row is located by plaintext binary search over Tier 0, "
-        "so no keyword-PIR step is needed, and one query returns an entire "
-        "subtree block which the client rehashes locally.",
+        "Retrieval latency, both systems on the same machine. Each block ends "
+        "with a verified authentication path at the client. Zcash needs a "
+        "single round trip: the row is located by plaintext binary search over "
+        "Tier 0, so there is no keyword-PIR step, and one query returns a whole "
+        "subtree block, which the client then rehashes locally. \\oursystem "
+        "needs two strictly sequential round trips, because the TreePIR query "
+        "index is whatever the keyword-PIR response returns; its totals "
+        "therefore understate wall-clock latency by one extra network "
+        "round trip. $^\\ast$ Per-client one-off, excluded from the online "
+        "total: the Tier 0 payload is cached across queries, and \\oursystem's "
+        "Spiral public parameters are reused across logins.",
         "fig:zcash-pir-latency",
         heights,
     )
@@ -340,6 +416,15 @@ COMPARISON_SERIES = (
 )
 
 
+# The head-to-head latency figure. Same colours as the insertion comparison --
+# Zcash vermillion, Pirsona blue -- so a reader who has seen one figure reads
+# the other without consulting the legend again.
+LATENCY_SERIES = (
+    ("Zcash nullifier PIR", ps.VERMILLION, "Zcash Online Total (ms)"),
+    ("Pirsona", ps.BLUE, r"\oursystem Online Total (ms)"),
+)
+
+
 def table_rows(table: str, heights: tuple[int, ...]) -> dict[str, list[Optional[float]]]:
     """Parses a rendered table back into floats, so figures can be redrawn
     without re-running benchmarks. Non-numeric cells become None."""
@@ -399,6 +484,16 @@ def compact_ms(value: float) -> str:
     return format_ms(value)
 
 
+def compact_duration(milliseconds: float) -> str:
+    """A latency with its unit, in whichever of ms or s reads better.
+
+    "1.79k ms" is not a unit anyone writes; past a second, say seconds.
+    """
+    if milliseconds >= 1000:
+        return f"{milliseconds / 1000:.3g} s"
+    return f"{milliseconds:.3g} ms"
+
+
 def format_seconds(value: float) -> str:
     """A duration in the largest unit that keeps it readable."""
     if value < 60:
@@ -455,8 +550,8 @@ def _breakdown_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
 def _comparison_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
     """Log-scale comparison against Pirsona's incremental insert.
 
-    A linear axis is useless here: the two quantities differ by more than three
-    orders of magnitude, so the Pirsona bar would be invisible.
+    A linear axis is useless here: the two quantities differ by up to 64,000x,
+    so the Pirsona bars come out sub-pixel and are not drawn at all.
     """
     series = []
     for name, colour, label in COMPARISON_SERIES:
@@ -493,6 +588,167 @@ def _comparison_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
         legend_loc="above",
     )
     return ps.save(fig, out_dir / "zcash_pir_insertion_comparison", formats)[0]
+
+
+# The same four roles on both sides of the protocol, so the stacks compare.
+# Each Pirsona role is the sum of its keyword-PIR and TreePIR halves, because
+# it performs every role twice -- once per round trip. Client post-processing
+# exists only on the Zcash side: rebuilding the subtree out of the fetched
+# block is the work it does instead of a second round trip.
+LATENCY_ROLES = (
+    ("Query generation", ("PIR Query (ms)",), ("KPIR Query (ms)", "TreePIR Query (ms)")),
+    ("Server evaluation", ("PIR Eval (ms)",), ("KPIR Eval (ms)", "TreePIR Eval (ms)")),
+    (
+        "Response extraction",
+        ("PIR Extract (ms)",),
+        ("KPIR Extract (ms)", "TreePIR Extract (ms)"),
+    ),
+    ("Client post-processing", ("Subtree Rebuild (ms)",), ()),
+)
+
+
+def _role_breakdown_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
+    """Where each system's latency goes, role by role.
+
+    The totals figure says Zcash is faster; this says why. Both systems are
+    broken into the same four roles, so the comparison is like for like -- and
+    the one row that exists on only one side, client post-processing, is the
+    price Zcash pays for needing a single round trip.
+    """
+
+    def total(labels, index) -> Optional[float]:
+        values = []
+        for label in labels:
+            try:
+                values.append(row_milliseconds(rows, label)[index])
+            except ValueError:
+                return None
+        if any(v is None for v in values):
+            return None
+        return sum(values)
+
+    keep = [
+        i
+        for i in range(len(heights))
+        if all(
+            total(zc, i) is not None and (not pr or total(pr, i) is not None)
+            for _, zc, pr in LATENCY_ROLES
+        )
+    ]
+    if not keep:
+        return None
+
+    # Segment shares come from the per-phase rows, but the printed total comes
+    # from the table's own total row. Those rows are rounded to two significant
+    # figures before this function sees them, so re-adding the segments drifts
+    # from the table by a percent or so -- and a figure that disagrees with the
+    # table printed beside it costs more trust than the drift is worth.
+    def stated_total(label: str, index: int) -> Optional[float]:
+        try:
+            return row_milliseconds(rows, label)[index]
+        except ValueError:
+            return None
+
+    categories, columns, stated = [], [], []
+    for i in keep:
+        categories.append(f"{heights[i]}\nZcash")
+        columns.append([total(zc, i) or 0.0 for _, zc, _ in LATENCY_ROLES])
+        stated.append(stated_total(LATENCY_SERIES[0][2], i))
+        categories.append(f"{heights[i]}\nPirsona")
+        columns.append([(total(pr, i) or 0.0) if pr else 0.0 for _, _, pr in LATENCY_ROLES])
+        stated.append(stated_total(LATENCY_SERIES[1][2], i))
+
+    shades = ps.sequential(len(LATENCY_ROLES))
+    series = [
+        (name, shades[k], [col[k] for col in columns])
+        for k, (name, _, _) in enumerate(LATENCY_ROLES)
+    ]
+    totals = [
+        summed if quoted is None else quoted
+        for summed, quoted in zip((sum(col) for col in columns), stated)
+    ]
+
+    # Shares, not milliseconds. Server evaluation is 65-99% of every bar, so on
+    # an absolute axis the other three roles are invisible slivers and the
+    # figure degenerates into a redundant copy of the totals plot. The absolute
+    # total sits above each bar; the composition is what this one is for.
+    fig, ax = ps.figure(width="onehalf", aspect=0.5)
+    ps.stacked_bars(
+        ax,
+        categories,
+        series,
+        total_labels=[compact_duration(t) for t in totals],
+        normalize=True,
+    )
+    ax.set_ylim(top=112)
+    ps.finish(
+        ax,
+        ylabel="Share of retrieval latency (%)",
+        legend_loc="below",
+        legend_cols=4,
+        reverse=True,
+    )
+    return ps.save(fig, out_dir / "zcash_pir_latency_breakdown", formats)[0]
+
+
+def _latency_figure(rows, heights, out_dir: Path, formats) -> Optional[Path]:
+    """Online retrieval latency of both systems against tree height.
+
+    Deliberately a linear axis, unlike the insertion comparison. There the two
+    quantities differ by three orders of magnitude and a linear axis hides one
+    of them; here they differ by about 4x and the point of the figure is that
+    the gap *widens* with height. A log axis would render that widening as two
+    near-parallel lines and throw away the finding.
+    """
+    series = []
+    for name, colour, label in LATENCY_SERIES:
+        try:
+            series.append((name, colour, row_milliseconds(rows, label)))
+        except ValueError:
+            series.append((name, colour, [None] * len(heights)))
+
+    keep = [i for i in range(len(heights)) if all(vs[i] is not None for _, _, vs in series)]
+    if not keep:
+        return None
+
+    subset = [(name, colour, [vs[i] for i in keep]) for name, colour, vs in series]
+    annotations = [[compact_ms(v) for v in vs] for _, _, vs in subset]
+
+    fig, ax = ps.figure(width="single", aspect=0.72)
+    ps.grouped_bars(
+        ax,
+        [str(heights[i]) for i in keep],
+        subset,
+        annotations=annotations,
+    )
+    top = max(v for _, _, vs in subset for v in vs)
+    ax.set_ylim(top=top * 1.22)  # Headroom for the value labels.
+    ps.finish(
+        ax,
+        xlabel="Tree height $h$",
+        ylabel="Online retrieval latency (ms)",
+        legend_loc="above",
+    )
+    return ps.save(fig, out_dir / "zcash_pir_latency_comparison", formats)[0]
+
+
+def write_latency_figure(
+    table: str,
+    heights: tuple[int, ...],
+    out_dir: Path,
+    formats: tuple[str, ...] = ("pdf",),
+) -> None:
+    """Writes the latency figures from the rendered LaTeX table."""
+    rows = table_rows(table, heights)
+    written = [
+        _latency_figure(rows, heights, out_dir, formats),
+        _role_breakdown_figure(rows, heights, out_dir, formats),
+    ]
+    if not any(written):
+        print("No height has both systems measured yet; skipped the latency figures.")
+    for path in written:
+        if path is not None:
+            print(f"Wrote {path}")
 
 
 def write_figures(
@@ -542,6 +798,19 @@ def main() -> None:
         default=list(DEFAULT_HEIGHTS),
         help="tree heights to tabulate",
     )
+    parser.add_argument(
+        "--insertion-heights",
+        type=int,
+        nargs="+",
+        default=None,
+        help=(
+            "heights for the insertion table and its figures; defaults to "
+            "--heights. Split them when the two results were measured over "
+            "different sweeps -- a height with latency but no rebuild data "
+            "would otherwise enter the comparison figure as a lone Pirsona "
+            "bar, which reads as Zcash having no insertion cost there"
+        ),
+    )
     parser.add_argument("--out-dir", type=Path, default=CRATE_ROOT / "scripts")
     parser.add_argument(
         "--skip-network",
@@ -566,6 +835,7 @@ def main() -> None:
     args = parser.parse_args()
 
     heights = tuple(args.heights)
+    insertion_heights = tuple(args.insertion_heights or args.heights)
     formats = ("pdf", "png") if args.png else ("pdf",)
     cores = args.cores
     if cores is None:
@@ -585,24 +855,38 @@ def main() -> None:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     insertion_path = args.out_dir / "zcash_pir_insertion.tex"
+    latency_path = args.out_dir / "zcash_pir_latency.tex"
 
     if args.figures_from_tables:
         if not insertion_path.is_file():
             raise SystemExit(f"{insertion_path} does not exist; run without --figures-from-tables first")
         write_figures(
-            insertion_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
+            insertion_path.read_text(encoding="utf-8"),
+            insertion_heights,
+            args.out_dir,
+            formats,
         )
+        if latency_path.is_file():
+            write_latency_figure(
+                latency_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
+            )
         return
 
     insertion_path.write_text(
-        render_insertion_table(args.criterion_dir, args.pirsona_criterion_dir, heights) + "\n",
+        render_insertion_table(
+            args.criterion_dir, args.pirsona_criterion_dir, insertion_heights
+        )
+        + "\n",
         encoding="utf-8",
     )
     print(f"Wrote {insertion_path}")
 
-    latency_path = args.out_dir / "zcash_pir_latency.tex"
     latency_path.write_text(
-        render_latency_table(args.criterion_dir, cores, heights) + "\n", encoding="utf-8"
+        render_latency_table(
+            args.criterion_dir, args.pirsona_criterion_dir, cores, heights
+        )
+        + "\n",
+        encoding="utf-8",
     )
     print(f"Wrote {latency_path}")
 
@@ -615,7 +899,13 @@ def main() -> None:
 
     if not args.skip_figures:
         write_figures(
-            insertion_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
+            insertion_path.read_text(encoding="utf-8"),
+            insertion_heights,
+            args.out_dir,
+            formats,
+        )
+        write_latency_figure(
+            latency_path.read_text(encoding="utf-8"), heights, args.out_dir, formats
         )
 
 

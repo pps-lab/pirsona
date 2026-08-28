@@ -235,7 +235,7 @@ mod tests {
             response_bits.div_ceil(64) * size_of::<u64>()
         }
 
-        for height in [20, 22, 24, 26, 28] {
+        for height in [19, 20, 22, 24, 26, 28] {
             let params = get_spiral_treepir_params(height);
             let cuckoo_params = get_cuckoo_params(height);
             let spiral_query_bytes = params.query_bytes();
