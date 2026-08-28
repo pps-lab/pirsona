@@ -90,7 +90,7 @@ If using a machine with under 512GB of RAM, you can reproduce the results for ou
 ```bash
 export RUSTFLAGS="-C target-cpu=native"
 PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench database
+PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_SMALL="20 22" PIR_RESCALING_HEIGHTS_LARGE="26" cargo bench --package zk-passkeys --features parallel-query --bench database
 (cd benchmarks; npm ci)
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 ```
