@@ -12,7 +12,8 @@ use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
 const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
-const RESCALING_TEST_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
+const RESCALING_SMALL_TEST_RANGE: [usize; 3] = [20, 22, 24];
+const RESCALING_LARGE_TEST_RANGE: [usize; 2] = [26, 28];
 
 /// Heights to sweep, overridable so a run can be narrowed without editing.
 ///
@@ -52,8 +53,13 @@ fn removal_heights() -> Vec<usize> {
     heights_from_env("PIR_REMOVAL_HEIGHTS", &MUTATION_TEST_RANGE)
 }
 
-fn rescaling_heights() -> Vec<usize> {
-    heights_from_env("PIR_RESCALING_HEIGHTS", &RESCALING_TEST_RANGE)
+fn rescaling_heights_small() -> Vec<usize> {
+    heights_from_env("PIR_RESCALING_HEIGHTS_SMALL", &RESCALING_SMALL_TEST_RANGE)
+}
+
+fn rescaling_heights_large() -> Vec<usize> {
+    heights_from_env("PIR_RESCALING_HEIGHTS_LARGE", &RESCALING_LARGE_TEST_RANGE)
+
 }
 
 /// Inserting a credential, without rescaling.
@@ -107,25 +113,36 @@ pub fn remove_credential(c: &mut Criterion) {
 }
 
 /// Measures the cost of rescaling to a database with the given height
-pub fn rescale_database(c: &mut Criterion) {
-    for height in rescaling_heights() {
-        let max_idx = 1 << (height-1);
-        let mut rng = rand::rng();
+pub fn rescale_database(c: &mut Criterion, height: usize) {
+    let max_idx = 1 << (height-1);
+    let mut rng = rand::rng();
 
-        c.bench_function(&format!("database rescaling height {}", height), |b| {
-            b.iter_batched(
-                || {
-                    let db = Server::random_db(max_idx);
-                    let public_key: PublicKey = rng.random();
-                    let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
-                    (db, public_key, cred_id)
-                },
-                |(mut db, public_key, cred_id)| {
-                    db.add_user(cred_id, public_key);
-                },
-                criterion::BatchSize::PerIteration,
-            )
-        });
+    c.bench_function(&format!("database rescaling height {}", height), |b| {
+        b.iter_batched(
+            || {
+                let db = Server::random_db(max_idx);
+                let public_key: PublicKey = rng.random();
+                let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
+                (db, public_key, cred_id)
+            },
+            |(mut db, public_key, cred_id)| {
+                db.add_user(cred_id, public_key);
+            },
+            criterion::BatchSize::PerIteration,
+        )
+    });
+}
+
+pub fn rescale_database_small(c: &mut Criterion) {
+    for height in rescaling_heights_small() {
+        rescale_database(c, height);
+    }
+}
+
+/// Uses less trials for database
+pub fn rescale_database_large(c: &mut Criterion) {
+    for height in rescaling_heights_large() {
+        rescale_database(c, height);
     }
 }
 
@@ -133,14 +150,14 @@ pub fn rescale_database(c: &mut Criterion) {
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
-    targets = insert_credential, remove_credential
+    targets = insert_credential, remove_credential, rescale_database_small
 );
 
 // Creating the new databases takes long enough that we perform fewer iterations
 criterion_group!(
-    name=rescaling_bench;
-    config = Criterion::default().sample_size(20);
-    targets = rescale_database
+    name=expensive_benches;
+    config = Criterion::default().sample_size(10);
+    targets = rescale_database_large
 );
 
-criterion_main!(mutation_benches, rescaling_bench);
+criterion_main!(mutation_benches, expensive_benches);
