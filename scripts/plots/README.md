@@ -1,0 +1,170 @@
+# Evaluation plots
+
+The evaluation bar plots are generated from the AWS benchmark results rather
+than hand-drawn, so they stay in sync with the numbers in the result tables.
+
+```
+AWS Benchmarks/{latency,network}.tex   (zk-passkeys, produced by
+          |                             scripts/full_protocol_to_latex.py)
+          v  plots/gen_plot_data.py
+plots/data/system-{latency,network}.csv
+          |
+          v  pgfplots
+plots/figure-system-{latency,network}.tex
+
+zcash-pir/scripts/zcash_pir_insertion.tex   (zk-passkeys, produced by
+          |                                  zcash-pir/scripts/zcash_pir_to_latex.py)
+          v  plots/gen_plot_data.py --zcash-tables
+plots/data/zcash-insertion.csv
+          |
+          v  pgfplots
+plots/figure-zcash-insertion.tex
+```
+
+## The Zcash baseline
+
+`zcash-pir` is a separate crate in the zk-passkeys repository that benchmarks
+the architecture of `valargroup/vote-nullifier-pir`. Its tables are generated
+output and are not checked in there, so `gen_plot_data.py` skips that figure
+rather than failing when they are absent — `plots/data/zcash-insertion.csv` is
+committed, so the paper still builds from a fresh checkout.
+
+Only heights where *both* systems have a measurement are emitted. The sweep is
+expected to be filled in over several benchmark runs, so a partial run produces
+a shorter figure rather than one with holes in it.
+
+Its bars are on a log axis, because the two systems differ by more than three
+orders of magnitude. Bars run from one decade below the smallest measurement,
+since zero does not exist in log space, which means bar *lengths* are not
+proportional to the values — each bar is labelled, and the caption says the
+scale is logarithmic.
+
+## Regenerating
+
+From the paper root, after a new benchmark run:
+
+```sh
+make plots                                    # uses ../zk-passkeys/AWS Benchmarks
+make plots BENCHMARKS=/path/to/AWS\ Benchmarks
+```
+
+`gen_plot_data.py` parses the generated LaTeX tables (not the raw Criterion
+JSON) so that the figures and the breakdown tables in the paper always report
+identical numbers. It fails loudly if a table still has unmeasured columns.
+
+## Client-side proving
+
+Proof *generation* is a client cost, so `sig_proof` and `acc_proof` come from
+client-device runs rather than from the server table. Proof *verification* stays
+with the server numbers, because the relying party verifies.
+
+`--device-results` points at a result file or at a directory of them (default:
+the zk-passkeys root, where `*prove_results*.json|txt` files are picked up
+automatically). Two producers are supported and auto-detected:
+
+| Producer | Height field | Device |
+| --- | --- | --- |
+| `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
+| `browser-prover` | `merklePathLength` (top level) | inferred from `userAgent` |
+
+Every device found is reported in the table. The latency *figure* needs a single
+client, chosen with `--plot-device` (default `m5`); its `prover` column records
+where each row's proving numbers came from:
+
+| Value | Meaning |
+| --- | --- |
+| `device` | A run for the plot device exists at this tree height |
+| `device-est` | Reused from the nearest measured height (`--device-fallback nearest`, the default) |
+| `server` | No device run at all, or `--device-fallback server` |
+
+Add a device by giving its runs a `device` field (node) or a recognisable
+`userAgent` (browser), and a display name in `DEVICE_LABELS`.
+
+## Thermal throttling
+
+Client proving is long enough to heat a device up, and a hot device is slower.
+That turns the mean into a function of how long the machine has been working
+rather than of the workload — and if runs are done in monotonic height order it
+shows up as a fake trend with tree height.
+
+The generator therefore compares the first quarter of each run's signature-proof
+samples against the last quarter and warns when the run slows by more than 10%.
+Two things keep it honest at collection time: visit heights in a shuffled order
+so drift cannot correlate with `h`, and idle between runs. The node sweep used
+for the `m5` numbers does both.
+
+The generator warns for every height it had to estimate, and for any run
+recorded with `stayedVisible: false` — a backgrounded tab is throttled, so those
+timings are pessimistic.
+
+A result file may hold a single JSON object, a JSON array of them, or several
+objects separated by commas with a trailing comma left on the end — whichever
+shape you get from appending runs. Each run is keyed by its own
+`merklePathLength`, so heights can be filled in one at a time.
+
+## The ZK table
+
+`table-zk.tex` is split in two on purpose: `gen_plot_data.py` writes only the
+tabular *body* to `data/zk-table.tex`, while the `table` environment, column
+spec, caption and label stay hand-written in `table-zk.tex`. Regenerating the
+data never clobbers caption edits.
+
+Unlike the latency figure, the table shows **only measured values** — a height
+with no browser-prover run leaves its client-side cells blank instead of
+borrowing a neighbour's numbers, so it is obvious what still needs running. The
+figure uses the `device-est` fallback so its bars stay comparable; the two agree
+once every height has been measured.
+
+The CSVs are committed, so the paper builds without the benchmark repository
+present.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `gen_plot_data.py` | Benchmark tables → CSV |
+| `data/system-latency.csv` | Per-phase authentication latency, seconds |
+| `data/system-network.csv` | Per-message communication cost, megabytes |
+| `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
+| `figure-system-latency.tex` | `\label{fig:system:latency}` |
+| `figure-system-network.tex` | `\label{fig:system:network}` |
+| `data/zk-results.csv` | Per-height zero-knowledge costs |
+| `data/zk-table.tex` | **Generated** tabular body for the ZK table |
+| `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |
+
+## Literature baselines
+
+The latency figure also shows two numbers that are *not* ours, both means
+reported by Whalen et al., [Let The Right One In: Attestation as a Usable
+CAPTCHA Alternative](https://www.usenix.org/conference/soups2022/presentation/whalen)
+(SOUPS 2022, `cloudflare_soups`):
+
+| Macro | Value | Source |
+| --- | --- | --- |
+| `\interactiontime` | 10.6 s | Mean CAP challenge completion time, button click to completed validation (§5.2.1) |
+| `\captchatime` | 24.5 s | Mean hCaptcha solving time over 8262 logged interactions (§5.2.1) |
+
+Both are defined in `plotstyle.tex` and used by the figure *and* the evaluation
+prose, so the plot and the text can never disagree. Whalen et al.'s smaller
+pilot study reports 13.5 s / 25.0 s for the same pair; we use the deployment
+numbers.
+
+## Notes
+
+`figure-system-latency.tex` draws its bars by hand instead of using
+`ybar stacked`, because the Merkle-path PIR and the signature proof run
+concurrently and are shown as two half-width bars sharing one slot. pgfplots
+replays the axis body after computing the axis limits, so each rectangle is
+`\edef`-ed with its coordinates already expanded to numbers; using the loop
+macros directly would draw every bar with the last row's values.
+
+The latency axis deliberately starts at `\interactiontime` rather than at zero:
+the user interaction is a constant offset every bar pays, so it is the axis
+floor instead of a block filling the bottom third of the plot. The labelled
+totals above the bars are still end-to-end, and so is the CAPTCHA line, so the
+two remain directly comparable.
+
+Column meanings match the row labels of the source tables. The `total` column is
+recomputed from the components (for latency, `pubparams + kpir +
+max(treepir, sig_proof) + acc_proof + verify`) so that the bar height always
+equals the sum of the drawn segments.

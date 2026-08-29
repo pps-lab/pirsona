@@ -1,0 +1,738 @@
+#!/usr/bin/env python3
+"""Regenerate the CSV data behind the evaluation bar plots.
+
+Source of truth are the LaTeX result tables that
+``AWS Benchmarks/scripts/full_protocol_to_latex.py`` emits in the zk-passkeys
+repository (``latency.tex`` and ``network.tex``).  We parse those tables rather
+than the raw Criterion JSON so that the figures are numerically identical to
+the breakdown tables reported in the paper.
+
+Proof *generation* is a client cost, so when browser-prover result files are
+available (``--device-results``) the two proving columns are taken from the
+device run instead of the server table, keyed by ``merklePathLength``.  Proof
+*verification* stays with the server numbers: the relying party verifies, and
+the browser prover skips verification entirely.
+
+Usage (from the paper root):
+
+    python3 plots/gen_plot_data.py
+    python3 plots/gen_plot_data.py --benchmarks /path/to/AWS\\ Benchmarks
+
+Writes ``plots/data/system-latency.csv`` and ``plots/data/system-network.csv``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+from typing import Optional
+
+PAPER_ROOT = Path(__file__).resolve().parent.parent
+ZK_PASSKEYS = PAPER_ROOT.parent / "zk-passkeys"
+DEFAULT_BENCHMARKS = ZK_PASSKEYS / "AWS Benchmarks"
+# browser-prover output; a directory is scanned for every *prove_results* file.
+DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS
+# Zcash nullifier-PIR baseline tables, produced by
+# zk-passkeys/zcash-pir/scripts/zcash_pir_to_latex.py.
+DEFAULT_ZCASH_TABLES = ZK_PASSKEYS / "zcash-pir" / "scripts"
+
+# Client-side ZK rows, reported per device: (row label, field key).  The labels
+# are abbreviated to keep the table inside a single column; the field keys are
+# also CSV column names and FIELD_ALIASES entries, so they must not follow.
+ZK_CLIENT_ROWS = (
+    ("Sig. witness (ms)", "sig_witness_ms"),
+    ("Sig. proof (ms)", "sig_proof_ms"),
+    ("Accum. witness (ms)", "acc_witness_ms"),
+    ("Accum. proof (ms)", "acc_proof_ms"),
+)
+
+# How each device is named in the table, in display order: hardware followed by
+# the browser the run was made in.
+DEVICE_LABELS = {
+    "m5": "Apple M5 Pro (Chrome)",
+    "iphone": "iPhone 17 Pro (Safari)",
+}
+
+# The two proving columns a client-device run contributes to the latency plot.
+DEVICE_ROWS = ("sig_proof", "acc_proof")
+
+# Field names differ between the node benchmark and the browser prover.
+FIELD_ALIASES = {
+    "sig_witness_ms": ("signatureWitnessMs", "signatureWitnessGenerationMs"),
+    "sig_proof_ms": ("signatureProofMs", "signatureProofGenerationMs"),
+    "acc_witness_ms": ("accumulatorWitnessMs", "accumulatorWitnessGenerationMs"),
+    "acc_proof_ms": ("accumulatorProofMs", "accumulatorProofGenerationMs"),
+}
+
+HEIGHTS = (20, 22, 24, 26, 28)
+
+# (csv column, row label in latency.tex).  Latencies are milliseconds.
+LATENCY_ROWS = (
+    ("pubparams", "Public Parameter Generation (ms)"),
+    ("kpir_query", "KPIR Query (ms)"),
+    ("kpir_eval", "KPIR Eval (ms)$^\\dagger$"),
+    ("kpir_extract", "KPIR Extract (ms)"),
+    ("treepir_query", "TreePIR Query (ms)"),
+    ("treepir_eval", "TreePIR Eval (ms)$^\\dagger$"),
+    ("treepir_extract", "TreePIR Extract (ms)"),
+    ("sig_proof", "ZK Signature Proof (ms)"),
+    ("acc_proof", "ZK Accumulator Proof (ms)"),
+    ("verify", "ZK Proof Verification (ms)"),
+)
+
+# (csv column, row label in network.tex).  Sizes are megabytes.
+NETWORK_ROWS = (
+    ("pubparams", "Spiral Public Params (MB)"),
+    ("kpir_query", "KPIR Query (MB)"),
+    ("kpir_response", "KPIR Response (MB)"),
+    ("treepir_query", "TreePIR Query (MB)"),
+    ("treepir_response", "TreePIR Response (MB)"),
+    ("zk_proof", "ZK Proof (MB)"),
+)
+
+
+def parse_table_heights(path: Path) -> tuple[tuple[int, ...], dict[str, list[Optional[float]]]]:
+    """Like `parse_table`, but reads the heights out of the table's own header.
+
+    The Zcash baseline sweeps a different set of heights from the system
+    tables (it adds the depth-19 configuration the deployment evaluates at), so
+    the column count cannot be assumed. Unmeasured cells come back as None
+    rather than raising: that sweep is expected to be filled in over several
+    benchmark runs.
+    """
+    heights: tuple[int, ...] = ()
+    rows: dict[str, list[Optional[float]]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if "&" not in stripped:
+            continue
+        cells = stripped.removesuffix(r"\\").split("&")
+        if stripped.startswith("$h$"):
+            heights = tuple(int(cell.strip()) for cell in cells[1:])
+            continue
+        if not heights or len(cells) != len(heights) + 1:
+            continue
+        values: list[Optional[float]] = []
+        for cell in cells[1:]:
+            text = cell.strip()
+            try:
+                values.append(float(text))
+            except ValueError:
+                values.append(None)
+        rows[cells[0].strip()] = values
+    if not heights:
+        raise ValueError(f"{path}: no $h$ header row found")
+    return heights, rows
+
+
+def parse_table(path: Path) -> dict[str, list[float]]:
+    """Return {row label: [value per height]} for a generated LaTeX table."""
+    rows: dict[str, list[float]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if "&" not in stripped or stripped.startswith("$h$"):
+            continue
+        cells = stripped.removesuffix(r"\\").split("&")
+        if len(cells) != len(HEIGHTS) + 1:
+            continue
+        label = cells[0].strip()
+        try:
+            rows[label] = [float(cell.strip()) for cell in cells[1:]]
+        except ValueError as error:  # an unmeasured (empty) column
+            raise ValueError(
+                f"{path}: row {label!r} is incomplete; rerun the benchmarks "
+                f"before regenerating the plots ({error})"
+            ) from error
+    return rows
+
+
+def require(rows: dict[str, list[float]], label: str, path: Path) -> list[float]:
+    if label not in rows:
+        raise KeyError(f"{path}: expected row {label!r}")
+    return rows[label]
+
+
+def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
+    """Return {device: {merkle path length: normalised run}}.
+
+    Accepts both result shapes: the node benchmark (``benchmarks/zk-proof.mjs``,
+    which nests its height under ``configuration``) and the browser prover
+    (``browser-prover``, which reports it at the top level).
+    """
+    if path.is_dir():
+        files = sorted(
+            candidate
+            for pattern in ("*prove_results*.json", "*prove_results*.txt")
+            for candidate in path.glob(pattern)
+        )
+    else:
+        files = [path]
+
+    results: dict[str, dict[int, dict]] = {}
+    for file in files:
+        for data in parse_runs(file):
+            run = normalise_run(data, file)
+            device = results.setdefault(run["device"], {})
+            if run["height"] in device:
+                raise ValueError(
+                    f"{file}: duplicate {run['device']} result for height {run['height']}"
+                )
+            device[run["height"]] = run
+    return results
+
+
+def normalise_run(data: dict, file: Path) -> dict:
+    """Flatten one run of either benchmark into a common record."""
+    configuration = data.get("configuration") or {}
+    height = data.get("merklePathLength", configuration.get("merklePathLength"))
+    if height is None:
+        raise ValueError(f"{file}: a run has no merklePathLength")
+    height = int(height)
+
+    run = {"height": height, "device": device_of(data), "source": file.name}
+    for field, aliases in FIELD_ALIASES.items():
+        summary = next((data[alias] for alias in aliases if alias in data), None)
+        run[field] = None if summary is None else float(summary["mean"])
+        if field == "sig_proof_ms":
+            run["samples"] = (summary or {}).get("samples") or []
+    run["proof_bytes"] = data.get("proofBytes")
+    # Only the node benchmark verifies; the browser prover skips it.
+    verification = data.get("verificationMs")
+    run["verify_ms"] = None if verification is None else float(verification["mean"])
+
+    drift = sample_drift(run["samples"])
+    run["drift"] = drift
+    if drift is not None and drift > 0.10:
+        print(
+            f"  warning: {file.name} ({run['device']} h={height}) is {drift:.0%} slower "
+            f"over the course of its own samples -- the device is thermally "
+            f"throttling and the mean understates it"
+        )
+    if data.get("stayedVisible") is False:
+        print(
+            f"  warning: {file.name} ({run['device']} h={height}) was recorded with "
+            f"the tab backgrounded, so its timings are throttled"
+        )
+    return run
+
+
+def device_of(data: dict) -> str:
+    """Identify which client a run came from."""
+    if data.get("device"):
+        return str(data["device"])
+    agent = data.get("userAgent", "")
+    if "iPhone" in agent:
+        return "iphone"
+    if "Android" in agent:
+        return "android"
+    return "server" if "configuration" in data else "unknown"
+
+
+def sample_drift(samples: list[float]) -> Optional[float]:
+    """Relative slowdown from the first to the last quarter of the samples.
+
+    A phone that heats up mid-run reports a rising series, which makes the mean
+    a function of how long the device has been working rather than of the
+    workload.  Worth catching before it reaches a table.
+    """
+    if len(samples) < 8:
+        return None
+    window = max(2, len(samples) // 4)
+    first = sum(samples[:window]) / window
+    last = sum(samples[-window:]) / window
+    return (last - first) / first
+
+
+def parse_runs(file: Path) -> list[dict]:
+    """Parse one browser-prover file into a list of runs.
+
+    Accepts a single JSON object, a JSON array of them, or the comma-separated
+    sequence (trailing comma and all) you get from appending runs to one file.
+    """
+    text = file.read_text(encoding="utf-8").strip()
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        try:
+            data = json.loads(f"[{text.rstrip().rstrip(',')}]")
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"{file}: not valid browser-prover JSON, and not a comma-separated "
+                f"sequence of runs either ({error})"
+            ) from error
+    return data if isinstance(data, list) else [data]
+
+
+def tick_label(height: int) -> str:
+    return f"$2^{{{height}}}$"
+
+
+def fmt(value: float) -> str:
+    return f"{value:.6g}"
+
+
+def sigfig(value: Optional[float]) -> str:
+    """Two significant figures, matching full_protocol_to_latex.py's tables."""
+    if value is None:
+        return ""
+    if value == 0:
+        return "0.0"
+    decimals = 1 - math.floor(math.log10(abs(value)))
+    return f"{round(value, decimals):.{max(0, decimals)}f}"
+
+
+def compact_ms(value: float) -> str:
+    """Compact magnitude label for a millisecond quantity.
+
+    A full sweep runs from milliseconds to nearly an hour, so raw figures like
+    "3500000" crowd the plot. The axis carries the unit; these carry the
+    magnitude.
+    """
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.3g}M"
+    if value >= 1_000:
+        return f"{value / 1_000:.3g}k"
+    return sigfig(value)
+
+
+def overhead_label(ratio: float) -> str:
+    """The factor between two bars, rounded to the precision it deserves.
+
+    A gap of 64,000x is not known to four figures, and printing it that way
+    invites a reader to check the division; two significant figures, with a
+    thousands separator via siunitx, says what the figure actually shows.
+    """
+    if ratio >= 100:
+        return f"\\num{{{float(f'{ratio:.2g}'):.0f}}}$\\times$"
+    return f"\\num{{{ratio:.2g}}}$\\times$"
+
+
+def unit_label(milliseconds: float) -> str:
+    """A duration carrying its own unit, for a figure whose two series sit
+    thousands of times apart.
+
+    The insertion axis is in seconds so the Zcash bars have readable ticks, but
+    our values are milliseconds; without an explicit unit on each label a "1.9"
+    beside a seconds axis reads as 1.9 seconds. A plain space, not \\,: the
+    thin-space macro contains a comma, which the CSV writer then quotes and
+    pgfplotstable reads back as part of the string.
+    """
+    if milliseconds >= 1_000:
+        return f"{milliseconds / 1_000:.3g} s"
+    return f"{sigfig(milliseconds)} ms"
+
+
+# (csv column, row label in zcash_pir_insertion.tex, unit scale to
+# milliseconds, label formatter).
+ZCASH_INSERTION_ROWS = (
+    ("zcash_rebuild", "Full Rebuild (s)", 1_000.0, compact_ms),
+    ("pirsona_insert", r"\oursystem Insertion (ms)", 1.0, compact_ms),
+)
+
+# The same, for zcash_pir_latency.tex. These are the steady-state online
+# totals: the per-client one-off each design pays before its first query --
+# our Spiral public parameters, their cached Tier 0 payload -- is excluded on
+# both sides, so neither is flattered.
+ZCASH_LATENCY_ROWS = (
+    ("zcash_latency", "Zcash Online Total (ms)", 1.0, compact_ms),
+    ("pirsona_latency", r"\oursystem Online Total (ms)", 1.0, compact_ms),
+)
+
+
+def table_value(value: Optional[float]) -> str:
+    """Milliseconds for the ZK table: whole numbers above 100, else one decimal.
+
+    Two significant figures (what the server tables use, over a range from 1.6ms
+    to 12s) would quantise a ~1000ms proof to the nearest 10 and collapse
+    genuinely distinct measurements onto the same suspiciously round number.
+    """
+    if value is None:
+        return ""
+    return f"{value:.0f}" if abs(value) >= 100 else f"{value:.1f}"
+
+
+def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(records)
+    print(f"Wrote {path.relative_to(PAPER_ROOT)}")
+
+
+def build_latency(
+    benchmarks: Path,
+    out_dir: Path,
+    runs: dict[int, dict],
+    fallback: str,
+    verify_ms: dict[int, float],
+) -> None:
+    """Per-stage authentication latency, in seconds.
+
+    ``runs`` holds the plot client's measurements, keyed by tree height, and
+    ``verify_ms`` overrides the server table's verification row where measured.
+    """
+    path = benchmarks / "latency.tex"
+    rows = parse_table(path)
+    values = {
+        column: [ms / 1000 for ms in require(rows, label, path)]
+        for column, label in LATENCY_ROWS
+    }
+
+    records = []
+    for index, height in enumerate(HEIGHTS):
+        stage = {column: values[column][index] for column, _ in LATENCY_ROWS}
+        # Proof generation moves to the client device where we measured it.
+        prover = "server"
+        if height in runs:
+            prover = "device"
+            source = runs[height]
+        elif runs and fallback == "nearest":
+            prover = "device-est"
+            source = runs[min(runs, key=lambda measured: abs(measured - height))]
+        else:
+            source = None
+        if source is not None:
+            stage["sig_proof"] = source["sig_proof_ms"] / 1000
+            stage["acc_proof"] = source["acc_proof_ms"] / 1000
+        if height in verify_ms:
+            stage["verify"] = verify_ms[height] / 1000
+
+        kpir = stage["kpir_query"] + stage["kpir_eval"] + stage["kpir_extract"]
+        treepir = stage["treepir_query"] + stage["treepir_eval"] + stage["treepir_extract"]
+        # The client proves the signature statement while the server answers the
+        # Merkle-path queries, so the two overlap on the critical path.
+        record: dict[str, object] = {
+            "h": height,
+            "label": tick_label(height),
+            "credentials": 2**height,
+            "prover": prover,
+            **{column: fmt(value) for column, value in stage.items()},
+            "kpir": fmt(kpir),
+            "treepir": fmt(treepir),
+            "total": fmt(
+                stage["pubparams"]
+                + kpir
+                + max(treepir, stage["sig_proof"])
+                + stage["acc_proof"]
+                + stage["verify"]
+            ),
+        }
+        records.append(record)
+
+    fieldnames = (
+        ["h", "label", "credentials", "prover"]
+        + [column for column, _ in LATENCY_ROWS]
+        + ["kpir", "treepir", "total"]
+    )
+    write_csv(out_dir / "system-latency.csv", fieldnames, records)
+
+
+def build_network(benchmarks: Path, out_dir: Path) -> None:
+    """Per-message communication cost of one authentication, in megabytes."""
+    path = benchmarks / "network.tex"
+    rows = parse_table(path)
+    values = {column: require(rows, label, path) for column, label in NETWORK_ROWS}
+
+    records = []
+    for index, height in enumerate(HEIGHTS):
+        stage = {column: values[column][index] for column, _ in NETWORK_ROWS}
+        records.append(
+            {
+                "h": height,
+                "label": tick_label(height),
+                "credentials": 2**height,
+                **{column: fmt(value) for column, value in stage.items()},
+                "total": fmt(sum(stage.values())),
+            }
+        )
+
+    fieldnames = (
+        ["h", "label", "credentials"]
+        + [column for column, _ in NETWORK_ROWS]
+        + ["total"]
+    )
+    write_csv(out_dir / "system-network.csv", fieldnames, records)
+
+
+def build_zcash_insertion(tables: Path, out_dir: Path) -> None:
+    """Cost of admitting one credential: the Zcash baseline against ours."""
+    _build_zcash_comparison(
+        tables / "zcash_pir_insertion.tex",
+        ZCASH_INSERTION_ROWS,
+        out_dir / "zcash-insertion.csv",
+    )
+
+
+def build_zcash_latency(tables: Path, out_dir: Path) -> None:
+    """Steady-state retrieval latency: the Zcash baseline against ours."""
+    _build_zcash_comparison(
+        tables / "zcash_pir_latency.tex",
+        ZCASH_LATENCY_ROWS,
+        out_dir / "zcash-latency.csv",
+    )
+
+
+def _build_zcash_comparison(path: Path, row_spec, out_path: Path) -> None:
+    """One CSV pairing the Zcash baseline against ours, height by height.
+
+    Only heights where both systems have a measurement are emitted, so a
+    partially-run sweep produces a shorter figure rather than a misleading one.
+    """
+    heights, rows = parse_table_heights(path)
+    series = {}
+    for column, label, scale, _ in row_spec:
+        if label not in rows:
+            raise KeyError(f"{path}: expected row {label!r}")
+        series[column] = [None if v is None else v * scale for v in rows[label]]
+
+    records = []
+    for index, height in enumerate(heights):
+        values = {column: series[column][index] for column, _, _, _ in row_spec}
+        if any(value is None for value in values.values()):
+            continue
+        record = {
+            "h": height,
+            "label": tick_label(height),
+            "credentials": 2**height,
+        }
+        formatters = {column: fn for column, _, _, fn in row_spec}
+        for column, value in values.items():
+            record[column] = fmt(value)
+            # Labels are precomputed rather than formatted by pgfplots: the
+            # values span four orders of magnitude, so a single numeric format
+            # cannot serve both ends of the axis.
+            record[f"{column}_label"] = formatters[column](value)
+        # Factor between the two bars, larger over smaller: the annotation
+        # states the size of the gap, and which bar is taller is evident from
+        # the figure. Hardcoding it in the .tex would rot silently on a re-run.
+        ordered = sorted(values.values())
+        if ordered[0] > 0:
+            ratio = ordered[-1] / ordered[0]
+            record["overhead"] = fmt(ratio)
+            record["overhead_label"] = overhead_label(ratio)
+        else:
+            record["overhead"] = ""
+            record["overhead_label"] = ""
+        records.append(record)
+
+    if not records:
+        print(f"  {path.name}: no height has both systems measured; skipping")
+        return
+
+    skipped = len(heights) - len(records)
+    if skipped:
+        print(f"  {path.name}: {skipped} height(s) not yet measured for both systems")
+
+    fieldnames = ["h", "label", "credentials"]
+    for column, _, _, _ in row_spec:
+        fieldnames += [column, f"{column}_label"]
+    fieldnames += ["overhead", "overhead_label"]
+    write_csv(out_path, fieldnames, records)
+
+
+def build_zk_table(
+    benchmarks: Path,
+    out_dir: Path,
+    devices: dict[str, dict[int, dict]],
+    verify_ms: dict[int, float],
+) -> None:
+    """Zero-knowledge costs per tree height, one block per client device.
+
+    Only measured values are emitted.  A height with no run on a given device
+    leaves that cell blank rather than borrowing a neighbour's numbers, so the
+    table shows exactly what has been run where.
+    """
+    latency_path = benchmarks / "latency.tex"
+    network_path = benchmarks / "network.tex"
+    server_verify = require(parse_table(latency_path), "ZK Proof Verification (ms)", latency_path)
+    proof_mb = require(parse_table(network_path), "ZK Proof (MB)", network_path)
+    verification = [
+        verify_ms.get(height, server_verify[index]) for index, height in enumerate(HEIGHTS)
+    ]
+
+    ordered = [name for name in DEVICE_LABELS if name in devices]
+    ordered += [name for name in sorted(devices) if name not in DEVICE_LABELS]
+
+    def proof_kb(index: int) -> float:
+        for name in ordered:
+            run = devices[name].get(HEIGHTS[index])
+            if run and run.get("proof_bytes"):
+                return float(run["proof_bytes"]) / 1000
+        return proof_mb[index] * 1000
+
+    records = []
+    for index, height in enumerate(HEIGHTS):
+        record: dict[str, object] = {"h": height, "credentials": 2**height}
+        for name in ordered:
+            run = devices[name].get(height)
+            for _, field in ZK_CLIENT_ROWS:
+                value = run and run.get(field)
+                record[f"{name}_{field}"] = "" if value is None else fmt(value)
+        record["verify_ms"] = fmt(verification[index])
+        record["proof_kb"] = fmt(proof_kb(index))
+        records.append(record)
+
+    fieldnames = ["h", "credentials"]
+    for name in ordered:
+        fieldnames += [f"{name}_{field}" for _, field in ZK_CLIENT_ROWS]
+    fieldnames += ["verify_ms", "proof_kb"]
+    write_csv(out_dir / "zk-results.csv", fieldnames, records)
+
+    lines = []
+    for name in ordered:
+        label = DEVICE_LABELS.get(name, name)
+        # A plain row, not \multicolumn: TeX rejects \multicolumn as the first
+        # thing in an \input-ed file inside a tabular ("Misplaced \omit").
+        lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
+        for row_label, field in ZK_CLIENT_ROWS:
+            cells = " & ".join(
+                table_value(devices[name].get(height, {}).get(field)) for height in HEIGHTS
+            )
+            lines.append(rf"\quad {row_label} & {cells} \\")
+    lines.append(r"\hline")
+    lines.append(
+        "Verification (ms) & "
+        + " & ".join(table_value(value) for value in verification)
+        + r" \\"
+    )
+    lines.append(
+        "Proof size (KB) & "
+        + " & ".join(table_value(proof_kb(index)) for index in range(len(HEIGHTS)))
+    )
+
+    body = out_dir / "zk-table.tex"
+    body.write_text(
+        "% GENERATED by plots/gen_plot_data.py -- do not edit, run `make plots`.\n"
+        "% Table body only; the environment and caption live in plots/table-zk.tex.\n"
+        + "\n".join(lines)
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"Wrote {body.relative_to(PAPER_ROOT)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--benchmarks",
+        type=Path,
+        default=DEFAULT_BENCHMARKS,
+        help=f"directory holding latency.tex and network.tex (default: {DEFAULT_BENCHMARKS})",
+    )
+    parser.add_argument(
+        "--device-results",
+        type=Path,
+        default=DEFAULT_DEVICE_RESULTS,
+        help="browser-prover result file, or a directory of them "
+             f"(default: {DEFAULT_DEVICE_RESULTS})",
+    )
+    parser.add_argument(
+        "--plot-device",
+        default="m5",
+        help="which client's proving times the latency figure uses (default: m5); "
+             "the table always reports every device",
+    )
+    parser.add_argument(
+        "--verify-from",
+        choices=("device", "server"),
+        default="device",
+        help="where verification times come from: a device run that measured "
+             "them (default), or the server benchmark table",
+    )
+    parser.add_argument(
+        "--device-fallback",
+        choices=("nearest", "server"),
+        default="nearest",
+        help="what to use for heights with no device run: the nearest measured "
+             "device height (default) or the server proving numbers",
+    )
+    parser.add_argument(
+        "--zcash-tables",
+        type=Path,
+        default=DEFAULT_ZCASH_TABLES,
+        help="directory holding zcash_pir_insertion.tex "
+             f"(default: {DEFAULT_ZCASH_TABLES})",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=PAPER_ROOT / "plots" / "data",
+        help="output directory for the generated CSV files",
+    )
+    args = parser.parse_args()
+
+    benchmarks = args.benchmarks.expanduser().resolve()
+    if not benchmarks.is_dir():
+        raise SystemExit(f"benchmark directory not found: {benchmarks}")
+
+    devices: dict[str, dict[int, dict]] = {}
+    if args.device_results.exists():
+        devices = load_device_results(args.device_results.expanduser().resolve())
+        for name in sorted(devices):
+            heights = ", ".join(str(height) for height in sorted(devices[name]))
+            print(f"  {name}: h={heights}")
+    else:
+        print(f"  no device results at {args.device_results}; using server proving times")
+
+    runs = devices.get(args.plot_device, {})
+    if devices and not runs:
+        raise SystemExit(
+            f"--plot-device {args.plot_device!r} has no runs; available: "
+            + ", ".join(sorted(devices))
+        )
+    if runs:
+        print(f"  latency figure uses '{args.plot_device}' proving times")
+        missing = [height for height in HEIGHTS if height not in runs]
+        if missing and args.device_fallback == "nearest":
+            print(
+                f"  warning: no {args.plot_device} run for h="
+                + ", ".join(map(str, missing))
+                + "; reusing the nearest measured height (marked device-est)"
+            )
+
+    # The committed server benchmark measured verification with
+    # UltraHonkBackend.verifyProof(), which re-derives the verification key from
+    # the circuit on every call -- two orders of magnitude more than the
+    # verification itself.  Prefer a run made with the fixed benchmark.
+    verify_ms: dict[int, float] = {}
+    if args.verify_from == "device":
+        for name in [args.plot_device] + sorted(devices):
+            measured = {
+                height: run["verify_ms"]
+                for height, run in devices.get(name, {}).items()
+                if run.get("verify_ms") is not None
+            }
+            if measured:
+                verify_ms = measured
+                print(f"  verification measured on '{name}'")
+                break
+        else:
+            print("  no device measured verification; using the server table")
+
+    build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
+    build_network(benchmarks, args.out)
+    build_zk_table(benchmarks, args.out, devices, verify_ms)
+
+    # The baseline tables are generated output and are not checked in, so a
+    # checkout without them still regenerates everything else. The CSV this
+    # produces *is* checked in, so the figure keeps building either way.
+    zcash_tables = args.zcash_tables.expanduser()
+    built_any = False
+    for name, builder in (
+        ("zcash_pir_insertion.tex", build_zcash_insertion),
+        ("zcash_pir_latency.tex", build_zcash_latency),
+    ):
+        if (zcash_tables / name).is_file():
+            builder(zcash_tables.resolve(), args.out)
+            built_any = True
+    if not built_any:
+        print(f"  no Zcash baseline tables at {zcash_tables}; keeping the committed CSVs")
+
+
+if __name__ == "__main__":
+    main()
