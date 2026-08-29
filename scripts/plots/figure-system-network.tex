@@ -1,0 +1,38 @@
+% Communication cost of one authentication, broken down by message.
+% Data: plots/data/system-network.csv, regenerate with plots/gen_plot_data.py.
+\pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
+  {plots/data/system-network.csv}\systemnetwork
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      evalplot,
+      ybar stacked,
+      bar width=13pt,
+      xlabel={Enrolled credentials},
+      ylabel={Communication (\si{\mega\byte})},
+      xticklabels from table={\systemnetwork}{label},
+      enlarge y limits={upper, value=0.1},
+      every axis plot/.append style={evalbar},
+    ]
+      \addplot[fill=plotsetup]     table[x expr=\coordindex, y=pubparams]        {\systemnetwork};
+      \addlegendentry{Public parameters}
+      \addplot[fill=plotkpirlight] table[x expr=\coordindex, y=kpir_query]       {\systemnetwork};
+      \addlegendentry{Keyword PIR query}
+      \addplot[fill=plotkpir]      table[x expr=\coordindex, y=kpir_response]    {\systemnetwork};
+      \addlegendentry{Keyword PIR response}
+      \addplot[fill=plottreelight] table[x expr=\coordindex, y=treepir_query]    {\systemnetwork};
+      \addlegendentry{Merkle-path query}
+      \addplot[fill=plottree]      table[x expr=\coordindex, y=treepir_response] {\systemnetwork};
+      \addlegendentry{Merkle-path response}
+      \addplot[fill=plotsig]       table[x expr=\coordindex, y=zk_proof]         {\systemnetwork};
+      \addlegendentry{ZK proof}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Communication cost of a single \oursystem authentication, by message,
+  over accumulators holding $2^{20}$ to $2^{28}$ credentials.  The one-time
+  Spiral public parameters dominate; the per-session queries, responses, and the
+  zero-knowledge proof together stay below \SI{1.5}{\mega\byte}.}
+  \label{fig:system:network}
+\end{figure}

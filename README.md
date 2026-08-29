@@ -81,17 +81,22 @@ cargo bench --package zk-passkeys --features parallel-query --bench full_protoco
 cargo bench --package zk-passkeys --features parallel-query --bench database
 (cd benchmarks; npm ci)
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+python3 -m venv venv
+source venv/bin/activate
+pip install plotstyle
+
+python3 ./zcash-pir/scripts/zcash_pir_to_latex.py
+
+python3 ./scripts/gen_plot_data.py
 ```
 
 The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.
 
 
-If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax:
+If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax instead of the first three lines above
 ```bash
 export RUSTFLAGS="-C target-cpu=native"
 PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
 PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_SMALL="20 22" PIR_RESCALING_HEIGHTS_LARGE="26" cargo bench --package zk-passkeys --features parallel-query --bench database
-(cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 ```
 Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...
