@@ -1,0 +1,6 @@
+h,label,credentials,prover,pubparams,kpir_query,kpir_eval,kpir_extract,treepir_query,treepir_eval,treepir_extract,sig_proof,acc_proof,verify,kpir,treepir,total
+20,$2^{20}$,1048576,server,0.35,0.0021,0.98,0.00039,0.0032,1.6,0.00059,2.6,0.42,1.5,0.98249,1.60379,5.85249
+22,$2^{22}$,4194304,server,0.39,0.0021,1.8,0.00039,0.0033,3.5,0.00064,2.5,0.43,1.6,1.80249,3.50394,7.72643
+24,$2^{24}$,16777216,server,,,,,,,,2.6,0.44,1.6,,,
+26,$2^{26}$,67108864,server,,,,,,,,2.1,0.28,1.1,,,
+28,$2^{28}$,268435456,server,,,,,,,,1.7,0.31,1.1,,,
