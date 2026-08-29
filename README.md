@@ -19,16 +19,16 @@ PIR and database design:
 
 Zero-Knowledge Proofs:
 
-- [accumulator-circuit](./accumulator-circuit/)
-- [circuits](./circuits/)
-- []
+- [accumulator-circuit](./accumulator-circuit/): ZK proof code for the Merkle path
+- [circuits](./circuits/): ZK proof code for the ECSDA signature
+- [benches](./benches/): Benchmarks for our ZK proofs
 
 
 Comparison to ZCash:
-- [zcash-pir](./zcash-pir/)
+- [zcash-pir](./zcash-pir/) contains source code and benchmarking scripts for ZCash's merkle proof retrieval.
 
 Utilities: 
-- [scripts](./scripts/)
+- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper
 
 ## Building
 
@@ -81,13 +81,14 @@ cargo bench --package zk-passkeys --features parallel-query --bench full_protoco
 cargo bench --package zk-passkeys --features parallel-query --bench database
 (cd benchmarks; npm ci)
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+
+(cd zcash-pir; cargo bench --package zcash-pir)
 python3 -m venv venv
 source venv/bin/activate
 pip install plotstyle
-
 python3 ./zcash-pir/scripts/zcash_pir_to_latex.py
 
-python3 ./scripts/gen_plot_data.py
+python3 ./scripts/plots/gen_plot_data.py
 ```
 
 The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.

@@ -2,8 +2,7 @@
 """Regenerate the CSV data behind the evaluation bar plots.
 
 Source of truth are the LaTeX result tables that
-``AWS Benchmarks/scripts/full_protocol_to_latex.py`` emits in the zk-passkeys
-repository (``latency.tex`` and ``network.tex``).  We parse those tables rather
+full_protocol_to_latex.py emits (``latency.tex`` and ``network.tex``).  We parse those tables rather
 than the raw Criterion JSON so that the figures are numerically identical to
 the breakdown tables reported in the paper.
 
@@ -16,7 +15,7 @@ the browser prover skips verification entirely.
 Usage (from the paper root):
 
     python3 plots/gen_plot_data.py
-    python3 plots/gen_plot_data.py --benchmarks /path/to/AWS\\ Benchmarks
+    python3 plots/gen_plot_data.py --benchmarks /path/to/benchmarks
 
 Writes ``plots/data/system-latency.csv`` and ``plots/data/system-network.csv``.
 """
@@ -31,8 +30,8 @@ from pathlib import Path
 from typing import Optional
 
 PAPER_ROOT = Path(__file__).resolve().parent.parent
-ZK_PASSKEYS = PAPER_ROOT.parent / "zk-passkeys"
-DEFAULT_BENCHMARKS = ZK_PASSKEYS / "AWS Benchmarks"
+ZK_PASSKEYS = PAPER_ROOT.parent
+DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
 # browser-prover output; a directory is scanned for every *prove_results* file.
 DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS
 # Zcash nullifier-PIR baseline tables, produced by
@@ -128,9 +127,9 @@ def parse_table_heights(path: Path) -> tuple[tuple[int, ...], dict[str, list[Opt
     return heights, rows
 
 
-def parse_table(path: Path) -> dict[str, list[float]]:
-    """Return {row label: [value per height]} for a generated LaTeX table."""
-    rows: dict[str, list[float]] = {}
+def parse_table(path: Path) -> dict[str, list[Optional[float]]]:
+    """Return table values per height, using ``None`` for empty cells."""
+    rows: dict[str, list[Optional[float]]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if "&" not in stripped or stripped.startswith("$h$"):
@@ -139,20 +138,26 @@ def parse_table(path: Path) -> dict[str, list[float]]:
         if len(cells) != len(HEIGHTS) + 1:
             continue
         label = cells[0].strip()
-        try:
-            rows[label] = [float(cell.strip()) for cell in cells[1:]]
-        except ValueError as error:  # an unmeasured (empty) column
-            raise ValueError(
-                f"{path}: row {label!r} is incomplete; rerun the benchmarks "
-                f"before regenerating the plots ({error})"
-            ) from error
+        values: list[Optional[float]] = []
+        for cell in cells[1:]:
+            text = cell.strip()
+            values.append(None if not text else float(text))
+        rows[label] = values
     return rows
 
 
-def require(rows: dict[str, list[float]], label: str, path: Path) -> list[float]:
+def require(
+    rows: dict[str, list[Optional[float]]], label: str, path: Path
+) -> list[Optional[float]]:
     if label not in rows:
         raise KeyError(f"{path}: expected row {label!r}")
     return rows[label]
+
+
+def optional_sum(values) -> Optional[float]:
+    """Sum measured values, or return ``None`` if any input is missing."""
+    values = list(values)
+    return None if any(value is None for value in values) else sum(values)
 
 
 def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
@@ -270,8 +275,9 @@ def tick_label(height: int) -> str:
     return f"$2^{{{height}}}$"
 
 
-def fmt(value: float) -> str:
-    return f"{value:.6g}"
+def fmt(value: Optional[float]) -> str:
+    """Format a measured value for CSV, leaving unmeasured cells empty."""
+    return "" if value is None else f"{value:.6g}"
 
 
 def sigfig(value: Optional[float]) -> str:
@@ -378,7 +384,7 @@ def build_latency(
     path = benchmarks / "latency.tex"
     rows = parse_table(path)
     values = {
-        column: [ms / 1000 for ms in require(rows, label, path)]
+        column: [None if ms is None else ms / 1000 for ms in require(rows, label, path)]
         for column, label in LATENCY_ROWS
     }
 
@@ -396,13 +402,31 @@ def build_latency(
         else:
             source = None
         if source is not None:
-            stage["sig_proof"] = source["sig_proof_ms"] / 1000
-            stage["acc_proof"] = source["acc_proof_ms"] / 1000
+            if source["sig_proof_ms"] is not None:
+                stage["sig_proof"] = source["sig_proof_ms"] / 1000
+            if source["acc_proof_ms"] is not None:
+                stage["acc_proof"] = source["acc_proof_ms"] / 1000
         if height in verify_ms:
             stage["verify"] = verify_ms[height] / 1000
 
-        kpir = stage["kpir_query"] + stage["kpir_eval"] + stage["kpir_extract"]
-        treepir = stage["treepir_query"] + stage["treepir_eval"] + stage["treepir_extract"]
+        kpir = optional_sum(
+            stage[column] for column in ("kpir_query", "kpir_eval", "kpir_extract")
+        )
+        treepir = optional_sum(
+            stage[column]
+            for column in ("treepir_query", "treepir_eval", "treepir_extract")
+        )
+        total = None
+        if kpir is not None and treepir is not None and stage["sig_proof"] is not None:
+            total = optional_sum(
+                (
+                    stage["pubparams"],
+                    kpir,
+                    max(treepir, stage["sig_proof"]),
+                    stage["acc_proof"],
+                    stage["verify"],
+                )
+            )
         # The client proves the signature statement while the server answers the
         # Merkle-path queries, so the two overlap on the critical path.
         record: dict[str, object] = {
@@ -413,13 +437,7 @@ def build_latency(
             **{column: fmt(value) for column, value in stage.items()},
             "kpir": fmt(kpir),
             "treepir": fmt(treepir),
-            "total": fmt(
-                stage["pubparams"]
-                + kpir
-                + max(treepir, stage["sig_proof"])
-                + stage["acc_proof"]
-                + stage["verify"]
-            ),
+            "total": fmt(total),
         }
         records.append(record)
 
@@ -446,7 +464,7 @@ def build_network(benchmarks: Path, out_dir: Path) -> None:
                 "label": tick_label(height),
                 "credentials": 2**height,
                 **{column: fmt(value) for column, value in stage.items()},
-                "total": fmt(sum(stage.values())),
+                "total": fmt(optional_sum(stage.values())),
             }
         )
 
@@ -557,12 +575,13 @@ def build_zk_table(
     ordered = [name for name in DEVICE_LABELS if name in devices]
     ordered += [name for name in sorted(devices) if name not in DEVICE_LABELS]
 
-    def proof_kb(index: int) -> float:
+    def proof_kb(index: int) -> Optional[float]:
         for name in ordered:
             run = devices[name].get(HEIGHTS[index])
             if run and run.get("proof_bytes"):
                 return float(run["proof_bytes"]) / 1000
-        return proof_mb[index] * 1000
+        value = proof_mb[index]
+        return None if value is None else value * 1000
 
     records = []
     for index, height in enumerate(HEIGHTS):
