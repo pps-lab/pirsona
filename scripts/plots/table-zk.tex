@@ -1,0 +1,16 @@
+% Zero-knowledge costs per tree height.
+% The tabular body is generated: plots/data/zk-table.tex, via plots/gen_plot_data.py.
+% Only the environment, column spec and caption are hand-written -- edit those here.
+\begin{table}[t]
+  \centering
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{l | c c c c c}
+    $h$ & 20 & 22 & 24 & 26 & 28 \\
+    \hline
+    \hline
+    \input{plots/data/zk-table}
+  \end{tabular}
+  \caption{Proof overhead of a single \oursystem authentication. Proof generation is reported for both client devices. Verification numbers are reported for
+  the server.}
+  \label{tab:zk}
+\end{table}

@@ -62,7 +62,7 @@ impl CuckooKpirParams {
 // the table halved; these are our choice, not one the original parameter
 // search produced.
 const HEIGHT_19_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
+    stash_size: 0,
     bucket_size: 55,
     table_size: 1 << 10,
     max_attempts: 100,
@@ -72,7 +72,7 @@ const HEIGHT_19_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 5,
+    stash_size: 0,
     bucket_size: 55,
     table_size: 1 << 11,
     max_attempts: 100,
@@ -82,7 +82,7 @@ const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 12,
     max_attempts: 100,
@@ -92,7 +92,7 @@ const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 13,
     max_attempts: 100,
@@ -102,7 +102,7 @@ const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 14,
     max_attempts: 100,
@@ -112,7 +112,7 @@ const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 54,
     table_size: 1 << 15,
     max_attempts: 100,
@@ -122,7 +122,7 @@ const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 214,
     table_size: 1 << 14,
     max_attempts: 100,
@@ -132,7 +132,7 @@ const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 213,
     table_size: 1 << 15,
     max_attempts: 100,
@@ -142,7 +142,7 @@ const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 212,
     table_size: 1 << 16,
     max_attempts: 100,
@@ -152,7 +152,7 @@ const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
 };
 
 const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 10,
+    stash_size: 0,
     bucket_size: 212,
     table_size: 1 << 17,
     max_attempts: 100,
@@ -725,13 +725,10 @@ impl KeywordPirDatabase {
         db
     }
 
-    ///
-    pub fn load_factor(&self) -> f64 {
-        todo!()
-    }
-
     /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
+        self.sub_databases.clear();
+
         // Collects the updates by sub-database
         let num_tables = self.cuckoo_map.params.num_tables;
         let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(num_tables);
@@ -861,10 +858,6 @@ impl KeywordPirDatabase {
             stash_response,
         }
     }
-
-    pub fn process_serialized_query(&self, query: Vec<u8>) -> Vec<u8> {
-        todo!()
-    }
 }
 
 #[cfg(test)]
@@ -945,10 +938,5 @@ mod tests {
         println!("number of potential matches: {}", parsed_response.len());
         println!("potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
         assert!(parsed_response.contains(&(desired_item.leaf_idx, *desired_item.p_key())));
-    }
-
-    #[test]
-    pub fn test_kpir_db_mutations() {
-        todo!()
     }
 }

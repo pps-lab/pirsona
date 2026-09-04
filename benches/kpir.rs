@@ -73,7 +73,6 @@ fn keyword_query(c: &mut Criterion) {
 criterion_group!(
     name=kpir_benches;
     config = Criterion::default();
-    targets = keyword_query
-    // targets = rehash_kpir_table, keyword_query
+    targets = rehash_kpir_table, keyword_query
 );
 criterion_main!(kpir_benches);

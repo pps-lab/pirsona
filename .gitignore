@@ -11,6 +11,8 @@ node_modules/
 *.svg
 *.out
 *.tex
+!/scripts/plots/*.tex
+/venv
 
 # Added by cargo
 
