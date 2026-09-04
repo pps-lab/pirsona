@@ -1,0 +1,40 @@
+[package]
+name = "zcash-pir"
+version = "0.1.0"
+edition = "2021"
+description = "Baseline benchmark of the Zcash nullifier-PIR architecture (valargroup/vote-nullifier-pir) against Pirsona"
+license = "MIT OR Apache-2.0"
+
+# Standalone workspace: this crate lives inside the zk-passkeys package
+# directory but is deliberately NOT part of it. valar-ypir depends on
+# `valar-spiral-rs`, a renamed fork of the `spiral-rs` the root crate uses;
+# keeping the two resolutions separate avoids any chance of them interacting.
+[workspace]
+
+[dependencies]
+zk-passkeys = { path = ".." }
+valar-ypir = { version = "0.2", default-features = false, features = ["server"] }
+# Must be the same fork valar-ypir renames to `spiral_rs`, so the AlignedMemory64
+# and Params types unify across the two crates.
+spiral-rs = { package = "valar-spiral-rs", version = "0.5" }
+ark-bn254 = "0.5"
+light-poseidon = "0.4"
+rayon = "1.12.0"
+rand = "0.10.1"
+fastrand = "2.5.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[profile.bench]
+debug = true
+
+[[bench]]
+name = "insertion"
+harness = false
+
+[[bench]]
+name = "nullifier_pir"
+harness = false

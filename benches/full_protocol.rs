@@ -5,12 +5,33 @@ use zk_passkeys::client::Client;
 use zk_passkeys::server::Server;
 use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
 
-const TEST_HEIGHT_RANGE: [usize; 1] = [26];
+const TEST_HEIGHT_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
+
+/// Heights to benchmark. Defaults to `TEST_HEIGHT_RANGE`; override with e.g.
+/// `PIR_BENCH_HEIGHTS=24,26`. The database for every height in the list is built
+/// before Criterion's name filter applies, so restricting the list is the only
+/// way to avoid paying for heights you are not measuring.
+fn bench_heights() -> Vec<usize> {
+    match std::env::var("PIR_BENCH_HEIGHTS") {
+        Ok(spec) => {
+            let heights: Vec<usize> = spec
+                .split(',')
+                .filter_map(|h| h.trim().parse().ok())
+                .collect();
+            assert!(
+                !heights.is_empty(),
+                "PIR_BENCH_HEIGHTS was set to {spec:?} but parsed to no heights"
+            );
+            heights
+        }
+        Err(_) => TEST_HEIGHT_RANGE.to_vec(),
+    }
+}
 
 fn end_to_end_protocol(c: &mut Criterion) {
     let cores = rayon::current_num_threads();
 
-    for height in TEST_HEIGHT_RANGE {
+    for height in bench_heights() {
         let mut server = Server::random_db(1 << height);
         let desired_item = server.get_random_element();
         let mut group = c.benchmark_group(format!("full_protocol_h_{height}_c_{cores}"));

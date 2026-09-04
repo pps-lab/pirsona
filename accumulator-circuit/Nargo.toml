@@ -1,0 +1,5 @@
+[package]
+name = "accumulator_circuit"
+type = "bin"
+authors = ["Proof of Person"]
+compiler_version = ">=0.36.0"
