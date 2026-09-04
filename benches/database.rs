@@ -90,7 +90,7 @@ criterion_group!(
 // Creating the new databases takes long enough that we perform fewer iterations
 criterion_group!(
     name=rescaling_bench;
-    config = Criterion::default().sample_size(10);
+    config = Criterion::default().sample_size(20);
     targets = rescale_database
 );
 

@@ -4,10 +4,8 @@ use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
 use rayon::prelude::*;
-use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
-use std::hash::Hasher;
 use std::mem::{size_of, swap};
 
 //-----------------------------------------
@@ -50,24 +48,116 @@ impl CuckooKpirParams {
         self.table_size
     }
 
+    pub fn stash_size(&self) -> usize {
+        self.stash_size
+    }
+
     pub fn height(&self) -> usize {
         self.height
     }
 }
 
 const HEIGHT_20_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
-    stash_size: 0,
+    stash_size: 5,
     bucket_size: 55,
-    table_size: 2048,
+    table_size: 1 << 11,
     max_attempts: 100,
-    num_tables: 10,
+    num_tables: 11,
     cred_id_bits_to_include: 20,
     height: 20,
+};
+
+const HEIGHT_21_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 54,
+    table_size: 1 << 12,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 20,
+    height: 21,
+};
+
+const HEIGHT_22_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 54,
+    table_size: 1 << 13,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 20,
+    height: 22,
+};
+
+const HEIGHT_23_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 54,
+    table_size: 1 << 14,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 20,
+    height: 23,
+};
+
+const HEIGHT_24_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 54,
+    table_size: 1 << 15,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 20,
+    height: 24,
+};
+
+const HEIGHT_25_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 214,
+    table_size: 1 << 14,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 25,
+};
+
+const HEIGHT_26_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 213,
+    table_size: 1 << 15,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 26,
+};
+
+const HEIGHT_27_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 212,
+    table_size: 1 << 16,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 27,
+};
+
+const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
+    stash_size: 10,
+    bucket_size: 212,
+    table_size: 1 << 17,
+    max_attempts: 100,
+    num_tables: 11,
+    cred_id_bits_to_include: 24,
+    height: 28,
 };
 
 pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
     match height {
         20 => HEIGHT_20_CUCKOO_PARAMS,
+        21 => HEIGHT_21_CUCKOO_PARAMS,
+        22 => HEIGHT_22_CUCKOO_PARAMS,
+        23 => HEIGHT_23_CUCKOO_PARAMS,
+        24 => HEIGHT_24_CUCKOO_PARAMS,
+        25 => HEIGHT_25_CUCKOO_PARAMS,
+        26 => HEIGHT_26_CUCKOO_PARAMS,
+        27 => HEIGHT_27_CUCKOO_PARAMS,
+        28 => HEIGHT_28_CUCKOO_PARAMS,
         _ => todo!(),
     }
 }
@@ -180,14 +270,23 @@ impl Default for Credential {
 }
 
 /// Performs the hash_num-th cuckoo hash of id, which sends id to some number in [0, bound).
-/// Hash is slightly biased but this doesn't cause issues in practice
 pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
-    let mut hasher = FxHasher::default();
-    hasher.write_usize(hash_num);
-    hasher.write(id);
-    let hash = hasher.finish();
+    assert!(bound > 0, "cuckoo hash bound must be non-zero");
 
-    (hash % bound as u64) as usize
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&hash_num.to_le_bytes());
+    hasher.update(id);
+
+    let digest = hasher.finalize();
+    let hash = usize::from_le_bytes(
+        digest.as_bytes()[..size_of::<usize>()]
+            .try_into()
+            .unwrap(),
+    );
+
+    // This is slightly biased, but in practice bound is
+    // always small enough that the difference is negligible
+    hash % bound
 }
 
 /// Returns the bits of cred_id that will be put in kpir_bits
@@ -444,13 +543,22 @@ impl CuckooHashTable {
             for idx_within_bucket in 0..self.tables[table][bucket].len() {
                 let item = &self.tables[table][bucket][idx_within_bucket];
                 if &item.cred_id == id {
+                    if idx_within_bucket == self.tables[table][bucket].len() - 1 {
+                        // We just remove the last element
+                        let item = self.tables[table][bucket].pop().unwrap();
+                        return (
+                            None,
+                            Some(item)
+                        )
+                    } 
+                    // Otherwise, we use swap_remove and have to update the PIR tables based on the new value
                     let item = self.tables[table][bucket].swap_remove(idx_within_bucket);
                     return (
                         Some(TableUpdate {
                             table,
                             bucket,
                             idx_within_bucket,
-                            new_value: item.to_kpir_entry(&self.params),
+                            new_value: self.tables[table][bucket][idx_within_bucket].to_kpir_entry(&self.params),
                         }),
                         Some(item),
                     );
@@ -609,13 +717,14 @@ impl KeywordPirDatabase {
 
     /// Generates the sub-databases based on the spiral parameters and the hash tables
     fn gen_sub_databases(&mut self) {
-        // Generates the sub-databases in parallel
+        // Collects the updates by sub-database
         let num_tables = self.cuckoo_map.params.num_tables;
         let mut sub_databases: Vec<Option<SpiralDb>> = Vec::with_capacity(num_tables);
         for _ in 0..num_tables {
             sub_databases.push(None);
         }
 
+        // Performs the updates for each sub-database in parallel
         sub_databases
             .par_iter_mut()
             .enumerate()
@@ -632,16 +741,30 @@ impl KeywordPirDatabase {
 
     /// Updates the Spiral PIR databases at the given list of updates.
     fn update_pir_databases(&mut self, updates: Vec<TableUpdate>) {
-        // TODO: parallelize
+        // Collects the updates by the table in which they need to be performed.
+        let mut updates_by_table: Vec<Vec<TableUpdate>> = (0..self.sub_databases.len())
+            .map(|_| Vec::new())
+            .collect();
         for update in updates {
-            self.sub_databases[update.table].set_kpir_item_at_idx(
-                &self.spiral_params,
-                &self.cuckoo_map.params,
-                update.bucket,
-                update.idx_within_bucket,
-                update.new_value,
-            );
+            updates_by_table[update.table].push(update);
         }
+
+        // Each table has its own Spiral database. Preserve update order within
+        // a table because multiple entries may share a packed polynomial.
+        self.sub_databases
+            .par_iter_mut()
+            .zip(updates_by_table)
+            .for_each(|(sub_database, updates)| {
+                for update in updates {
+                    sub_database.set_kpir_item_at_idx(
+                        &self.spiral_params,
+                        &self.cuckoo_map.params,
+                        update.bucket,
+                        update.idx_within_bucket,
+                        update.new_value,
+                    );
+                }
+            });
     }
 
     /// Rescales the table based on the new height of the tree
@@ -735,14 +858,13 @@ mod tests {
     use crate::{
         client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}
     };
-    use rand::RngExt;
 
     #[test]
     pub fn test_to_from_kpir_bits() {
         let mut rng = rand::rng();
 
         let cuckoo_params = HEIGHT_20_CUCKOO_PARAMS;
-        let mut cred = Credential::random(&mut rng, 1000);
+        let cred = Credential::random(&mut rng, 1000);
 
         let kpir_entry = cred.to_kpir_entry(&cuckoo_params);
         let (new_leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, &kpir_entry);
@@ -779,8 +901,9 @@ mod tests {
 
     #[test]
     pub fn check_compatible_params() {
-        for height in 20..=20 {
+        for height in 20..=28 {
             compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
+            println!("Parameters for height {} are compatible", height);
         }
     }
 

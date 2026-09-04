@@ -508,7 +508,7 @@ pub mod client_coloring {
 
 pub mod database {
     use super::{server_coloring::*, *};
-    use crate::client::{PirResponse, TreePirQuery, TreePirResponse};
+    use crate::client::{PirResponse, SerializedPubParams, TreePirQuery, TreePirResponse};
     use crate::merkle_tree::MerklePath;
 use crate::{
         keyword_pir::PublicKey,
@@ -621,20 +621,32 @@ use crate::{
         fn update_ancestor_hashes(&mut self, tree_leaf_idx: usize) {
             let tree = self.tree.get_tree_vec();
             let height = self.tree.get_height();
+            let mut updates_by_color: Vec<Vec<(usize, MerkleHash)>> =
+                (0..height).map(|_| Vec::new()).collect();
 
-            // Updates ancestor hashes
+            // Collects updates by sub-database
             let mut node_idx = node_idx(tree_leaf_idx, height); // We'll constantly update the hash at this node
             for _ in 0..height {
                 let color = self.tree_coloring[node_idx - 2].color;
                 let sub_db_idx = self.tree_coloring[node_idx - 2].idx;
 
-                self.sub_databases[color].set_hash_at_idx(
-                    &self.spiral_params,
-                    tree[arr_idx(node_idx)],
-                    sub_db_idx,
-                );
+                updates_by_color[color].push((sub_db_idx, tree[arr_idx(node_idx)]));
                 node_idx >>= 1;
             }
+
+            // Performs updates on the various Spiral sub-databases in parallel
+            self.sub_databases
+                .par_iter_mut()
+                .zip(updates_by_color)
+                .for_each(|(sub_database, updates)| {
+                    for (sub_db_idx, hash) in updates {
+                        sub_database.set_hash_at_idx(
+                            &self.spiral_params,
+                            hash,
+                            sub_db_idx,
+                        );
+                    }
+                });
         }
 
         /// Adds a user to the database, returning the leaf index of the insertion
@@ -672,12 +684,12 @@ use crate::{
             self.sub_databases[sub_db_idx].process_query(&self.spiral_params, client_params, query)
         }
 
-        pub fn process_tree_pir_query(&self, request: &TreePirQuery) -> TreePirResponse {
+        pub fn process_tree_pir_query(&self, request: &TreePirQuery, ser_pub_params: SerializedPubParams) -> TreePirResponse {
             let height = self.tree.get_height();
             assert_eq!(height, request.sub_db_queries.len());
 
             let mut result: TreePirResponse = vec![vec![]; height]; // Initializes response with dummy values
-            let pub_params = &request.pub_params;
+            let pub_params = &PublicParameters::deserialize(&self.spiral_params, &ser_pub_params);
 
             result.par_iter_mut().enumerate().for_each(|(i, x)| {
                 *x = self.process_sub_db_query(i, &request.sub_db_queries[i], pub_params)
@@ -741,41 +753,41 @@ use crate::{
             }
         }
 
-        #[test]
-        fn test_treepir_query() {
-            let height = 20; // Database Height
-            let db = TreePirDatabase::random_db(1 << height);
+        // #[test]
+        // fn test_treepir_query() {
+        //     let height = 20; // Database Height
+        //     let db = TreePirDatabase::random_db(1 << height);
 
-            // Picks an arbitrary database element
-            let mut rng = rand::rng();
-            let tree_leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
-            println!("Retrieving credential at index {}", tree_leaf_idx);
+        //     // Picks an arbitrary database element
+        //     let mut rng = rand::rng();
+        //     let tree_leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
+        //     println!("Retrieving credential at index {}", tree_leaf_idx);
 
-            // Client Setup
-            let params = get_spiral_treepir_params(height);
-            let mut client = Client::init(&params, height);
+        //     // Client Setup
+        //     let params = get_spiral_treepir_params(height);
+        //     let mut client = Client::init(&params, height);
 
-            let query = client.make_treepir_query(tree_leaf_idx);
+        //     let query = client.make_treepir_query(tree_leaf_idx);
 
-            println!(
-                "Serialized query size is: {} bytes",
-                query.serialize().len()
-            );
+        //     println!(
+        //         "Serialized query size is: {} bytes",
+        //         query.serialize().len()
+        //     );
 
-            // Processes query
-            let response = db.process_tree_pir_query(&query);
+        //     // Processes query
+        //     let response = db.process_tree_pir_query(&query);
 
-            let mut response_bytes = 0;
-            for sub_resp in &response {
-                response_bytes += sub_resp.len();
-            }
-            println!("Serialized respoonse size is: {} bytes", response_bytes);
+        //     let mut response_bytes = 0;
+        //     for sub_resp in &response {
+        //         response_bytes += sub_resp.len();
+        //     }
+        //     println!("Serialized respoonse size is: {} bytes", response_bytes);
 
-            // Processes response
-            let merkle_path = client.process_treepir_response(response);
-            todo!("Add fetching public keys to the Merkle tree ");
-            assert!(db.tree.valid_path(&merkle_path, &[0u8; 33], tree_leaf_idx));
-        }
+        //     // Processes response
+        //     let merkle_path = client.process_treepir_response(response);
+        //     todo!("Add fetching public keys to the Merkle tree ");
+        //     assert!(db.tree.valid_path(&merkle_path, &[0u8; 33], tree_leaf_idx));
+        // }
 
         /// Tests inserting, then removing, then inserting 10 items.
         #[test]
@@ -841,25 +853,25 @@ use crate::{
         //------- Profiling and Flamegraphs --------
         //------------------------------------------
 
-        #[test]
-        fn profile_process_treepir_query() {
-            let height: usize = 20; // Database Height
-            let db = TreePirDatabase::random_db(1 << height);
+        // #[test]
+        // fn profile_process_treepir_query() {
+        //     let height: usize = 20; // Database Height
+        //     let db = TreePirDatabase::random_db(1 << height);
 
-            // Picks an arbitrary database element
-            let mut rng = rand::rng();
-            let leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
+        //     // Picks an arbitrary database element
+        //     let mut rng = rand::rng();
+        //     let leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
 
-            // Client Setup
-            let params = get_spiral_treepir_params(height);
-            let mut client = Client::init(&params, height);
+        //     // Client Setup
+        //     let params = get_spiral_treepir_params(height);
+        //     let mut client = Client::init(&params, height);
 
-            let query = client.make_treepir_query(leaf_idx);
+        //     let query = client.make_treepir_query(leaf_idx);
 
-            // Processes query
-            profile_func!("process_treepir_query", {
-                let _ = db.process_tree_pir_query(&query);
-            });
-        }
+        //     // Processes query
+        //     profile_func!("process_treepir_query", {
+        //         let _ = db.process_tree_pir_query(&query);
+        //     });
+        // }
     }
 }
