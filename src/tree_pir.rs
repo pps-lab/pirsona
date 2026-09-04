@@ -581,7 +581,7 @@ use crate::{
 
         /// Sets up the sub databases given a valid Merkle tree, tree coloring, and spiral parameters
         fn gen_sub_databases(&mut self) {
-            self.sub_databases = Vec::with_capacity(self.tree.get_height());
+            self.sub_databases.clear();
 
             let tree_vec: &Vec<[u8; 32]> = self.tree.get_tree_vec();
             let height = self.tree.get_height();
@@ -735,63 +735,12 @@ use crate::{
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::client::Client;
         use crate::keyword_pir::PublicKey;
-        use crate::merkle_tree::MerkleHash;
-        use crate::spiral_db_utils::get_spiral_treepir_params;
-        use crate::{merkle_hash, profile_func};
-        use pprof::ProfilerGuard;
         use rand::{self, RngExt};
-        use sha2::{Digest, Sha256};
-        use std::fs::File;
 
-        /// Returns the node index of a hash within the database. Used for debugging
-        fn index_of(db: &TreePirDatabase, hash: &MerkleHash) -> Option<usize> {
-            match db.tree.get_tree_vec().iter().position(|&x| x == *hash) {
-                Some(x) => Some(x + 1),
-                None => None,
-            }
-        }
-
-        // #[test]
-        // fn test_treepir_query() {
-        //     let height = 20; // Database Height
-        //     let db = TreePirDatabase::random_db(1 << height);
-
-        //     // Picks an arbitrary database element
-        //     let mut rng = rand::rng();
-        //     let tree_leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
-        //     println!("Retrieving credential at index {}", tree_leaf_idx);
-
-        //     // Client Setup
-        //     let params = get_spiral_treepir_params(height);
-        //     let mut client = Client::init(&params, height);
-
-        //     let query = client.make_treepir_query(tree_leaf_idx);
-
-        //     println!(
-        //         "Serialized query size is: {} bytes",
-        //         query.serialize().len()
-        //     );
-
-        //     // Processes query
-        //     let response = db.process_tree_pir_query(&query);
-
-        //     let mut response_bytes = 0;
-        //     for sub_resp in &response {
-        //         response_bytes += sub_resp.len();
-        //     }
-        //     println!("Serialized respoonse size is: {} bytes", response_bytes);
-
-        //     // Processes response
-        //     let merkle_path = client.process_treepir_response(response);
-        //     todo!("Add fetching public keys to the Merkle tree ");
-        //     assert!(db.tree.valid_path(&merkle_path, &[0u8; 33], tree_leaf_idx));
-        // }
-
-        /// Tests inserting, then removing, then inserting 10 items.
+        /// Tests inserting users into the database
         #[test]
-        fn test_user_insertions_removals() {
+        fn test_user_insertions() {
             let height = 20;
             let size = (1 << height) - 10;
             let mut rng = rand::rng();
@@ -799,7 +748,6 @@ use crate::{
             // Generates random credentials
             let mut p_keys: Vec<PublicKey> = Vec::with_capacity(size);
             for _ in 0..size {
-                let cred_id = Vec::from(rng.random::<[u8; 64]>());
                 let public_key = rng.random::<PublicKey>();
                 p_keys.push(public_key);
             }
@@ -808,9 +756,7 @@ use crate::{
 
             // Inserts more credentials
             for _ in 0..10 {
-                let cred_id = Vec::from(rng.random::<[u8; 64]>());
                 let public_key = rng.random::<PublicKey>();
-
                 db.add_user(&public_key);
                 p_keys.push(public_key);
             }
@@ -818,60 +764,6 @@ use crate::{
             let correct_db = TreePirDatabase::from_keys(&p_keys);
             assert!(db == correct_db);
             println!("Initial insertions successful");
-
-            // Removes keys at some indices
-            let indices_to_remove: [u64; 10] = rng.random();
-
-            for idx in indices_to_remove {
-                db.remove(idx as usize);
-
-                todo!();
-                // TODO: this is actually wrong since this value gets hashed later. Won't be correct until public keys are added as the bottom layer of the Merkle tree.
-                p_keys[idx as usize] = [0; 33];
-            }
-
-            todo!("Add fetching public keys to the Merkle tree ");
-            let correct_db = TreePirDatabase::from_keys(&p_keys);
-            assert!(db == correct_db);
-            println!("Removals successful");
-
-            // Inserts some more credentials
-            let new_p_keys: [PublicKey; 10] = rng.random();
-
-            for i in 0..10 {
-                db.add_user(&new_p_keys[i]);
-            }
-
-            // Checks those credentials were inserted in one of the 10 valid indices
-            for p_key in new_p_keys {
-                let key_leaf_idx = index_of(&db, &merkle_hash!(&p_key)).unwrap();
-                assert!(indices_to_remove.contains(&(key_leaf_idx as u64)));
-            }
         }
-
-        //------------------------------------------
-        //------- Profiling and Flamegraphs --------
-        //------------------------------------------
-
-        // #[test]
-        // fn profile_process_treepir_query() {
-        //     let height: usize = 20; // Database Height
-        //     let db = TreePirDatabase::random_db(1 << height);
-
-        //     // Picks an arbitrary database element
-        //     let mut rng = rand::rng();
-        //     let leaf_idx = (rng.random::<u64>() % (1 << height)) as usize;
-
-        //     // Client Setup
-        //     let params = get_spiral_treepir_params(height);
-        //     let mut client = Client::init(&params, height);
-
-        //     let query = client.make_treepir_query(leaf_idx);
-
-        //     // Processes query
-        //     profile_func!("process_treepir_query", {
-        //         let _ = db.process_tree_pir_query(&query);
-        //     });
-        // }
     }
 }

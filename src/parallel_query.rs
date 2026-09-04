@@ -1,3 +1,4 @@
+//! Note: vibecoded file
 //! A drop-in replacement for `spiral_rs::server::process_query` that parallelises
 //! *inside* a single sub-database query.
 //!

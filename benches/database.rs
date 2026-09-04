@@ -11,13 +11,62 @@ use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
-const MUTATION_TEST_RANGE: [usize; 1] = [28];
-const RESCALING_TEST_RANGE: [usize; 2] = [24, 26];
+const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
+const RESCALING_SMALL_TEST_RANGE: [usize; 3] = [20, 22, 24];
+const RESCALING_LARGE_TEST_RANGE: [usize; 2] = [26, 28];
+
+/// Heights to sweep, overridable so a run can be narrowed without editing.
+///
+/// This matters more here than a name filter does. Every height in the list
+/// pays its setup cost inside the loop body, before Criterion's filter is
+/// consulted: `remove_credential` builds a full 2^h database and
+/// `rescale_database` builds two. Restricting the list is the only way to
+/// avoid that work.
+///
+/// ```text
+/// PIR_MUTATION_HEIGHTS="19 20 22 24 26 28" PIR_RESCALING_HEIGHTS="" \
+///     cargo bench --bench database
+/// ```
+///
+/// An empty value means no heights, which skips a group entirely.
+fn heights_from_env(var: &str, default: &[usize]) -> Vec<usize> {
+    match std::env::var(var) {
+        Ok(spec) => spec
+            .split_whitespace()
+            .map(|h| {
+                h.parse()
+                    .unwrap_or_else(|_| panic!("{var} must be whitespace-separated integers"))
+            })
+            .collect(),
+        Err(_) => default.to_vec(),
+    }
+}
+
+fn mutation_heights() -> Vec<usize> {
+    heights_from_env("PIR_MUTATION_HEIGHTS", &MUTATION_TEST_RANGE)
+}
+
+/// Removal has its own knob because it is the expensive half of the group:
+/// insertion starts from an empty tree, removal builds a full 2^h database
+/// first. An insertion-only sweep sets this to empty.
+fn removal_heights() -> Vec<usize> {
+    heights_from_env("PIR_REMOVAL_HEIGHTS", &MUTATION_TEST_RANGE)
+}
+
+fn rescaling_heights_small() -> Vec<usize> {
+    heights_from_env("PIR_RESCALING_HEIGHTS_SMALL", &RESCALING_SMALL_TEST_RANGE)
+}
+
+fn rescaling_heights_large() -> Vec<usize> {
+    heights_from_env("PIR_RESCALING_HEIGHTS_LARGE", &RESCALING_LARGE_TEST_RANGE)
+
+}
 
 /// Inserting a credential, without rescaling.
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
-    for height in MUTATION_TEST_RANGE {
+    for height in mutation_heights() {
+        println!("Benchmarking insertions for height {}", height);
         let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
@@ -35,7 +84,8 @@ pub fn insert_credential(c: &mut Criterion) {
 }
 
 pub fn remove_credential(c: &mut Criterion) {
-    for height in MUTATION_TEST_RANGE {
+    for height in removal_heights() {
+        println!("Benchmarking removals for height {}", height);
         let max_idx = 1 << height;
         
         let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
@@ -62,25 +112,37 @@ pub fn remove_credential(c: &mut Criterion) {
     }
 }
 
-pub fn rescale_database(c: &mut Criterion) {
-    for height in RESCALING_TEST_RANGE {
-        let max_idx = 1 << height;
-        let mut rng = rand::rng();
+/// Measures the cost of rescaling to a database with the given height
+pub fn rescale_database(c: &mut Criterion, height: usize) {
+    let max_idx = 1 << (height-1);
+    let mut rng = rand::rng();
 
-        c.bench_function(&format!("database rescaling height {}", height), |b| {
-            b.iter_batched(
-                || {
-                    let db = Server::random_db(max_idx);
-                    let public_key: PublicKey = rng.random();
-                    let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
-                    (db, public_key, cred_id)
-                },
-                |(mut db, public_key, cred_id)| {
-                    db.add_user(cred_id, public_key);
-                },
-                criterion::BatchSize::PerIteration,
-            )
-        });
+    c.bench_function(&format!("database rescaling height {}", height), |b| {
+        b.iter_batched(
+            || {
+                let db = Server::random_db(max_idx);
+                let public_key: PublicKey = rng.random();
+                let cred_id: CredentialId = Vec::from(rng.random::<[u8; 64]>());
+                (db, public_key, cred_id)
+            },
+            |(mut db, public_key, cred_id)| {
+                db.add_user(cred_id, public_key);
+            },
+            criterion::BatchSize::PerIteration,
+        )
+    });
+}
+
+pub fn rescale_database_small(c: &mut Criterion) {
+    for height in rescaling_heights_small() {
+        rescale_database(c, height);
+    }
+}
+
+/// Uses less trials for database
+pub fn rescale_database_large(c: &mut Criterion) {
+    for height in rescaling_heights_large() {
+        rescale_database(c, height);
     }
 }
 
@@ -88,18 +150,14 @@ pub fn rescale_database(c: &mut Criterion) {
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
-    targets = remove_credential//insert_credential, remove_credential
+    targets = insert_credential, remove_credential, rescale_database_small
 );
 
 // Creating the new databases takes long enough that we perform fewer iterations
 criterion_group!(
-    name=rescaling_bench;
-    config = Criterion::default().sample_size(20);
-    targets = rescale_database
+    name=expensive_benches;
+    config = Criterion::default().sample_size(10);
+    targets = rescale_database_large
 );
 
-// Both groups run: the mutation benchmarks are Pirsona's insertion baseline,
-// which the Zcash nullifier-PIR comparison in zcash-pir/ is measured against.
-// They were previously excluded here, which is why the insertion and removal
-// rows of the archived mutations.tex are empty.
-criterion_main!(mutation_benches); // , rescaling_bench);
+criterion_main!(mutation_benches, expensive_benches);

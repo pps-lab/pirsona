@@ -1,103 +1,44 @@
 # Pirsona: Privacy-Preserving User Presence Verification for the Web
 
-On a computer which already has Rust, Noir, and npm installed, to run all benchmarks and generate the figures seen in the paper, run:
+## Abstract
 
-```bash
-export RUSTFLAGS="-C target-cpu=native"
-cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-cargo bench --package zk-passkeys --features parallel-query --bench database
-(cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
-```
+CAPTCHAs have been the primary defence against automated abuse on the web for the past decade,
+but advances in AI are rapidly eroding their effectiveness as machines become increasingly capable of solving them.
+Client-side trusted hardware offers a promising alternative, in which an authenticator provides cryptographic evidence that a physical user interaction occurred.
+However, using attestation directly for repeated presence checks undermines unlinkability, because attestation can expose device-specific information that links users across sessions.
+We present Pirsona, a system that decouples one-time credential attestation from subsequent user-presence checks. At enrollment, the server verifies an attestation once and adds the corresponding public key to an accumulator. To demonstrate presence, a client proves in zero knowledge that it holds an authenticator signature on a fresh challenge under a key contained in the accumulator, without revealing which key. 
+To support stateless browser clients, Pirsona needs to privately retrieve their public key and a fresh membership witness from the large, dynamic credential set for every presence check.
+We formalize this requirement as keyed blind witness retrieval and construct an efficient two-round protocol for dynamic Merkle-tree accumulators that combines keyword private information retrieval with private Merkle-path retrieval, while supporting incremental insertion without globally re-encoding the database.
+Pirsona is compatible with standard WebAuthn authentication as well as alternative attestation mechanisms. Our evaluation shows that, even with stateless clients and credential sets containing hundreds of millions of entries, a presence check completes in 4.2 s and insertion takes 3.1 ms.
 
-Note that this should take ~8 hours, and will require a machine with 512 GB of RAM. The python script will automatically handle running the ZK benchmarks and computing the network costs for the protocol.
-To run partial benchmarks on a smaller machine, set ``PIR_BENCH_HEIGHTS`` (see below) rather than editing the benches; ``database.rs`` still needs its ranges edited at the top of the file.
+## Artifact Contents
 
-If Nargo isn't installed, the last line can be replaced with
-```bash
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)" --precompiled-zk
-```
+PIR and database design:
+- [src](./src/) Source code for our implementation of the PIR and database management of Pirsona. Contains a [re-implementation of TreePIR](./src/tree_pir.rs).
+- [benches](./benchmarks/) Benchmarks for our PIR circuit, insertions, removals, and rescaling.
 
-## Server benchmark configuration
+Zero-Knowledge Proofs:
 
-Three settings change how fast the server answers a PIR query. None of them
-change the protocol, the parameters, or any message on the wire, so the network
-costs are identical either way. Leave any of them out and the numbers get worse,
-in one case silently.
+- [accumulator-circuit](./accumulator-circuit/): ZK proof code for the Merkle path
+- [circuits](./circuits/): ZK proof code for the ECSDA signature
+- [benches](./benches/): Benchmarks for our ZK proofs
 
-### `RUSTFLAGS="-C target-cpu=native"`
 
-`spiral-rs` gates its vectorised NTT and polynomial routines behind
-`#[cfg(target_feature = "avx2")]`, which is a **compile-time** check. The default
-`x86_64-unknown-linux-gnu` target enables only SSE2, so a plain `cargo bench`
-takes the scalar fallback on every one of them.
+Comparison to ZCash:
+- [zcash-pir](./zcash-pir/) contains source code and benchmarking scripts for ZCash's merkle proof retrieval.
 
-Worth 1.7x on both PIR evaluations at `h = 20`, falling to about 1.1x at
-`h = 28` — the gain shrinks as the tree grows because
-`multiply_reg_by_database`, which dominates at large `h`, has no vector path at
-all. It also cuts client-side public parameter generation by about 1.3x.
+Utilities: 
+- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper
 
-Use a named target such as `-C target-cpu=x86-64-v4` instead if the machine that
-builds is not the machine that runs.
+## Building
 
-### `--features parallel-query`
+### Hardware Requirements
 
-`spiral_rs::server::process_query` parallelises only over `params.instances`,
-which is `1` for every parameter set in `spiral_db_utils`. One sub-database query
-therefore runs on a single core, and since KPIR fans out over 11 sub-databases
-and TreePIR over `height`, a request uses at most 11 or `height` cores no matter
-how large the machine is.
+A machine with AVX512 is required to run these benchmarks. To reproduce the key figures from our paper for up to 2^28 users, you will need 512GB of RAM.
 
-This feature swaps in `src/parallel_query.rs`, which returns byte-identical
-responses but also parallelises the `n*n` trial loop, the first-dimension
-multiply and the folding tree. On 384 vCPUs at `h = 28` it is worth 7.8x on the
-KPIR evaluation and 4.3x on TreePIR; below `h = 22` it makes little difference,
-because there is not enough serial work to spread.
+### Setup
 
-The equivalence against upstream is asserted in
-`src/parallel_query.rs`'s tests:
-
-```bash
-cargo test --features parallel-query --lib parallel_query
-cargo test --features parallel-query --lib parallel_query -- --ignored  # adds h=26, allocates 2.1 GB
-```
-
-### `PIR_BENCH_HEIGHTS`
-
-`full_protocol` builds a database for every height in its list before Criterion's
-name filter applies, so a filter alone does not save you the memory or the time.
-Restrict the list instead:
-
-```bash
-PIR_BENCH_HEIGHTS=24,26 cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-```
-
-Defaults to `20,22,24,26,28`. `h = 28` peaks at about 330 GB resident.
-
-### `--cores` when generating the tables
-
-Criterion names its groups `full_protocol_h_<height>_c_<cores>`, so
-`full_protocol_to_latex.py` has to be told the core count of the machine the
-results came from; it defaults to 128. **Getting this wrong is silent** — the
-script finds no matching directory and writes a table of empty cells rather than
-failing. It warns about a fully blank row, but pass `--cores` and check the
-output:
-
-```bash
-python3 ./scripts/full_protocol_to_latex.py --cores 384
-python3 ./scripts/full_protocol_to_latex.py --cores 384 --criterion-dir /path/to/criterion
-```
-
-Use `--pir-only` to refresh the PIR and public-parameter rows while keeping
-existing ZK measurements, which avoids re-running the prover.
-
-## Running on AWS cluster:
-
-Connecting:
-```bash
-ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
-```
-
+Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix for sha256), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
 
 ```bash
 sudo yum install git -y
@@ -108,77 +49,55 @@ curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
 source ~/.bashrc
 noirup -v 1.0.0-beta.5
 source ~/.bashrc
+```
 
-git clone https://github.com/pps-lab/zk-passkeys
-cd zk-passkeys/
-git checkout zk_proof
+To retrieve our codebase, download our code from [https://anonymous.4open.science/r/zk-passkeys-E902/](https://anonymous.4open.science/r/zk-passkeys-E902/) and unzip it. This can be done by running
+
+```bash
+curl -fL \
+  "https://anonymous.4open.science/api/repo/zk-passkeys-E902/zip" \
+  -o zk-passkeys.zip
+unzip zk-passkeys.zip -d zk-passkeys
+cd zk-passkeys
+```
+
+To fix the Noir bug from this version, run
+```bash
 (cd benchmarks; npm ci)
-
-export RUSTFLAGS="-C target-cpu=native"
-
-date
-cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-date
-cargo bench --package zk-passkeys --features parallel-query --bench database
-date
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 sed -i \
     's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
     /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
-date
+source ~/.bashrc
+```
+
+### Running
+
+To reproduce all key figures from our paper, from the zk-passkeys directory run
+
+```bash
+export RUSTFLAGS="-C target-cpu=native"
+cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+cargo bench --package zk-passkeys --features parallel-query --bench database
+(cd benchmarks; npm ci)
 python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+
+(cd zcash-pir; cargo bench --package zcash-pir)
+python3 -m venv venv
+source venv/bin/activate
+pip install plotstyle
+python3 ./zcash-pir/scripts/zcash_pir_to_latex.py
+
+python3 ./scripts/plots/gen_plot_data.py
 ```
 
-Copying results. From my local terminal in Downloads folder:
-```sh
-MACHINE=ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
-FOLDER=c8i-96x
-mkdir ./$FOLDER
-scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
-scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts
+The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.
+
+
+If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax instead of the first three lines above
+```bash
+export RUSTFLAGS="-C target-cpu=native"
+PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_SMALL="20 22" PIR_RESCALING_HEIGHTS_LARGE="26" cargo bench --package zk-passkeys --features parallel-query --bench database
 ```
-
-
-
-## Future Optimizations:
-
-- Stop re-initializing memory to 0 in make_db_with_hashes, and make it so comparing databases only compares the hashes that have actually been set
-- Instead of hashes, store raw public keys in Merkle leaves. Update ZK circuit to have one fewer hash.
-
-## High-level description
-
-For now just ask me (Boyan), or see [intro presentation](https://docs.google.com/presentation/d/18ryxeKsO_EQYx3ZTe3tkHtVp1FkdR9TCyd3kmgLw_QQ/edit)
-
-
-
-
-<!-- ## TODOs
-
-Write more documentation about what's going on here, as it's finished.
-
-### ZK
-- Write some Noir code just to see how it works?
-- Figure out how to write an ECDSA signature checker
- - Find an ECDSA library
- - Make a test suite
- - Test some Noir code
- - Find something more optimized than Noir?
-- Same as above for SHA256
-
-
-### Passkeys / Browser Things
-
-- Examine how calling passkeys API works.
-- Check if there are other possibilities for accessing the hardware enclave
-
-### Protocol
-
-- Finish intro slides
-- Specify all key protocol functions/handoffs in Rust -->
-
-
-### Resources
-(for Boyan so he doesn't forget)
-
-- [Rust Benchmarking](https://www.compilenrun.com/docs/language/rust/rust-testing/rust-benchmark-tests/)
-- [Comparison of PIR Schemes](https://github.com/0xalizk/PIR-Eng-Notes/blob/main/research/Group.1a.Stateless.Client.Stateful.Server/whispir_2024/WhisPIR_2024_notes.md#toc)
+Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...

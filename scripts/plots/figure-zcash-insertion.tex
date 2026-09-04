@@ -1,0 +1,84 @@
+% Cost of admitting one credential: the Zcash nullifier-PIR design against ours.
+% Data: plots/data/zcash-insertion.csv, regenerate with plots/gen_plot_data.py.
+\pgfplotstableread[col sep=comma,
+  columns/label/.style={string type},
+  columns/zcash_rebuild_label/.style={string type},
+  columns/pirsona_insert_label/.style={string type}]%
+  {plots/data/zcash-insertion.csv}\zcashinsertion
+
+% Gap annotation for the largest measured height.  Read before the picture
+% so xmax can reserve room for a label drawn past the last group; both the
+% factor and the two bar heights come from the table, so re-running the
+% benchmarks moves the arrow and relabels it with no edit here.
+\pgfplotstablegetrowsof{\zcashinsertion}
+\pgfmathtruncatemacro{\zcinslast}{\pgfplotsretval-1}
+\pgfmathsetmacro{\zcinsxmax}{\zcinslast+1.35}
+\pgfplotstablegetelem{\zcinslast}{overhead_label}\of\zcashinsertion
+\let\zcinsfactor\pgfplotsretval
+\pgfplotstablegetelem{\zcinslast}{zcash_rebuild}\of\zcashinsertion
+\let\zcinstop\pgfplotsretval
+\pgfplotstablegetelem{\zcinslast}{pirsona_insert}\of\zcashinsertion
+\let\zcinsbot\pgfplotsretval
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      evalplot,
+      ybar,
+      % Log scale: the two systems differ by more than three orders of
+      % magnitude, so on a linear axis our bar would not be visible at all.
+      ymode=log,
+      % Bars run from one decade below the smallest measurement rather than
+      % from zero, which does not exist in log space.  Bar *lengths* are
+      % therefore not proportional to the values; the labels carry the
+      % magnitude, and the axis is marked logarithmic in the caption.
+      ymin=0.1,
+      log origin=infty,
+      ytick={1e-1,1e0,1e1,1e2,1e3,1e4,1e5,1e6},
+      % Mark the even subdivisions within each decade.
+      minor ytick={
+        2e-1,4e-1,6e-1,8e-1,
+        2e0,4e0,6e0,8e0,
+        2e1,4e1,6e1,8e1,
+        2e2,4e2,6e2,8e2,
+        2e3,4e3,6e3,8e3,
+        2e4,4e4,6e4,8e4,
+        2e5,4e5,6e5,8e5
+      },
+      enlarge y limits={upper, value=0.35},
+      yminorgrids,
+      bar width=13pt,
+      enlarge x limits=false,
+      xmin=-0.7, xmax=\zcinsxmax,
+      xlabel={Enrolled credentials},
+      ylabel={Time per insertion (\si{\milli\second})},
+      xticklabels from table={\zcashinsertion}{label},
+      legend columns=2,
+      % ybar installs its own legend image, a miniature bar chart, which
+      % overrides the flat swatch evalplot sets.  Put it back.
+      legend image code/.code={\draw[#1] (0cm,-0.07cm) rectangle (0.23cm,0.13cm);},
+      every axis plot/.append style={evalbar},
+      % Values are labelled from the CSV rather than formatted by pgfplots:
+      % they span four orders of magnitude, which no single numeric format
+      % renders well at both ends.
+      point meta=explicit symbolic,
+      nodes near coords,
+      every node near coord/.append style={evaltotal},
+    ]
+      \addplot[fill=plotbaseline] table[x expr=\coordindex, y=zcash_rebuild,
+        meta=zcash_rebuild_label] {\zcashinsertion};
+      \addlegendentry{Zcash nullifier PIR}
+      \addplot[fill=plotours] table[x expr=\coordindex, y=pirsona_insert,
+        meta=pirsona_insert_label] {\zcashinsertion};
+      \addlegendentry{\oursystem}
+      \draw[|<->|, semithick]
+        ([xshift=14pt]axis cs:\zcinslast,\zcinsbot) --
+        ([xshift=14pt]axis cs:\zcinslast,\zcinstop)
+        node[midway, anchor=west, xshift=2pt, inner sep=1.5pt,
+             font=\footnotesize] {\zcinsfactor};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Cost of admitting a single credential for the nullifier PIR approach used in Zcash and \oursystem (ours). We also include results for $2^{19}$ credentials as this is the standard nullifier tree size.}
+  \label{fig:zcash:insertion}
+\end{figure}
