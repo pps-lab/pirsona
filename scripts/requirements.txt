@@ -1,0 +1,3 @@
+# Figure generation for the benchmark pipeline (scripts/plotstyle.py).
+# Everything else in scripts/ is standard library only.
+matplotlib>=3.7

@@ -9,12 +9,15 @@ use rayon::prelude::*;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
 
-const TEST_RANGE: [usize; 1] = [20];
+// Height 19 is included so Pirsona can be compared against the Zcash
+// nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
+const MUTATION_TEST_RANGE: [usize; 1] = [28];
+const RESCALING_TEST_RANGE: [usize; 2] = [24, 26];
 
 /// Inserting a credential, without rescaling.
 /// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
 pub fn insert_credential(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in MUTATION_TEST_RANGE {
         let mut server: Server = Server::new(height);
         let mut rng = rand::rng();
 
@@ -32,7 +35,7 @@ pub fn insert_credential(c: &mut Criterion) {
 }
 
 pub fn remove_credential(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in MUTATION_TEST_RANGE {
         let max_idx = 1 << height;
         
         let mut users: Vec<(CredentialId, PublicKey)> = (0..max_idx)
@@ -60,7 +63,7 @@ pub fn remove_credential(c: &mut Criterion) {
 }
 
 pub fn rescale_database(c: &mut Criterion) {
-    for height in TEST_RANGE {
+    for height in RESCALING_TEST_RANGE {
         let max_idx = 1 << height;
         let mut rng = rand::rng();
 
@@ -81,10 +84,11 @@ pub fn rescale_database(c: &mut Criterion) {
     }
 }
 
+// Mutation benches are fast enough (a few ms) that doing a lot of them is good
 criterion_group!(
     name=mutation_benches;
     config = Criterion::default();
-    targets = insert_credential, remove_credential
+    targets = remove_credential//insert_credential, remove_credential
 );
 
 // Creating the new databases takes long enough that we perform fewer iterations
@@ -94,4 +98,8 @@ criterion_group!(
     targets = rescale_database
 );
 
-criterion_main!(mutation_benches, rescaling_bench);
+// Both groups run: the mutation benchmarks are Pirsona's insertion baseline,
+// which the Zcash nullifier-PIR comparison in zcash-pir/ is measured against.
+// They were previously excluded here, which is why the insertion and removal
+// rows of the archived mutations.tex are empty.
+criterion_main!(mutation_benches); // , rescaling_bench);

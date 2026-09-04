@@ -9,9 +9,11 @@ use spiral_rs::{
     client::{PublicParameters, Query},
     params::Params,
     poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, from_ntt_alloc, to_ntt},
-    server::{PACKED_OFFSET_2, process_query},
+    server::PACKED_OFFSET_2,
     util::{calc_index, params_from_json, read_arbitrary_bits, write_arbitrary_bits},
 };
+#[cfg(not(feature = "parallel-query"))]
+use spiral_rs::server::process_query;
 use std::mem::size_of;
 
 
@@ -198,6 +200,10 @@ pub fn get_spiral_mb_params(num_mb: usize) -> Params {
 /// Hardcoded parameters to use for various sub-database sizes.
 pub fn get_spiral_treepir_params(height: usize) -> Params {
     let num_mb: usize = match height {
+        // Added for comparison against the Zcash nullifier-PIR deployment,
+        // which evaluates at depth 19. Continues the doubling progression; our
+        // choice, not one the original parameter search produced.
+        19 => 2,
         20 => 4,
         21 => 8,
         22 => 17,
@@ -657,13 +663,26 @@ impl SpiralDb {
         result
     }
 
+    /// Answers a Spiral query against this sub-database.
+    ///
+    /// With the `parallel-query` feature this uses [`crate::parallel_query`],
+    /// which returns identical bytes but spreads one query across many cores.
+    /// Upstream's version only parallelises over `params.instances`, which is 1
+    /// for every parameter set here.
     pub fn process_query(
         &self,
         params: &Params,
         client_params: &PublicParameters,
         query: &Query,
     ) -> Vec<u8> {
-        process_query(params, client_params, query, self.db.as_slice())
+        #[cfg(feature = "parallel-query")]
+        {
+            crate::parallel_query::process_query(params, client_params, query, self.db.as_slice())
+        }
+        #[cfg(not(feature = "parallel-query"))]
+        {
+            process_query(params, client_params, query, self.db.as_slice())
+        }
     }
 }
 

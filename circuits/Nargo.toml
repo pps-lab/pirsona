@@ -1,0 +1,8 @@
+[package]
+name = "pop_circuit"
+type = "bin"
+authors = ["Proof of Person"]
+compiler_version = ">=0.36.0"
+
+[dependencies]
+sha256 = { tag = "v0.3.0", git = "https://github.com/noir-lang/sha256" }
