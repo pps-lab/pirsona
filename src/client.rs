@@ -2,40 +2,47 @@ use crate::keyword_pir::{CredentialId, KpirBits, cred_id_bits};
 use crate::keyword_pir::{cuckoo_hash, from_kpir_entry, get_cuckoo_params};
 use crate::merkle_tree::{MerkleHash, MerklePath};
 use crate::spiral_db_utils::{
-    extract_bucket_from_response, extract_hash_from_response, get_query_idx
+    extract_bucket_from_response, extract_hash_from_response, get_query_idx,
 };
 use crate::tree_pir::SubDbIdx;
 use crate::tree_pir::client_coloring::get_sub_indices;
+use rand::RngExt;
 use rayon::prelude::*;
 use spiral_rs::client::{Client as SpiralClient, PublicParameters, Query as SpiralQuery};
 use spiral_rs::params::Params;
 use std::mem::size_of;
 
+pub type PubParamId = [u8; 200];
+pub type SerializedPubParams = Vec<u8>;
+
 pub struct TreePirQuery<'a> {
+    pub param_id: PubParamId,
     pub sub_db_queries: Vec<SpiralQuery<'a>>,
-    pub pub_params: PublicParameters<'a>,
 }
 
 impl<'a> TreePirQuery<'a> {
-    pub fn new(client_params: PublicParameters<'a>) -> Self {
+    pub fn new(param_id: PubParamId) -> Self {
         TreePirQuery {
-            sub_db_queries: vec![],
-            pub_params: client_params,
+            param_id,
+            sub_db_queries: vec![]
         }
     }
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut result = Vec::new();
+        result.extend(self.param_id);
 
         for sub_query in &self.sub_db_queries {
             result.extend(sub_query.serialize());
         }
-        result.extend(self.pub_params.serialize());
 
         result
     }
 
     pub fn deserialize(params: &'a Params, height: usize, mut data: &[u8]) -> Self {
+        let param_id: PubParamId = data[0..size_of::<PubParamId>()].try_into().expect("Error deserializing param_id");
+        data = &data[size_of::<PubParamId>()..];
+
         let mut sub_db_queries: Vec<SpiralQuery<'a>> = Vec::with_capacity(height);
 
         for _ in 0..height {
@@ -45,12 +52,9 @@ impl<'a> TreePirQuery<'a> {
             ));
             data = &data[params.query_bytes()..]; // Advances the slide of data
         }
-
-        let pub_params = PublicParameters::deserialize(params, data);
-
         TreePirQuery {
-            sub_db_queries,
-            pub_params,
+            param_id,
+            sub_db_queries
         }
     }
 }
@@ -62,18 +66,19 @@ pub type PirResponse = Vec<u8>;
 // }
 pub type TreePirResponse = Vec<PirResponse>;
 
-pub fn serialize_response(params: Params, response: TreePirResponse) -> Vec<u8> {
-    todo!()
-}
+// pub fn serialize_response(params: Params, response: TreePirResponse) -> Vec<u8> {
+//     todo!()
+// }
 
-pub fn deserialize_response(params: Params, height: usize, mut data: &[u8]) -> TreePirResponse {
-    todo!()
-}
+// pub fn deserialize_response(params: Params, height: usize, mut data: &[u8]) -> TreePirResponse {
+//     todo!()
+// }
 
 /// TODO: serialization and deserialization
 pub struct KpirQuery<'a> {
+    pub param_id: PubParamId,
     pub table_queries: Vec<SpiralQuery<'a>>,
-    pub pub_params: PublicParameters<'a>, //TODO: reuse parameters passed over from TreePIR
+    pub pub_params: PublicParameters<'a>,
 }
 
 #[derive(Clone)]
@@ -86,6 +91,8 @@ pub struct KpirResponse {
 pub struct Client<'a> {
     params: &'a Params,
     spiral_client: SpiralClient<'a>,
+    pub_param_id: PubParamId,
+    pub_params: Option<PublicParameters<'a>>,
 
     height: usize,
     credential_id: Option<CredentialId>,
@@ -95,11 +102,17 @@ pub struct Client<'a> {
 
 impl<'a> Client<'a> {
     pub fn init(params: &'a Params, height: usize) -> Self {
-        let spiral_client = SpiralClient::init(params);
+        let mut spiral_client = SpiralClient::init(params);
+        let pub_params = spiral_client.generate_keys();
+        let mut rng = rand::rng();
+        let pub_param_id: PubParamId = rng.random(); // Generates a random ID for the client
 
         Client {
             params,
             spiral_client,
+            pub_param_id,
+            pub_params: Some(pub_params),
+
             height,
             credential_id: None,
             query_leaf_idx: None,
@@ -111,8 +124,7 @@ impl<'a> Client<'a> {
         self.query_leaf_idx = Some(leaf_idx);
         self.sub_db_indices = Some(get_sub_indices(self.height, leaf_idx));
 
-        let pub_params = self.spiral_client.generate_keys();
-        let mut query: TreePirQuery = TreePirQuery::new(pub_params);
+        let mut query: TreePirQuery = TreePirQuery::new(self.pub_param_id);
 
         let mut sorted_indices = vec![0; self.height];
         for sub_db_idx in self.sub_db_indices.as_ref().unwrap() {
@@ -146,8 +158,7 @@ impl<'a> Client<'a> {
         query.serialize()
     }
 
-    /// Will panic if a query hasn't been previously generated
-    /// TODO: serialize
+    /// Will panic if a query hasn't been previously generated.
     pub fn process_treepir_response(&self, response: TreePirResponse) -> MerklePath {
         self.sub_db_indices
             .as_ref()
@@ -157,11 +168,7 @@ impl<'a> Client<'a> {
                 let decoded_response = self
                     .spiral_client
                     .decode_response(&response[sub_db_idx.color]);
-                extract_hash_from_response(
-                    self.params,
-                    &decoded_response,
-                    sub_db_idx.idx,
-                )
+                extract_hash_from_response(self.params, &decoded_response, sub_db_idx.idx)
             })
             .collect()
     }
@@ -170,11 +177,14 @@ impl<'a> Client<'a> {
     pub fn make_kpir_query(&mut self, credential_id: CredentialId) -> KpirQuery<'a> {
         let cuckoo_params = get_cuckoo_params(self.height);
         let buckets_per_db_item = (self.params.db_item_size * 8) / cuckoo_params.bits_per_bucket();
-        let pub_params = self.spiral_client.generate_keys();
+
+        let mut pub_params = None;
+        std::mem::swap(&mut pub_params, &mut self.pub_params);
 
         let mut query = KpirQuery {
+            param_id: self.pub_param_id,
             table_queries: Vec::new(),
-            pub_params,
+            pub_params: pub_params.expect("Cannot make multiple KPIR queries for the same client")
         };
 
         let num_tables = cuckoo_params.num_tables();
@@ -183,6 +193,7 @@ impl<'a> Client<'a> {
             table_queries.push(None);
         }
 
+        // Generates queries to each Cuckoo table in parallel
         let table_size = cuckoo_params.table_size();
         table_queries
             .par_iter_mut()
@@ -199,7 +210,10 @@ impl<'a> Client<'a> {
     }
 
     /// Processes a keyword PIR response, returning a vector of the possible options and their associated public keys
-    pub fn process_kpir_response(&self, response: KpirResponse) -> Vec<(usize, crate::keyword_pir::PublicKey)> {
+    pub fn process_kpir_response(
+        &self,
+        response: KpirResponse,
+    ) -> Vec<(usize, crate::keyword_pir::PublicKey)> {
         let credential_id = self
             .credential_id
             .as_ref()
@@ -219,17 +233,12 @@ impl<'a> Client<'a> {
                 let bucket = cuckoo_hash(table, credential_id, cuckoo_params.table_size());
                 let decoded_response = self.spiral_client.decode_response(table_response);
 
-                extract_bucket_from_response(
-                    self.params,
-                    &cuckoo_params,
-                    &decoded_response,
-                    bucket,
-                )
-                .into_iter()
-                .filter_map(|(leaf_idx, cred_bits, public_key)| {
-                    (cred_bits == expected_cred_bits).then_some((leaf_idx, public_key))
-                })
-                .collect()
+                extract_bucket_from_response(self.params, &cuckoo_params, &decoded_response, bucket)
+                    .into_iter()
+                    .filter_map(|(leaf_idx, cred_bits, public_key)| {
+                        (cred_bits == expected_cred_bits).then_some((leaf_idx, public_key))
+                    })
+                    .collect()
             })
             .collect();
 
@@ -245,8 +254,7 @@ impl<'a> Client<'a> {
             .stash_response
             .par_iter()
             .filter_map(|entry| {
-                let (leaf_idx, cred_bits, public_key) =
-                    from_kpir_entry(&cuckoo_params, entry);
+                let (leaf_idx, cred_bits, public_key) = from_kpir_entry(&cuckoo_params, entry);
                 (cred_bits == expected_cred_bits).then_some((leaf_idx, public_key))
             })
             .collect();
