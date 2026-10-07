@@ -1,0 +1,22 @@
+{
+  "name": "pirsona-browser-prover",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-crs": "node scripts/fetch-crs.mjs",
+    "build:vega": "cd ../vega && ./scripts/fetch-vega-prover.sh && cd wasm && wasm-pack build --release --target web --out-dir ../../browser-prover/vega-pkg --out-name pop_vega",
+    "dev": "npm run fetch-crs && vite",
+    "build": "npm run fetch-crs && vite build",
+    "preview": "vite preview",
+    "serve": "node server.mjs",
+    "deploy": "npm run fetch-crs && flyctl deploy"
+  },
+  "dependencies": {
+    "@aztec/bb.js": "0.72.1",
+    "@noir-lang/noir_js": "1.0.0-beta.5",
+    "idb-keyval": "^6.2.1"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}

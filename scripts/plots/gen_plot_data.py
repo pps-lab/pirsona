@@ -53,7 +53,20 @@ ZK_CLIENT_ROWS = (
 DEVICE_LABELS = {
     "m5": "Apple M5 Pro (Chrome)",
     "iphone": "iPhone 17 Pro (Safari)",
+    "m5-vega": "Vega: Apple M5 Pro (Chrome)",
+    "iphone-vega": "Vega: iPhone 17 Pro (app)",
 }
+
+# Vega (vega/) proves signature and Merkle membership in one circuit, so a Vega
+# run has a single proving time and is keyed "<device>-vega".  It never feeds the
+# latency figure, and it reports its own verification and proof size because
+# both differ from the UltraHonk pair's.
+VEGA_SUFFIX = "-vega"
+VEGA_CLIENT_ROWS = (
+    ("Proof (ms)", "vega_proof_ms"),
+    ("Verification (ms)", "verify_ms"),
+    ("Proof size (KB)", "proof_kb"),
+)
 
 # The two proving columns a client-device run contributes to the latency plot.
 DEVICE_ROWS = ("sig_proof", "acc_proof")
@@ -64,6 +77,7 @@ FIELD_ALIASES = {
     "sig_proof_ms": ("signatureProofMs", "signatureProofGenerationMs"),
     "acc_witness_ms": ("accumulatorWitnessMs", "accumulatorWitnessGenerationMs"),
     "acc_proof_ms": ("accumulatorProofMs", "accumulatorProofGenerationMs"),
+    "vega_proof_ms": ("proofMs",),
 }
 
 HEIGHTS = (20, 22, 24, 26, 28)
@@ -197,13 +211,18 @@ def normalise_run(data: dict, file: Path) -> dict:
         raise ValueError(f"{file}: a run has no merklePathLength")
     height = int(height)
 
-    run = {"height": height, "device": device_of(data), "source": file.name}
+    device = device_of(data)
+    if data.get("prover") == "vega":
+        device += VEGA_SUFFIX
+    run = {"height": height, "device": device, "source": file.name}
     for field, aliases in FIELD_ALIASES.items():
         summary = next((data[alias] for alias in aliases if alias in data), None)
         run[field] = None if summary is None else float(summary["mean"])
-        if field == "sig_proof_ms":
-            run["samples"] = (summary or {}).get("samples") or []
+        if field in ("sig_proof_ms", "vega_proof_ms") and summary is not None:
+            run["samples"] = summary.get("samples") or []
+    run.setdefault("samples", [])
     run["proof_bytes"] = data.get("proofBytes")
+    run["proof_kb"] = None if run["proof_bytes"] is None else run["proof_bytes"] / 1000
     # Only the node benchmark verifies; the browser prover skips it.
     verification = data.get("verificationMs")
     run["verify_ms"] = None if verification is None else float(verification["mean"])
@@ -574,6 +593,8 @@ def build_zk_table(
 
     ordered = [name for name in DEVICE_LABELS if name in devices]
     ordered += [name for name in sorted(devices) if name not in DEVICE_LABELS]
+    vega = [name for name in ordered if name.endswith(VEGA_SUFFIX)]
+    ordered = [name for name in ordered if name not in vega]
 
     def proof_kb(index: int) -> Optional[float]:
         for name in ordered:
@@ -593,12 +614,19 @@ def build_zk_table(
                 record[f"{name}_{field}"] = "" if value is None else fmt(value)
         record["verify_ms"] = fmt(verification[index])
         record["proof_kb"] = fmt(proof_kb(index))
+        for name in vega:
+            run = devices[name].get(height)
+            for _, field in VEGA_CLIENT_ROWS:
+                value = run and run.get(field)
+                record[f"{name}_{field}"] = "" if value is None else fmt(value)
         records.append(record)
 
     fieldnames = ["h", "credentials"]
     for name in ordered:
         fieldnames += [f"{name}_{field}" for _, field in ZK_CLIENT_ROWS]
     fieldnames += ["verify_ms", "proof_kb"]
+    for name in vega:
+        fieldnames += [f"{name}_{field}" for _, field in VEGA_CLIENT_ROWS]
     write_csv(out_dir / "zk-results.csv", fieldnames, records)
 
     lines = []
@@ -621,7 +649,20 @@ def build_zk_table(
     lines.append(
         "Proof size (KB) & "
         + " & ".join(table_value(proof_kb(index)) for index in range(len(HEIGHTS)))
+        + r" \\"
     )
+    if vega:
+        lines.append(r"\hline")
+    for name in vega:
+        label = DEVICE_LABELS.get(name, name)
+        lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
+        for row_label, field in VEGA_CLIENT_ROWS:
+            cells = " & ".join(
+                table_value(devices[name].get(height, {}).get(field)) for height in HEIGHTS
+            )
+            lines.append(rf"\quad {row_label} & {cells} \\")
+    # The tabular's last row takes no trailing \\ (it would add an empty row).
+    lines[-1] = lines[-1].removesuffix(r" \\")
 
     body = out_dir / "zk-table.tex"
     body.write_text(
@@ -720,7 +761,7 @@ def main() -> None:
     # verification itself.  Prefer a run made with the fixed benchmark.
     verify_ms: dict[int, float] = {}
     if args.verify_from == "device":
-        for name in [args.plot_device] + sorted(devices):
+        for name in [args.plot_device] + [n for n in sorted(devices) if not n.endswith(VEGA_SUFFIX)]:
             measured = {
                 height: run["verify_ms"]
                 for height, run in devices.get(name, {}).items()

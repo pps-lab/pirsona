@@ -102,6 +102,26 @@ objects separated by commas with a trailing comma left on the end — whichever
 shape you get from appending runs. Each run is keyed by its own
 `merklePathLength`, so heights can be filled in one at a time.
 
+## Vega
+
+`browser-prover` also runs the Vega prover (`vega/`, `?prover=vega`), which proves
+the signature and the Merkle membership in one circuit. A run with
+`"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`), gets its own block
+in the ZK table (proof, verification, proof size) and never feeds the latency
+figure. Browser runs on a Mac are not recognised from the user agent, so the
+result file carries `"device": "m5"` explicitly (`m5_vega_prove_results.json`).
+
+iPhone Vega numbers come from the proof-of-person iOS app (native Rust, not
+Safari). Add them as `iphone_vega_prove_results.json`, one object per height:
+
+```json
+{"device": "iphone", "prover": "vega", "merklePathLength": 20,
+ "proofMs": {"mean": 0, "samples": []}, "verificationMs": {"mean": 0},
+ "proofBytes": 79908}
+```
+
+`verificationMs` is optional; leave it out if the app does not verify.
+
 ## The ZK table
 
 `table-zk.tex` is split in two on purpose: `gen_plot_data.py` writes only the
