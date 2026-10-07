@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pirsona browser prover</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        margin: 0 auto; padding: 2rem 1.5rem; max-width: 60rem;
+      }
+      h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+      p.sub { margin: 0 0 1.5rem; opacity: .7; }
+      .controls { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+      button { font: inherit; padding: .5rem .9rem; cursor: pointer; }
+      label { display: flex; gap: .4rem; align-items: center; }
+      input[type="number"] { font: inherit; width: 4rem; padding: .35rem; }
+      select { font: inherit; padding: .35rem; }
+      #log, #results {
+        white-space: pre-wrap; padding: .75rem 1rem; border: 1px solid currentColor;
+        border-radius: 4px; max-height: 22rem; overflow: auto; margin-bottom: 1rem;
+      }
+      #log { opacity: .85; }
+      h2 { font-size: .95rem; margin: 0; }
+      .results-header {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; margin-bottom: .4rem;
+      }
+      #copy-results { padding: .3rem .7rem; font-size: .85rem; }
+      #copy-results:disabled { opacity: .45; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <h1>Pirsona browser prover</h1>
+    <p class="sub">Both UltraHonk proofs (Noir), or the single Vega proof, generated and verified entirely in this tab.</p>
+
+    <div class="controls">
+      <button id="run-synthetic">Prove (WebCrypto key)</button>
+      <button id="run-passkey">Prove (real passkey)</button>
+      <label>prover <select id="prover"><option value="noir">noir</option><option value="vega">vega</option></select></label>
+      <label>height <select id="height"></select></label>
+      <label>threads <input id="threads" type="number" min="1" max="32" value="8" /></label>
+      <label>iterations <input id="iterations" type="number" min="1" max="20" value="3" /></label>
+      <label><input id="verify" type="checkbox" /> verify here</label>
+    </div>
+
+    <h2>Log</h2>
+    <div id="log"></div>
+    <div class="results-header">
+      <h2>Results</h2>
+      <button id="copy-results" disabled>Copy results</button>
+    </div>
+    <div id="results" title="Tap to select all"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
