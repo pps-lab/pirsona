@@ -36,7 +36,7 @@ iOS FFI crate is left out.
 cd vega/core && cargo test --release           # circuit tests (incl. depth 22/28), prove/verify roundtrip
 cargo run --release --example bench_native 5   # native timings at depth 20
 cd ../../browser-prover
-npm run build:vega                             # fetch + patch vega-prover, wasm-pack into vega-pkg/
+npm run build:vega                             # fetch + patch vega-prover, wasm-pack into vega-pkg/ and vega-pkg-mt/
 npm run dev                                    # http://localhost:5173/?prover=vega&height=20
 ```
 
@@ -49,5 +49,10 @@ table come from `m5_vega_prove_results.json` at the repository root (see
 
 - vega-prover is v0.1.0 and unaudited; the vendored ECDSA/BigNat/SHA-256 gadgets
   (from sirosfoundation/zk-cred-vega, BSD-2) are experimental.
-- The wasm build is single-threaded, while the Noir browser numbers use 8
-  barretenberg threads.
+- Two wasm builds: `vega-pkg` (single-threaded) and `vega-pkg-mt` (rayon over a
+  `wasm-bindgen-rayon` worker pool, `--features threads`). The threaded one needs
+  nightly Rust (`build-std` with atomics; pinned to nightly-2026-10-01 in
+  `browser-prover/package.json`) and a cross-origin-isolated page. Threads stop
+  paying off early: at h=20 on the M5 Pro, 1 thread proves in 946 ms and 8
+  threads in 383 ms (10-run sweeps); short 5-run checks gave 462 ms at 4 threads
+  and 393 ms at 14, so most of the remaining time is serial.

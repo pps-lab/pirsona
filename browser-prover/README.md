@@ -80,25 +80,33 @@ a bb.js upgrade changes the pattern, rather than silently restoring 4 GiB.
 ## Vega
 
 The **prover** selector (or `?prover=vega`) swaps the two UltraHonk proofs for the
-single Vega proof from `../vega/`, built into `vega-pkg/` by `npm run build:vega`
-(needs Rust and wasm-pack). It runs in a module worker, single-threaded, and
-derives its keys from the circuit at the selected height, so the first run at a
-height pays ~0.8 s of setup. The result JSON has `"prover": "vega"`, `proofMs`
+single Vega proof from `../vega/`, run in a module worker. `npm run build:vega`
+builds two wasm packages (needs Rust, wasm-pack, and nightly-2026-10-01 with
+`rust-src` for the threaded one):
+
+- `vega-pkg/`: single-threaded; used with `?threads=1` or without
+  cross-origin isolation.
+- `vega-pkg-mt/`: atomics + shared memory, with rayon on a `wasm-bindgen-rayon`
+  worker pool of `threads` workers. Like barretenberg, it needs COOP/COEP.
+
+Each run derives its keys from the circuit at the selected height (~0.7 s of
+setup on first use). The result JSON has `"prover": "vega"`, `threads`, `proofMs`
 (witness generation included), `verificationMs` and `proofBytes`.
 
 Measured on the M5 Pro (Chrome 154, foreground tab, 10 iterations, verification
 in the same tab):
 
-| height | proof | verification | proof size |
-|---|---|---|---|
-| 20 | 946 ms | 178 ms | 79.9 KB |
-| 22 | 978 ms | 184 ms | 79.9 KB |
-| 24 | 972 ms | 179 ms | 79.9 KB |
-| 26 | 1105 ms | 215 ms | 80.1 KB |
-| 28 | 1116 ms | 215 ms | 80.1 KB |
+| height | proof, 8 threads | proof, 1 thread | verification, 8 threads | proof size |
+|---|---|---|---|---|
+| 20 | 383 ms | 946 ms | 84 ms | 79.9 KB |
+| 22 | 400 ms | 978 ms | 85 ms | 79.9 KB |
+| 24 | 391 ms | 972 ms | 84 ms | 79.9 KB |
+| 26 | 423 ms | 1105 ms | 94 ms | 80.1 KB |
+| 28 | 420 ms | 1116 ms | 92 ms | 80.1 KB |
 
-That is about the same time as Noir's signature proof alone on 8 threads, while
-also covering the accumulator membership, on one thread.
+At 8 threads, a Vega proof that also covers accumulator membership takes about
+40% of Noir's signature proof alone. The single-threaded sweep is kept in
+`m5_vega_1thread_results.json` (not read by the plot script).
 
 ## Tree heights
 

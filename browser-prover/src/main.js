@@ -140,7 +140,7 @@ async function run(mode) {
       prover,
       mode,
       ...(prover === 'vega'
-        ? await proveVega({ mode, iterations, verifyLocally, height })
+        ? await proveVega({ mode, threads, iterations, verifyLocally, height })
         : await proveNoir({ mode, threads, iterations, verifyLocally, height })),
       crossOriginIsolated,
       stayedVisible,
@@ -275,20 +275,23 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
 
 /**
  * The single Vega proof (signature + Merkle membership in one circuit, vega/) for the
- * same assertion. vega-prover's wasm is single-threaded, so `threads` does not apply.
+ * same assertion. With threads > 1 on a cross-origin-isolated page it loads the
+ * multithreaded build (rayon over a worker pool); otherwise the single-threaded one.
  * Witness generation happens inside prove, so it is part of the proof time.
  */
-async function proveVega({ mode, iterations, verifyLocally, height }) {
+async function proveVega({ mode, threads: requestedThreads, iterations, verifyLocally, height }) {
   const timings = {};
-  write(`Vega, Merkle path length ${height}, 1 thread (single-threaded wasm), ${iterations} measured iteration(s).`);
+  write(`Vega, Merkle path length ${height}, ${iterations} measured iteration(s).`);
   phase = 'assertion';
   const assertion = mode === 'passkey' ? await usePasskey() : await useSyntheticKey();
 
   const worker = new VegaWorker();
   try {
     phase = 'vega wasm';
-    timings.wasmLoadMs = (await worker.call('load')).ms;
-    write(`Vega wasm loaded: ${timings.wasmLoadMs.toFixed(0)} ms`);
+    const loaded = await worker.call('load', { threads: requestedThreads });
+    timings.wasmLoadMs = loaded.ms;
+    const threads = loaded.threads;
+    write(`Vega wasm loaded (${threads > 1 ? `multithreaded, ${threads} threads` : 'single-threaded'}): ${timings.wasmLoadMs.toFixed(0)} ms`);
     phase = 'vega setup';
     timings.setupMs = (await worker.call('setup', { depth: height })).ms;
     write(`Prover key (transparent setup, h=${height}): ${timings.setupMs.toFixed(0)} ms`);
@@ -320,7 +323,7 @@ async function proveVega({ mode, iterations, verifyLocally, height }) {
 
     write(verifyLocally ? 'Done. Vega proof verified in-browser.' : 'Done. Vega proof generated in-browser (not verified here).');
     return {
-      threads: 1,
+      threads,
       iterations,
       merklePathLength: height,
       ...timings,

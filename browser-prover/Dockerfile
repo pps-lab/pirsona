@@ -6,6 +6,7 @@ COPY vite.config.js index.html ./
 COPY src ./src
 # Built by `npm run build:vega` (wasm-pack) before deploying, like public/crs.
 COPY vega-pkg ./vega-pkg
+COPY vega-pkg-mt ./vega-pkg-mt
 COPY scripts ./scripts
 # public/crs is populated by `npm run fetch-crs` before deploying, so the image
 # build itself makes no network calls for the CRS.
