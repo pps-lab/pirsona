@@ -2,3 +2,4 @@ node_modules/
 dist/
 public/crs/
 vega-pkg/
+vega-pkg-mt/

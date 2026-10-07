@@ -1,21 +1,30 @@
-// Vega prover in a module worker, so a ~1 s single-threaded prove does not freeze the
-// page (and its log) while it runs. Same split as the proof-of-person widget.
-import init, { commitment, initProver, initVerifier, merkleNode, prove, verify } from '../vega-pkg/pop_vega.js';
-
+// Vega prover in a module worker, so a prove does not freeze the page (and its log)
+// while it runs. Same split as the proof-of-person widget.
+//
+// Two builds: vega-pkg (single-threaded, any page) and vega-pkg-mt (atomics + shared
+// memory, rayon on a wasm-bindgen-rayon worker pool; needs cross-origin isolation).
+let vega = null;
 let ready = null;
 
 const handlers = {
-  async load() {
+  async load({ threads }) {
     const start = performance.now();
-    await (ready ??= init());
-    return { ms: performance.now() - start };
+    ready ??= (async () => {
+      const multithreaded = threads > 1 && self.crossOriginIsolated;
+      vega = multithreaded ? await import('../vega-pkg-mt/pop_vega.js') : await import('../vega-pkg/pop_vega.js');
+      await vega.default();
+      if (multithreaded) await vega.initThreadPool(threads);
+      return multithreaded ? threads : 1;
+    })();
+    const threadsUsed = await ready;
+    return { ms: performance.now() - start, threads: threadsUsed };
   },
 
   /** Transparent setup: derives the prover key for this Merkle depth from the circuit. */
   async setup({ depth }) {
     await ready;
     const start = performance.now();
-    initProver(depth);
+    vega.initProver(depth);
     return { ms: performance.now() - start };
   },
 
@@ -29,9 +38,9 @@ const handlers = {
     const start = performance.now();
     const pathElements = Array.from({ length: depth }, (_, i) => '0x' + (i + 1).toString(16).padStart(64, '0'));
     const pathIndices = Array.from({ length: depth }, (_, i) => i % 2);
-    let root = commitment(assertion.pubKeyX, assertion.pubKeyY);
+    let root = vega.commitment(assertion.pubKeyX, assertion.pubKeyY);
     for (let i = 0; i < depth; i++) {
-      root = pathIndices[i] === 0 ? merkleNode(root, pathElements[i]) : merkleNode(pathElements[i], root);
+      root = pathIndices[i] === 0 ? vega.merkleNode(root, pathElements[i]) : vega.merkleNode(pathElements[i], root);
     }
     const inputs = {
       authenticatorData: base64url(assertion.authenticatorData),
@@ -50,21 +59,21 @@ const handlers = {
   async prove({ inputs }) {
     await ready;
     const start = performance.now();
-    const { proof, publicValues } = prove(inputs);
+    const { proof, publicValues } = vega.prove(inputs);
     return { ms: performance.now() - start, proof, publicValues };
   },
 
   async setupVerifier({ depth }) {
     await ready;
     const start = performance.now();
-    initVerifier(depth);
+    vega.initVerifier(depth);
     return { ms: performance.now() - start };
   },
 
   async verify({ proof, depth }) {
     await ready;
     const start = performance.now();
-    const publicValues = verify(proof, depth);
+    const publicValues = vega.verify(proof, depth);
     return { ms: performance.now() - start, publicValues };
   },
 };

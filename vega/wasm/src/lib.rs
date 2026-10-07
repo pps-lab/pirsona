@@ -20,6 +20,10 @@ fn err(e: impl std::fmt::Display) -> JsError {
   JsError::new(&e.to_string())
 }
 
+/// `initThreadPool(n)`: spawns the rayon pool. Call once after `init()`, before proving.
+#[cfg(feature = "threads")]
+pub use wasm_bindgen_rayon::init_thread_pool;
+
 #[wasm_bindgen(start)]
 pub fn start() {
   console_error_panic_hook::set_once();
