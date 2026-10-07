@@ -57,16 +57,20 @@ DEVICE_LABELS = {
     "iphone-vega": "Vega: iPhone 17 Pro (app)",
 }
 
-# Vega (vega/) proves signature and Merkle membership in one circuit, so a Vega
-# run has a single proving time and is keyed "<device>-vega".  It never feeds the
-# latency figure, and it reports its own verification and proof size because
-# both differ from the UltraHonk pair's.
+# Vega (vega/, the pps-lab/vega-passkeys submodule) runs are keyed
+# "<device>-vega" and never feed the latency figure.  The browser benchmark proves
+# the split pair (signature + accumulator, like Noir's); a run of the combined
+# single proof (verena.se's, e.g. from the iOS app) fills "Combined proof".  Rows
+# a device has no value for are left out.
 VEGA_SUFFIX = "-vega"
 VEGA_CLIENT_ROWS = (
-    ("Proof (ms)", "vega_proof_ms"),
-    ("Verification (ms)", "verify_ms"),
-    ("Proof size (KB)", "proof_kb"),
+    ("Sig. proof (ms)", "sig_proof_ms"),
+    ("Accum. proof (ms)", "acc_proof_ms"),
+    ("Combined proof (ms)", "vega_proof_ms"),
 )
+# Vega verification is the relying party's cost, measured natively in Rust
+# (vega/core/examples/bench_split.rs), for the split pair.
+DEFAULT_VEGA_NATIVE = ZK_PASSKEYS / "native_vega_results.json"
 
 # The two proving columns a client-device run contributes to the latency plot.
 DEVICE_ROWS = ("sig_proof", "acc_proof")
@@ -77,7 +81,9 @@ FIELD_ALIASES = {
     "sig_proof_ms": ("signatureProofMs", "signatureProofGenerationMs"),
     "acc_witness_ms": ("accumulatorWitnessMs", "accumulatorWitnessGenerationMs"),
     "acc_proof_ms": ("accumulatorProofMs", "accumulatorProofGenerationMs"),
-    "vega_proof_ms": ("proofMs",),
+    # A Vega run is either combined-only (proofMs, e.g. the iOS app) or split with
+    # the combined form measured alongside (combinedProofMs).
+    "vega_proof_ms": ("combinedProofMs", "proofMs"),
 }
 
 HEIGHTS = (20, 22, 24, 26, 28)
@@ -571,11 +577,28 @@ def _build_zcash_comparison(path: Path, row_spec, out_path: Path) -> None:
     write_csv(out_path, fieldnames, records)
 
 
+def load_vega_native(path: Path) -> dict[int, dict]:
+    """{depth: native split-pair verification (ms) and proof size (KB)}."""
+    if not path.is_file():
+        print(f"  no native Vega results at {path}; Vega verification left blank")
+        return {}
+    native = {}
+    for run in parse_runs(path):
+        native[int(run["merklePathLength"])] = {
+            # Medians: a ~20 ms native verify is sensitive to a single scheduler hiccup.
+            "verify_ms": float(run["signatureVerificationMs"]["median"])
+            + float(run["accumulatorVerificationMs"]["median"]),
+            "proof_kb": (run["signatureProofBytes"] + run["accumulatorProofBytes"]) / 1000,
+        }
+    return native
+
+
 def build_zk_table(
     benchmarks: Path,
     out_dir: Path,
     devices: dict[str, dict[int, dict]],
     verify_ms: dict[int, float],
+    vega_native: dict[int, dict],
 ) -> None:
     """Zero-knowledge costs per tree height, one block per client device.
 
@@ -619,6 +642,11 @@ def build_zk_table(
             for _, field in VEGA_CLIENT_ROWS:
                 value = run and run.get(field)
                 record[f"{name}_{field}"] = "" if value is None else fmt(value)
+        if vega:
+            native = vega_native.get(height, {})
+            for field in ("verify_ms", "proof_kb"):
+                value = native.get(field)
+                record[f"vega_native_{field}"] = "" if value is None else fmt(value)
         records.append(record)
 
     fieldnames = ["h", "credentials"]
@@ -627,6 +655,8 @@ def build_zk_table(
     fieldnames += ["verify_ms", "proof_kb"]
     for name in vega:
         fieldnames += [f"{name}_{field}" for _, field in VEGA_CLIENT_ROWS]
+    if vega:
+        fieldnames += ["vega_native_verify_ms", "vega_native_proof_kb"]
     write_csv(out_dir / "zk-results.csv", fieldnames, records)
 
     lines = []
@@ -657,10 +687,15 @@ def build_zk_table(
         label = DEVICE_LABELS.get(name, name)
         lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
         for row_label, field in VEGA_CLIENT_ROWS:
-            cells = " & ".join(
-                table_value(devices[name].get(height, {}).get(field)) for height in HEIGHTS
-            )
+            values = [devices[name].get(height, {}).get(field) for height in HEIGHTS]
+            if all(value is None for value in values):
+                continue
+            cells = " & ".join(table_value(value) for value in values)
             lines.append(rf"\quad {row_label} & {cells} \\")
+    if vega:
+        for row_label, field in (("Vega verification (ms)", "verify_ms"), ("Vega proof size (KB)", "proof_kb")):
+            cells = " & ".join(table_value(vega_native.get(height, {}).get(field)) for height in HEIGHTS)
+            lines.append(rf"{row_label} & {cells} \\")
     # The tabular's last row takes no trailing \\ (it would add an empty row).
     lines[-1] = lines[-1].removesuffix(r" \\")
 
@@ -710,6 +745,12 @@ def main() -> None:
         default="nearest",
         help="what to use for heights with no device run: the nearest measured "
              "device height (default) or the server proving numbers",
+    )
+    parser.add_argument(
+        "--vega-native",
+        type=Path,
+        default=DEFAULT_VEGA_NATIVE,
+        help=f"native Vega results from bench_split (default: {DEFAULT_VEGA_NATIVE})",
     )
     parser.add_argument(
         "--zcash-tables",
@@ -776,7 +817,7 @@ def main() -> None:
 
     build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
     build_network(benchmarks, args.out)
-    build_zk_table(benchmarks, args.out, devices, verify_ms)
+    build_zk_table(benchmarks, args.out, devices, verify_ms, load_vega_native(args.vega_native.expanduser()))
 
     # The baseline tables are generated output and are not checked in, so a
     # checkout without them still regenerates everything else. The CSV this

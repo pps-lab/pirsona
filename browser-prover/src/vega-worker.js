@@ -20,12 +20,21 @@ const handlers = {
     return { ms: performance.now() - start, threads: threadsUsed };
   },
 
-  /** Transparent setup: derives the prover key for this Merkle depth from the circuit. */
-  async setup({ depth }) {
+  /**
+   * Transparent setup: derives prover keys from the circuits. The combined proof's key
+   * depends on the depth; of the split pair only the accumulator's does.
+   */
+  async setup({ depth, form }) {
     await ready;
     const start = performance.now();
-    vega.initProver(depth);
-    return { ms: performance.now() - start };
+    if (form === 'combined') {
+      vega.initProver(depth);
+      return { ms: performance.now() - start };
+    }
+    vega.initSignatureProver();
+    const signatureMs = performance.now() - start;
+    vega.initAccumulatorProver(depth);
+    return { ms: performance.now() - start, signatureMs, accumulatorMs: performance.now() - start - signatureMs };
   },
 
   /**
@@ -55,26 +64,18 @@ const handlers = {
     return { ms: performance.now() - start, inputs, root };
   },
 
-  /** Witness generation (synthesis) is part of Vega's prove; there is no separate step. */
+  // Witness generation (synthesis) is part of Vega's prove; there is no separate step.
   async prove({ inputs }) {
-    await ready;
-    const start = performance.now();
-    const { proof, publicValues } = vega.prove(inputs);
-    return { ms: performance.now() - start, proof, publicValues };
+    return timed(() => vega.prove(inputs));
   },
 
-  async setupVerifier({ depth }) {
-    await ready;
-    const start = performance.now();
-    vega.initVerifier(depth);
-    return { ms: performance.now() - start };
+  /** Signature half of the split proof; `blind` links it to the accumulator half. */
+  async proveSignature({ inputs, blind }) {
+    return timed(() => vega.proveSignature(inputs, blind));
   },
 
-  async verify({ proof, depth }) {
-    await ready;
-    const start = performance.now();
-    const publicValues = vega.verify(proof, depth);
-    return { ms: performance.now() - start, publicValues };
+  async proveAccumulator({ inputs, blind }) {
+    return timed(() => vega.proveAccumulator(inputs, blind));
   },
 };
 
@@ -85,6 +86,13 @@ self.onmessage = async ({ data: { id, type, ...args } }) => {
     self.postMessage({ id, ok: false, error: String(error?.message ?? error) });
   }
 };
+
+async function timed(prove) {
+  await ready;
+  const start = performance.now();
+  const { proof, publicValues } = prove();
+  return { ms: performance.now() - start, proof, publicValues };
+}
 
 function base64url(bytes) {
   let binary = '';

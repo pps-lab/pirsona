@@ -7,7 +7,6 @@ node_modules/
 */__pycache__
 
 *.sh
-!/vega/scripts/*.sh
 *flamegraph*.svg
 *.svg
 *.out

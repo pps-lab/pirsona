@@ -140,7 +140,7 @@ async function run(mode) {
       prover,
       mode,
       ...(prover === 'vega'
-        ? await proveVega({ mode, threads, iterations, verifyLocally, height })
+        ? await proveVega({ mode, threads, iterations, height })
         : await proveNoir({ mode, threads, iterations, verifyLocally, height })),
       crossOriginIsolated,
       stayedVisible,
@@ -274,14 +274,18 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
 }
 
 /**
- * The single Vega proof (signature + Merkle membership in one circuit, vega/) for the
- * same assertion. With threads > 1 on a cross-origin-isolated page it loads the
- * multithreaded build (rayon over a worker pool); otherwise the single-threaded one.
+ * Vega (../vega, the pps-lab/vega-passkeys submodule) for the same assertion. By default
+ * the split pair, mirroring the Noir signature + accumulator proofs and linked by a
+ * blinded commitment; `?vega=combined` proves the single statement verena.se uses.
+ * With threads > 1 on a cross-origin-isolated page it loads the multithreaded build.
  * Witness generation happens inside prove, so it is part of the proof time.
+ * Verification is not timed here: the relying party verifies natively
+ * (vega/core/examples/bench_split.rs), which is where the tables take it from.
  */
-async function proveVega({ mode, threads: requestedThreads, iterations, verifyLocally, height }) {
+async function proveVega({ mode, threads: requestedThreads, iterations, height }) {
+  const form = params.get('vega') === 'combined' ? 'combined' : 'split';
   const timings = {};
-  write(`Vega, Merkle path length ${height}, ${iterations} measured iteration(s).`);
+  write(`Vega (${form}), Merkle path length ${height}, ${iterations} measured iteration(s).`);
   phase = 'assertion';
   const assertion = mode === 'passkey' ? await usePasskey() : await useSyntheticKey();
 
@@ -293,47 +297,60 @@ async function proveVega({ mode, threads: requestedThreads, iterations, verifyLo
     const threads = loaded.threads;
     write(`Vega wasm loaded (${threads > 1 ? `multithreaded, ${threads} threads` : 'single-threaded'}): ${timings.wasmLoadMs.toFixed(0)} ms`);
     phase = 'vega setup';
-    timings.setupMs = (await worker.call('setup', { depth: height })).ms;
-    write(`Prover key (transparent setup, h=${height}): ${timings.setupMs.toFixed(0)} ms`);
+    const setup = await worker.call('setup', { depth: height, form });
+    timings.setupMs = setup.ms;
+    if (form === 'split') Object.assign(timings, { signatureSetupMs: setup.signatureMs, accumulatorSetupMs: setup.accumulatorMs });
+    write(`Prover keys (transparent setup, h=${height}): ${setup.ms.toFixed(0)} ms`);
 
     phase = 'inputs';
     const { inputs, root, ms: inputsMs } = await worker.call('inputs', { assertion, depth: height });
     write(`Inputs + Poseidon commitment and root: ${inputsMs.toFixed(0)} ms`);
 
-    phase = 'vega proof';
-    const cold = await worker.call('prove', { inputs });
-    timings.proofColdMs = cold.ms;
-    write(`Vega proof (cold): ${cold.ms.toFixed(0)} ms`);
-    if (cold.publicValues[2] !== root) throw new Error('Vega proof exposes an unexpected Merkle root');
-    timings.proofMs = await sample(iterations, async () => (await worker.call('prove', { inputs })).ms);
-    write(`Vega proof: median ${timings.proofMs.median.toFixed(0)} ms over ${iterations}`);
-
-    if (!verifyLocally) {
-      write('Verification skipped: the relying party verifies, not the prover.');
+    let proofs;
+    if (form === 'combined') {
+      phase = 'vega proof';
+      const cold = await worker.call('prove', { inputs });
+      timings.proofColdMs = cold.ms;
+      if (cold.publicValues[2] !== root) throw new Error('Vega proof exposes an unexpected Merkle root');
+      timings.proofMs = await sample(iterations, async () => (await worker.call('prove', { inputs })).ms);
+      write(`Vega proof: cold ${cold.ms.toFixed(0)} ms, median ${timings.proofMs.median.toFixed(0)} ms`);
+      proofs = { proofBytes: cold.proof.length, publicInputs: cold.publicValues.length };
     } else {
-      phase = 'verification';
-      timings.verifierSetupMs = (await worker.call('setupVerifier', { depth: height })).ms;
-      write(`Verifier key (transparent setup): ${timings.verifierSetupMs.toFixed(0)} ms`);
-      const { publicValues } = await worker.call('verify', { proof: cold.proof, depth: height });
-      if (publicValues.join() !== cold.publicValues.join()) throw new Error('Proof did not verify');
-      timings.verificationMs = await sample(iterations, async () =>
-        (await worker.call('verify', { proof: cold.proof, depth: height })).ms);
-      write(`Vega verification: median ${timings.verificationMs.median.toFixed(0)} ms`);
+      const blind = randomBlind();
+      phase = 'signature proof';
+      const sig = await worker.call('proveSignature', { inputs, blind });
+      timings.signatureProofColdMs = sig.ms;
+      timings.signatureProofMs = await sample(iterations, async () =>
+        (await worker.call('proveSignature', { inputs, blind })).ms);
+      write(`Signature proof: cold ${sig.ms.toFixed(0)} ms, median ${timings.signatureProofMs.median.toFixed(0)} ms`);
+      phase = 'accumulator proof';
+      const acc = await worker.call('proveAccumulator', { inputs, blind });
+      timings.accumulatorProofColdMs = acc.ms;
+      timings.accumulatorProofMs = await sample(iterations, async () =>
+        (await worker.call('proveAccumulator', { inputs, blind })).ms);
+      write(`Accumulator proof: cold ${acc.ms.toFixed(0)} ms, median ${timings.accumulatorProofMs.median.toFixed(0)} ms`);
+      // Public values [hi, lo, link] and [link, root]: the halves must share the link.
+      if (sig.publicValues[2] !== acc.publicValues[0]) throw new Error('Split proofs do not share their link');
+      if (acc.publicValues[1] !== root) throw new Error('Accumulator proof exposes an unexpected Merkle root');
+      proofs = {
+        signatureProofBytes: sig.proof.length,
+        accumulatorProofBytes: acc.proof.length,
+        proofBytes: sig.proof.length + acc.proof.length,
+        publicInputs: sig.publicValues.length + acc.publicValues.length,
+      };
     }
 
-    write(verifyLocally ? 'Done. Vega proof verified in-browser.' : 'Done. Vega proof generated in-browser (not verified here).');
-    return {
-      threads,
-      iterations,
-      merklePathLength: height,
-      ...timings,
-      proofBytes: cold.proof.length,
-      publicInputs: cold.publicValues.length,
-      verified: verifyLocally ? true : 'skipped',
-    };
+    write('Done. Verification is measured natively (vega/core/examples/bench_split.rs).');
+    return { vegaForm: form, threads, iterations, merklePathLength: height, ...timings, ...proofs, verified: 'native' };
   } finally {
     worker.terminate();
   }
+}
+
+/** A random field element below 2^248, as 0x-hex, for the split proofs' link. */
+function randomBlind() {
+  const bytes = crypto.getRandomValues(new Uint8Array(31));
+  return '0x' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 class VegaWorker {

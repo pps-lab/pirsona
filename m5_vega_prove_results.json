@@ -3,12 +3,60 @@
     "device": "m5",
     "prover": "vega",
     "mode": "synthetic",
+    "vegaForm": "split",
     "threads": 8,
     "iterations": 10,
     "merklePathLength": 20,
-    "setupMs": 708.2,
-    "proofColdMs": 379.91,
-    "proofMs": {
+    "setupMs": 1091.56,
+    "signatureSetupMs": 691.57,
+    "accumulatorSetupMs": 400,
+    "signatureProofColdMs": 388.46,
+    "signatureProofMs": {
+      "mean": 350.69,
+      "median": 351.06,
+      "min": 346.75,
+      "max": 356.43,
+      "samples": [
+        356.43,
+        351.72,
+        348.24,
+        351.65,
+        352.68,
+        346.75,
+        347.53,
+        349.09,
+        350.46,
+        352.36
+      ]
+    },
+    "accumulatorProofColdMs": 129.16,
+    "accumulatorProofMs": {
+      "mean": 127.23,
+      "median": 127.1,
+      "min": 126.58,
+      "max": 128.5,
+      "samples": [
+        128.5,
+        127.09,
+        127.24,
+        126.6,
+        127.92,
+        126.76,
+        127.07,
+        127.11,
+        127.43,
+        126.58
+      ]
+    },
+    "signatureProofBytes": 79908,
+    "accumulatorProofBytes": 73620,
+    "proofBytes": 153528,
+    "publicInputs": 5,
+    "verified": "native",
+    "crossOriginIsolated": true,
+    "stayedVisible": true,
+    "hardwareConcurrency": 15,
+    "combinedProofMs": {
       "mean": 382.58,
       "median": 379.72,
       "min": 377.51,
@@ -26,44 +74,69 @@
         402.11
       ]
     },
-    "verifierSetupMs": 691.11,
-    "verificationMs": {
-      "mean": 84.28,
-      "median": 84.56,
-      "min": 82.09,
-      "max": 85.68,
-      "samples": [
-        85.08,
-        84.73,
-        84.39,
-        84.9,
-        82.09,
-        84.79,
-        83.88,
-        83.77,
-        83.47,
-        85.68
-      ]
-    },
-    "proofBytes": 79908,
-    "publicInputs": 3,
-    "verified": true,
-    "crossOriginIsolated": true,
-    "stayedVisible": true,
-    "hardwareConcurrency": 15,
+    "combinedProofColdMs": 379.91,
+    "combinedProofBytes": 79908,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
-    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm, wasm-bindgen-rayon), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between"
+    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between. Split pair measured 2026-10-07 after the split; combined* fields are the earlier 8-thread ?vega=combined sweep of the same day."
   },
   {
     "device": "m5",
     "prover": "vega",
     "mode": "synthetic",
+    "vegaForm": "split",
     "threads": 8,
     "iterations": 10,
     "merklePathLength": 22,
-    "setupMs": 713.36,
-    "proofColdMs": 414.37,
-    "proofMs": {
+    "setupMs": 1076.88,
+    "signatureSetupMs": 702.01,
+    "accumulatorSetupMs": 374.87,
+    "signatureProofColdMs": 389.99,
+    "signatureProofMs": {
+      "mean": 352.6,
+      "median": 353.09,
+      "min": 345.87,
+      "max": 355.68,
+      "samples": [
+        355.37,
+        355.68,
+        352.36,
+        351.26,
+        351.23,
+        345.87,
+        353.16,
+        353.02,
+        354.02,
+        354.03
+      ]
+    },
+    "accumulatorProofColdMs": 133.44,
+    "accumulatorProofMs": {
+      "mean": 129.92,
+      "median": 129.73,
+      "min": 129.03,
+      "max": 131.24,
+      "samples": [
+        129.54,
+        129.77,
+        129.68,
+        130.97,
+        130.8,
+        131.24,
+        129.11,
+        129.07,
+        129.98,
+        129.03
+      ]
+    },
+    "signatureProofBytes": 79908,
+    "accumulatorProofBytes": 73620,
+    "proofBytes": 153528,
+    "publicInputs": 5,
+    "verified": "native",
+    "crossOriginIsolated": true,
+    "stayedVisible": true,
+    "hardwareConcurrency": 15,
+    "combinedProofMs": {
       "mean": 399.53,
       "median": 393.44,
       "min": 385.9,
@@ -81,44 +154,69 @@
         419.75
       ]
     },
-    "verifierSetupMs": 647.94,
-    "verificationMs": {
-      "mean": 84.5,
-      "median": 84.29,
-      "min": 83.67,
-      "max": 85.82,
-      "samples": [
-        84.79,
-        84.84,
-        84.16,
-        84.33,
-        85.82,
-        83.67,
-        84.87,
-        84.25,
-        84.18,
-        84.1
-      ]
-    },
-    "proofBytes": 79908,
-    "publicInputs": 3,
-    "verified": true,
-    "crossOriginIsolated": true,
-    "stayedVisible": true,
-    "hardwareConcurrency": 15,
+    "combinedProofColdMs": 414.37,
+    "combinedProofBytes": 79908,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
-    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm, wasm-bindgen-rayon), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between"
+    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between. Split pair measured 2026-10-07 after the split; combined* fields are the earlier 8-thread ?vega=combined sweep of the same day."
   },
   {
     "device": "m5",
     "prover": "vega",
     "mode": "synthetic",
+    "vegaForm": "split",
     "threads": 8,
     "iterations": 10,
     "merklePathLength": 24,
-    "setupMs": 725.99,
-    "proofColdMs": 406.04,
-    "proofMs": {
+    "setupMs": 1069.31,
+    "signatureSetupMs": 695.38,
+    "accumulatorSetupMs": 373.95,
+    "signatureProofColdMs": 385.81,
+    "signatureProofMs": {
+      "mean": 352.16,
+      "median": 352.81,
+      "min": 344.27,
+      "max": 356.44,
+      "samples": [
+        353.81,
+        350.47,
+        356.44,
+        355.88,
+        350.56,
+        354.99,
+        355.38,
+        351.82,
+        348.03,
+        344.27
+      ]
+    },
+    "accumulatorProofColdMs": 135.05,
+    "accumulatorProofMs": {
+      "mean": 133.02,
+      "median": 132.55,
+      "min": 131.88,
+      "max": 137.38,
+      "samples": [
+        132.47,
+        137.38,
+        132.13,
+        131.88,
+        132.89,
+        132.14,
+        132.63,
+        132.08,
+        132.63,
+        134
+      ]
+    },
+    "signatureProofBytes": 79908,
+    "accumulatorProofBytes": 73620,
+    "proofBytes": 153528,
+    "publicInputs": 5,
+    "verified": "native",
+    "crossOriginIsolated": true,
+    "stayedVisible": true,
+    "hardwareConcurrency": 15,
+    "combinedProofMs": {
       "mean": 391.31,
       "median": 392.34,
       "min": 385.89,
@@ -136,44 +234,69 @@
         392.67
       ]
     },
-    "verifierSetupMs": 616,
-    "verificationMs": {
-      "mean": 84.05,
-      "median": 84.24,
-      "min": 82.6,
-      "max": 84.5,
-      "samples": [
-        84.23,
-        83.68,
-        84.45,
-        84.1,
-        84.26,
-        84.05,
-        82.6,
-        84.3,
-        84.38,
-        84.5
-      ]
-    },
-    "proofBytes": 79908,
-    "publicInputs": 3,
-    "verified": true,
-    "crossOriginIsolated": true,
-    "stayedVisible": true,
-    "hardwareConcurrency": 15,
+    "combinedProofColdMs": 406.04,
+    "combinedProofBytes": 79908,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
-    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm, wasm-bindgen-rayon), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between"
+    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between. Split pair measured 2026-10-07 after the split; combined* fields are the earlier 8-thread ?vega=combined sweep of the same day."
   },
   {
     "device": "m5",
     "prover": "vega",
     "mode": "synthetic",
+    "vegaForm": "split",
     "threads": 8,
     "iterations": 10,
     "merklePathLength": 26,
-    "setupMs": 727.33,
-    "proofColdMs": 439.24,
-    "proofMs": {
+    "setupMs": 1075.59,
+    "signatureSetupMs": 699.89,
+    "accumulatorSetupMs": 375.71,
+    "signatureProofColdMs": 389.51,
+    "signatureProofMs": {
+      "mean": 355.78,
+      "median": 353.67,
+      "min": 348.11,
+      "max": 366.9,
+      "samples": [
+        353.34,
+        353.63,
+        357.67,
+        366.9,
+        357.71,
+        353.32,
+        353.72,
+        362.08,
+        348.11,
+        351.35
+      ]
+    },
+    "accumulatorProofColdMs": 134.7,
+    "accumulatorProofMs": {
+      "mean": 133.29,
+      "median": 133.32,
+      "min": 132.41,
+      "max": 133.96,
+      "samples": [
+        132.41,
+        133.72,
+        133.94,
+        133.41,
+        132.99,
+        133.91,
+        133.23,
+        132.48,
+        133.96,
+        132.89
+      ]
+    },
+    "signatureProofBytes": 79908,
+    "accumulatorProofBytes": 73620,
+    "proofBytes": 153528,
+    "publicInputs": 5,
+    "verified": "native",
+    "crossOriginIsolated": true,
+    "stayedVisible": true,
+    "hardwareConcurrency": 15,
+    "combinedProofMs": {
       "mean": 423.33,
       "median": 422.33,
       "min": 414.73,
@@ -191,44 +314,69 @@
         418.79
       ]
     },
-    "verifierSetupMs": 673.22,
-    "verificationMs": {
-      "mean": 93.92,
-      "median": 93.73,
-      "min": 92.67,
-      "max": 97.28,
-      "samples": [
-        94.35,
-        92.71,
-        92.72,
-        92.67,
-        93.87,
-        93.59,
-        97.28,
-        94.55,
-        94.2,
-        93.28
-      ]
-    },
-    "proofBytes": 80054,
-    "publicInputs": 3,
-    "verified": true,
-    "crossOriginIsolated": true,
-    "stayedVisible": true,
-    "hardwareConcurrency": 15,
+    "combinedProofColdMs": 439.24,
+    "combinedProofBytes": 80054,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
-    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm, wasm-bindgen-rayon), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between"
+    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between. Split pair measured 2026-10-07 after the split; combined* fields are the earlier 8-thread ?vega=combined sweep of the same day."
   },
   {
     "device": "m5",
     "prover": "vega",
     "mode": "synthetic",
+    "vegaForm": "split",
     "threads": 8,
     "iterations": 10,
     "merklePathLength": 28,
-    "setupMs": 746.42,
-    "proofColdMs": 425.69,
-    "proofMs": {
+    "setupMs": 1154.47,
+    "signatureSetupMs": 757.19,
+    "accumulatorSetupMs": 397.28,
+    "signatureProofColdMs": 403.62,
+    "signatureProofMs": {
+      "mean": 355.3,
+      "median": 351.98,
+      "min": 349.5,
+      "max": 384.89,
+      "samples": [
+        384.89,
+        355.65,
+        351.15,
+        351.95,
+        352,
+        352.52,
+        351.37,
+        349.5,
+        352.53,
+        351.4
+      ]
+    },
+    "accumulatorProofColdMs": 143.23,
+    "accumulatorProofMs": {
+      "mean": 140.13,
+      "median": 139.9,
+      "min": 138.38,
+      "max": 142.83,
+      "samples": [
+        139.74,
+        139.55,
+        141.27,
+        140.06,
+        138.38,
+        139.41,
+        139.11,
+        140.87,
+        140.13,
+        142.83
+      ]
+    },
+    "signatureProofBytes": 79908,
+    "accumulatorProofBytes": 74044,
+    "proofBytes": 153952,
+    "publicInputs": 5,
+    "verified": "native",
+    "crossOriginIsolated": true,
+    "stayedVisible": true,
+    "hardwareConcurrency": 15,
+    "combinedProofMs": {
       "mean": 420.25,
       "median": 418.47,
       "min": 414.98,
@@ -246,32 +394,9 @@
         418.49
       ]
     },
-    "verifierSetupMs": 650.7,
-    "verificationMs": {
-      "mean": 91.58,
-      "median": 91.5,
-      "min": 89.79,
-      "max": 93.79,
-      "samples": [
-        92.96,
-        90.83,
-        89.79,
-        90.72,
-        92.14,
-        92.42,
-        90.87,
-        89.83,
-        93.79,
-        92.4
-      ]
-    },
-    "proofBytes": 80054,
-    "publicInputs": 3,
-    "verified": true,
-    "crossOriginIsolated": true,
-    "stayedVisible": true,
-    "hardwareConcurrency": 15,
+    "combinedProofColdMs": 425.69,
+    "combinedProofBytes": 80054,
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
-    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm, wasm-bindgen-rayon), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between"
+    "note": "browser-prover ?prover=vega&threads=8 (multithreaded wasm), Apple M5 Pro, macOS 26.4.1, foreground tab, run order h=24,20,28,22,26 with a reload between. Split pair measured 2026-10-07 after the split; combined* fields are the earlier 8-thread ?vega=combined sweep of the same day."
   }
 ]
