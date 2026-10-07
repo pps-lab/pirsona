@@ -79,34 +79,40 @@ a bb.js upgrade changes the pattern, rather than silently restoring 4 GiB.
 
 ## Vega
 
-The **prover** selector (or `?prover=vega`) swaps the two UltraHonk proofs for the
-single Vega proof from `../vega/`, run in a module worker. `npm run build:vega`
-builds two wasm packages (needs Rust, wasm-pack, and nightly-2026-10-01 with
-`rust-src` for the threaded one):
+The **prover** selector (or `?prover=vega`) runs the Vega prover from `../vega/`, the
+pps-lab/vega-passkeys submodule that verena.se also uses, in a module worker. By
+default it proves the **split** pair: a signature proof and an accumulator proof,
+linked by a blinded key commitment, mirroring the Noir circuits. `?vega=combined`
+proves verena.se's single statement instead. `npm run build:vega` builds two wasm
+packages (needs Rust, wasm-pack, and nightly-2026-10-01 with `rust-src` for the
+threaded one):
 
 - `vega-pkg/`: single-threaded; used with `?threads=1` or without
-  cross-origin isolation.
+  cross-origin isolation (and by verena.se).
 - `vega-pkg-mt/`: atomics + shared memory, with rayon on a `wasm-bindgen-rayon`
   worker pool of `threads` workers. Like barretenberg, it needs COOP/COEP.
 
-Each run derives its keys from the circuit at the selected height (~0.7 s of
-setup on first use). The result JSON has `"prover": "vega"`, `threads`, `proofMs`
-(witness generation included), `verificationMs` and `proofBytes`.
+Keys are derived from the circuits at the selected height on first use (~1.1 s for
+the pair). The result JSON has `"prover": "vega"`, `vegaForm`, `threads`,
+`signatureProofMs` / `accumulatorProofMs` (or `proofMs` for combined; witness
+generation is included in all of them) and the proof sizes. The page doesn't verify
+Vega proofs: the relying party verifies natively, so verification comes from
+`vega/core/examples/bench_split.rs` (`native_vega_results.json` at the repository
+root).
 
-Measured on the M5 Pro (Chrome 154, foreground tab, 10 iterations, verification
-in the same tab):
+Measured on the M5 Pro (Chrome 154, foreground tab, 8 threads, 10 iterations):
 
-| height | proof, 8 threads | proof, 1 thread | verification, 8 threads | proof size |
+| height | sig. proof | accum. proof | combined proof | native verify (pair) |
 |---|---|---|---|---|
-| 20 | 383 ms | 946 ms | 84 ms | 79.9 KB |
-| 22 | 400 ms | 978 ms | 85 ms | 79.9 KB |
-| 24 | 391 ms | 972 ms | 84 ms | 79.9 KB |
-| 26 | 423 ms | 1105 ms | 94 ms | 80.1 KB |
-| 28 | 420 ms | 1116 ms | 92 ms | 80.1 KB |
+| 20 | 351 ms | 127 ms | 383 ms | 36.8 ms |
+| 22 | 353 ms | 130 ms | 400 ms | 39.6 ms |
+| 24 | 352 ms | 133 ms | 391 ms | 42.7 ms |
+| 26 | 356 ms | 133 ms | 423 ms | 37.0 ms |
+| 28 | 355 ms | 140 ms | 420 ms | 38.2 ms |
 
-At 8 threads, a Vega proof that also covers accumulator membership takes about
-40% of Noir's signature proof alone. The single-threaded sweep is kept in
-`m5_vega_1thread_results.json` (not read by the plot script).
+Proof sizes are 79.9 KB (signature) + 73.6–74.0 KB (accumulator); the combined
+proof is 79.9–80.1 KB. On one thread the combined proof takes 946–1116 ms
+(`m5_vega_1thread_results.json`, not read by the plot script).
 
 ## Tree heights
 

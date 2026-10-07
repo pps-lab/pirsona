@@ -104,23 +104,39 @@ shape you get from appending runs. Each run is keyed by its own
 
 ## Vega
 
-`browser-prover` also runs the Vega prover (`vega/`, `?prover=vega`), which proves
-the signature and the Merkle membership in one circuit. A run with
-`"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`), gets its own block
-in the ZK table (proof, verification, proof size) and never feeds the latency
-figure. Browser runs on a Mac are not recognised from the user agent, so the
-result file carries `"device": "m5"` explicitly (`m5_vega_prove_results.json`).
+`vega/` is the pps-lab/vega-passkeys submodule, the same prover verena.se runs.
+`browser-prover` runs it with `?prover=vega`. By default it proves the **split**
+pair, a signature proof and an accumulator proof linked by a blinded commitment,
+mirroring the Noir circuits. `?vega=combined` proves verena.se's single statement
+instead. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
+gets its own block in the ZK table and never feeds the latency figure. Browser runs
+on a Mac aren't recognised from the user agent, so the result file carries
+`"device": "m5"` explicitly (`m5_vega_prove_results.json`, 8 threads).
 
-iPhone Vega numbers come from the proof-of-person iOS app (native Rust, not
-Safari). Add them as `iphone_vega_prove_results.json`, one object per height:
+Per device, the block shows `Sig. proof` and `Accum. proof` (from
+`signatureProofMs` / `accumulatorProofMs`) and `Combined proof` (from `proofMs`),
+leaving out any row with no data. Verification and proof size are shared rows, taken
+from the **native** Rust benchmark, because the relying party verifies natively:
+
+```sh
+(cd vega/core && cargo run --release --example bench_split -- 10 > ../../native_vega_results.json)
+```
+
+They report the split pair: the sum of the signature and accumulator verification
+medians (a ~20 ms native verify is sensitive to single outliers), and both proofs'
+bytes.
+
+iPhone Vega numbers come from the proof-of-person iOS app, which runs native Rust
+rather than Safari and proves the combined statement. Add them as
+`iphone_vega_prove_results.json`, one object per height:
 
 ```json
 {"device": "iphone", "prover": "vega", "merklePathLength": 20,
- "proofMs": {"mean": 0, "samples": []}, "verificationMs": {"mean": 0},
- "proofBytes": 79908}
+ "proofMs": {"mean": 0, "samples": []}, "proofBytes": 79908}
 ```
 
-`verificationMs` is optional; leave it out if the app does not verify.
+Use `signatureProofMs` / `accumulatorProofMs` instead of `proofMs` if the app
+proves the split pair.
 
 ## The ZK table
 
