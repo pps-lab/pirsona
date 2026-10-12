@@ -790,9 +790,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--plot-device",
-        default="m5",
-        help="which client's proving times the latency figure uses (default: m5); "
-             "the table always reports every device",
+        default=None,
+        help="which client's proving times the latency figure uses (default: "
+             "m5-vega with --prover vega, m5 with --prover noir)",
     )
     parser.add_argument(
         "--verify-from",
@@ -809,11 +809,17 @@ def main() -> None:
              "device height (default) or the server proving numbers",
     )
     parser.add_argument(
+        "--prover",
+        choices=("vega", "noir"),
+        default="vega",
+        help="proof system the paper reports (default: vega): picks the latency "
+             "figure's client runs and verification, and the ZK table",
+    )
+    parser.add_argument(
         "--zk-table",
         choices=("vega", "noir", "both"),
-        default="vega",
-        help="which prover the ZK table reports (default: vega); the latency "
-             "figure is unaffected",
+        default=None,
+        help="override which prover the ZK table reports (default: --prover)",
     )
     parser.add_argument(
         "--vega-native",
@@ -849,6 +855,12 @@ def main() -> None:
     else:
         print(f"  no device results at {args.device_results}; using server proving times")
 
+    if args.plot_device is None:
+        args.plot_device = "m5-vega" if args.prover == "vega" else "m5"
+    if args.zk_table is None:
+        args.zk_table = args.prover
+    vega_native = load_vega_native(args.vega_native.expanduser())
+
     runs = devices.get(args.plot_device, {})
     if devices and not runs:
         raise SystemExit(
@@ -870,7 +882,11 @@ def main() -> None:
     # the circuit on every call -- two orders of magnitude more than the
     # verification itself.  Prefer a run made with the fixed benchmark.
     verify_ms: dict[int, float] = {}
-    if args.verify_from == "device":
+    if args.prover == "vega":
+        # The relying party verifies the Vega pair natively (bench_split).
+        verify_ms = {height: native["verify_ms"] for height, native in vega_native.items()}
+        print("  verification: native Vega (signature + accumulator)")
+    elif args.verify_from == "device":
         for name in [args.plot_device] + [n for n in sorted(devices) if not n.endswith(VEGA_SUFFIX)]:
             measured = {
                 height: run["verify_ms"]
@@ -886,7 +902,6 @@ def main() -> None:
 
     build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
     build_network(benchmarks, args.out)
-    vega_native = load_vega_native(args.vega_native.expanduser())
     if args.zk_table == "vega":
         build_zk_table_vega(args.out, devices, vega_native)
     else:
