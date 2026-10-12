@@ -126,17 +126,10 @@ They report the split pair: the sum of the signature and accumulator verificatio
 medians (a ~20 ms native verify is sensitive to single outliers), and both proofs'
 bytes.
 
-iPhone Vega numbers come from the proof-of-person iOS app, which runs native Rust
-rather than Safari and proves the combined statement. Add them as
-`iphone_vega_prove_results.json`, one object per height:
-
-```json
-{"device": "iphone", "prover": "vega", "merklePathLength": 20,
- "proofMs": {"mean": 0, "samples": []}, "proofBytes": 79908}
-```
-
-Use `signatureProofMs` / `accumulatorProofMs` instead of `proofMs` if the app
-proves the split pair.
+iPhone Vega numbers are browser-prover runs in Safari (4 threads, split pair),
+in `ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
+no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
+be added the same way with `proofMs`, and fill `Combined proof`.
 
 ## The ZK table
 

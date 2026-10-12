@@ -54,13 +54,13 @@ DEVICE_LABELS = {
     "m5": "Apple M5 Pro (Chrome)",
     "iphone": "iPhone 17 Pro (Safari)",
     "m5-vega": "Vega: Apple M5 Pro (Chrome)",
-    "iphone-vega": "Vega: iPhone 17 Pro (app)",
+    "iphone-vega": "Vega: iPhone 17 Pro (Safari)",
 }
 
 # Vega (vega/, the pps-lab/vega-passkeys submodule) runs are keyed
 # "<device>-vega" and never feed the latency figure.  The browser benchmark proves
 # the split pair (signature + accumulator, like Noir's); a run of the combined
-# single proof (verena.se's, e.g. from the iOS app) fills "Combined proof".  Rows
+# single proof (verena.se's) fills "Combined proof".  Rows
 # a device has no value for are left out.
 VEGA_SUFFIX = "-vega"
 VEGA_CLIENT_ROWS = (
