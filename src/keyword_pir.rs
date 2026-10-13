@@ -6,7 +6,10 @@ use rand::RngExt;
 use rayon::prelude::*;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
+use core::alloc;
+use std::alloc::Layout;
 use std::mem::{size_of, swap};
+use std::sync::atomic::AtomicUsize;
 
 //-----------------------------------------
 //--------Cuckoo Hashing Parameters--------
@@ -54,6 +57,23 @@ impl CuckooKpirParams {
 
     pub fn height(&self) -> usize {
         self.height
+    }
+
+    /// Size of a bucket in usizes, including the size of the atomic length counter
+    pub fn bucket_usz(&self) -> usize {
+        let sz_usize = size_of::<usize>();
+        self.bucket_size * CREDENTIAL_USZ + ATOMIC_USZ
+    }
+
+    /// Size of a table in usizes
+    pub fn table_usz(&self) -> usize {
+        self.bucket_usz() * self.table_size
+    }
+
+    /// The layout for the memory allocation of this table
+    pub fn memory_alloc_layout(&self) -> Layout {
+        let size = self.table_usz() * self.num_tables;
+        Layout::from_size_align(size, size_of::<usize>()).unwrap()
     }
 }
 
@@ -265,7 +285,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
 /// Public key is actually only 32 bytes (x-coordinate) + 1 bit (sign of y-coordinate)
 pub type PublicKey = [u8; 33];
 pub const PUBLIC_KEY_BITS: usize = size_of::<PublicKey>() * 8 - 7;
-pub type CredentialId = Vec<u8>;
+pub type CredentialId = Box<[u8]>;
 
 #[derive(Clone, Debug)]
 pub struct Credential {
@@ -273,6 +293,12 @@ pub struct Credential {
     public_key: PublicKey,
     cred_id: CredentialId,
 }
+
+pub const CREDENTIAL_SIZE_BYTES: usize = size_of::<Credential>();
+/// Size of a credential in usizes
+pub const CREDENTIAL_USZ: usize = CREDENTIAL_SIZE_BYTES.div_ceil(size_of::<usize>());
+/// Size of an atomic usize in usizes
+pub const ATOMIC_USZ: usize = size_of::<AtomicUsize>().div_ceil(size_of::<usize>());
 
 impl Default for Credential {
     fn default() -> Self {
@@ -363,7 +389,7 @@ impl Credential {
         Self {
             leaf_idx: fastrand::usize(0..max_leaf_idx),
             public_key: p_key,
-            cred_id: Vec::from(rng.random::<[u8; 64]>())
+            cred_id: Box::new(rng.random::<[u8; 64]>())
         }
     }
 
@@ -375,7 +401,7 @@ impl Credential {
         Self {
             leaf_idx: leaf_idx,
             public_key: p_key,
-            cred_id: Vec::from(rng.random::<[u8; 64]>())
+            cred_id: Box::new(rng.random::<[u8; 64]>())
         }
     }
 
@@ -437,20 +463,19 @@ fn get_bits_from_entry(entry: &[u8], bit_offs: usize, bit_len: usize) -> u64 {
     result
 }
 
-/// A single bucket of entries in a cuckoo hashing table
-pub type KpirBucket = Vec<Credential>;
-/// A single table within a cuckoo hashing database
-pub type KpirTable = Vec<KpirBucket>;
+pub type BucketLen = AtomicUsize;
 
-#[derive(Debug)]
+/// Tables are stored as [table][bucket][idx_in_bucket], where each entry is a Credential.
+///  Each bucket also stores a counter for its current length
 pub struct CuckooHashTable {
     params: CuckooKpirParams, // Params can never be mutated
-    tables: Vec<KpirTable>,
+    tables: *mut usize,
     stash: Vec<Credential>, // Will always check we don't insert more than stash_size credentials into the stash
 }
 
 #[derive(Debug)]
 /// Used to keep track of which elements in the cuckoo hash table have been modified
+///     This utility is used for keyword PIR, not within the cuckoo hash table itself
 pub struct TableUpdate {
     table: usize,
     bucket: usize,
@@ -460,19 +485,47 @@ pub struct TableUpdate {
 
 impl CuckooHashTable {
     pub fn new(params: CuckooKpirParams) -> Self {
-        let tables: Vec<KpirTable> =
-            vec![
-                vec![Vec::with_capacity(params.bucket_size); params.table_size];
-                params.num_tables
-            ];
-
-        let stash = Vec::with_capacity(params.stash_size);
         Self {
+            tables: unsafe { std::alloc::alloc(params.memory_alloc_layout()) as *mut usize },
+            stash: Vec::with_capacity(params.stash_size),
             params,
-            tables,
-            stash,
         }
     }
+
+    /// Retrieves the offset of a given table index
+    #[inline(always)]
+    fn get_offset(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> usize {
+        self.params.table_usz() * table
+            + self.params.bucket_usz() * bucket
+            + ATOMIC_USZ // Accounts for the atomic usize in each bucket
+            + CREDENTIAL_USZ * idx_within_bucket
+    }
+
+    /// Retrieves the credential at the given table index.
+    #[inline(always)]
+    fn get_credential(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> &Credential {
+        let offset = self.get_offset(table, bucket, idx_within_bucket);
+        
+        unsafe {a
+           &*(self.tables.add(offset).cast::<Credential>())
+        }
+    }
+
+    /// Sets the credential at the given table index.
+    /// This method does not deallocate the pointer to the credential ID stored within that entry, making it unsafe
+    /// This method is not thread safe; never make multiple calls to the same index.
+    #[inline(always)]
+    unsafe fn set_credential(&self, table: usize, bucket: usize, idx_within_bucket: usize, cred: Credential) {
+        let offset = self.get_offset(table, bucket, idx_within_bucket);
+
+        unsafe {
+            let bytes = std::slice::from_raw_parts(cred, 1) as *const usize
+            self.tables.add(offset).
+        }
+        todo!()
+    }
+
+
 
     /// Returns the element of the table at the given credential ID
     pub fn get(&self, cred_id: &CredentialId) -> Option<Credential> {
@@ -651,6 +704,22 @@ impl CuckooHashTable {
         result.unwrap()
     }
 }
+
+impl IntoIterator for CuckooHashTable {
+    type Item = Credential;
+    type IntoIter = ;
+
+    fn into_iter(self) -> Self::IntoIter {
+        todo!()
+    }
+}
+
+impl Drop for CuckooHashTable {
+    fn drop(&mut self) {
+        todo!()
+    }
+}
+
 pub struct KeywordPirDatabase {
     spiral_params: Params,
     cuckoo_map: CuckooHashTable,
