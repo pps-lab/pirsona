@@ -3,13 +3,13 @@
 use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
+use rayon::array::IntoIter;
 use rayon::prelude::*;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
-use core::alloc;
-use std::alloc::Layout;
+use std::cell::UnsafeCell;
 use std::mem::{size_of, swap};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 //-----------------------------------------
 //--------Cuckoo Hashing Parameters--------
@@ -57,23 +57,6 @@ impl CuckooKpirParams {
 
     pub fn height(&self) -> usize {
         self.height
-    }
-
-    /// Size of a bucket in usizes, including the size of the atomic length counter
-    pub fn bucket_usz(&self) -> usize {
-        let sz_usize = size_of::<usize>();
-        self.bucket_size * CREDENTIAL_USZ + ATOMIC_USZ
-    }
-
-    /// Size of a table in usizes
-    pub fn table_usz(&self) -> usize {
-        self.bucket_usz() * self.table_size
-    }
-
-    /// The layout for the memory allocation of this table
-    pub fn memory_alloc_layout(&self) -> Layout {
-        let size = self.table_usz() * self.num_tables;
-        Layout::from_size_align(size, size_of::<usize>()).unwrap()
     }
 }
 
@@ -463,13 +446,15 @@ fn get_bits_from_entry(entry: &[u8], bit_offs: usize, bit_len: usize) -> u64 {
     result
 }
 
-pub type BucketLen = AtomicUsize;
+// If the atomic counter is more than this number above the maximum bucket size, the atomic counter will be reset down to the maximum bucket size (this is to prevent overflows)
+const ATOMIC_RESET_THRESHOLD: usize = 1 << 20;
 
 /// Tables are stored as [table][bucket][idx_in_bucket], where each entry is a Credential.
 ///  Each bucket also stores a counter for its current length
 pub struct CuckooHashTable {
     params: CuckooKpirParams, // Params can never be mutated
-    tables: *mut usize,
+    tables: Vec<Option<Credential>>, // A custom indexing formula gets us the individual entries within each
+    bucket_sizes: Vec<AtomicUsize>, // Stores current lengths of the buckets
     stash: Vec<Credential>, // Will always check we don't insert more than stash_size credentials into the stash
 }
 
@@ -483,58 +468,95 @@ pub struct TableUpdate {
     new_value: KpirBits,
 }
 
+struct TablePointer (*mut Option<Credential>);
+impl TablePointer {
+    unsafe fn update(&self, idx: usize, val: Option<Credential>) {
+        unsafe {*self.0.wrapping_add(idx) = val };
+    }
+}
+unsafe impl Sync for TablePointer {}
+
 impl CuckooHashTable {
     pub fn new(params: CuckooKpirParams) -> Self {
         Self {
-            tables: unsafe { std::alloc::alloc(params.memory_alloc_layout()) as *mut usize },
+            tables: (0..params.num_tables * params.table_size * params.bucket_size).map(|_| None.into()).collect(), // Creates a vec of None
+            bucket_sizes: (0..params.num_tables * params.table_size).map(|_| AtomicUsize::new(0)).collect(), // Creates a vec of 0
             stash: Vec::with_capacity(params.stash_size),
             params,
         }
     }
 
-    /// Retrieves the offset of a given table index
+    /// Returns the index of a specified bucket within the table (used for indexing the atomic usize array)
     #[inline(always)]
-    fn get_offset(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> usize {
-        self.params.table_usz() * table
-            + self.params.bucket_usz() * bucket
-            + ATOMIC_USZ // Accounts for the atomic usize in each bucket
-            + CREDENTIAL_USZ * idx_within_bucket
+    fn bucket_idx(&self, table: usize, bucket: usize) -> usize {
+        self.params.table_size * table + bucket
     }
 
-    /// Retrieves the credential at the given table index.
+    /// Returns the index of an item within the table (used for indexing the atomic usize array)
     #[inline(always)]
-    fn get_credential(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> &Credential {
-        let offset = self.get_offset(table, bucket, idx_within_bucket);
+    fn item_idx(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> usize {
+        self.params.table_size * self.params.num_tables * table
+            + self.params.table_size * bucket
+            + idx_within_bucket
+    }
+
+    /// Generates a cuckoo hash table from a large number of credentials, consuming the collection which is provided
+    /// This inserts as many credentials as possible in parallel
+    pub fn from_creds<I>(params: CuckooKpirParams, items: I) -> Self
+        where I: IntoIterator<Item = Credential>,
+            I::IntoIter:Send {
+        let mut result = Self::new(params);
+        let params = &result.params;
+        let tables = TablePointer(result.tables.as_mut_ptr());
         
-        unsafe {a
-           &*(self.tables.add(offset).cast::<Credential>())
-        }
+        // First, we attempt to insert all items in parallel. If an item cannot be inserted, we keep it for later 
+        let mut remaining_items: Vec<Credential>  = items.into_iter().par_bridge()
+            .filter_map(|cred| {
+                for table in 0..params.num_tables {
+                    let bucket = cuckoo_hash(table, &cred.cred_id, params.table_size);
+                    
+                    // Sets up access to the actual bucket items and length
+                    let bucket_idx = result.bucket_idx(table, bucket); 
+                    let idx_in_bucket = result.bucket_sizes[bucket_idx].fetch_add(1,Ordering::Relaxed);
+
+                    if idx_in_bucket < params.bucket_size {
+                        // Then we just insert the item into the bucket, and finish
+                        let idx = bucket_idx * params.bucket_size + idx_in_bucket;
+
+                        // Our atomic variable ensures that we never update the same index across different threads
+                        unsafe { tables.update(idx, Some(cred)) };
+                        return None;
+                    }
+
+                    // Resets the bucket length counter to the length of the vector, to avoid integer overflows
+                    if idx_in_bucket > params.bucket_size + ATOMIC_RESET_THRESHOLD {
+                        result.bucket_sizes[bucket_idx].store(result.params.bucket_size, Ordering::Relaxed);
+                    }
+                }
+                Some(cred)
+            }).collect();
+
+        remaining_items.drain(..).for_each(|cred| {result.insert(cred);});
+        result
     }
-
-    /// Sets the credential at the given table index.
-    /// This method does not deallocate the pointer to the credential ID stored within that entry, making it unsafe
-    /// This method is not thread safe; never make multiple calls to the same index.
-    #[inline(always)]
-    unsafe fn set_credential(&self, table: usize, bucket: usize, idx_within_bucket: usize, cred: Credential) {
-        let offset = self.get_offset(table, bucket, idx_within_bucket);
-
-        unsafe {
-            let bytes = std::slice::from_raw_parts(cred, 1) as *const usize
-            self.tables.add(offset).
-        }
-        todo!()
-    }
-
-
 
     /// Returns the element of the table at the given credential ID
     pub fn get(&self, cred_id: &CredentialId) -> Option<Credential> {
         // First checks tables
         for table in 0..self.params.num_tables {
             let bucket = cuckoo_hash(table, cred_id, self.params.table_size);
-            let bucket_vec = &self.tables[table][bucket];
 
-            for item in bucket_vec {
+            // Sets up access to the actual bucket items and length
+            let bucket_idx = self.bucket_idx(table, bucket);
+            let bucket_start = bucket_idx * self.params.bucket_size;
+            let bucket_end = bucket_start + self.params.bucket_size;
+            let bucket_items = &self.tables[bucket_start..bucket_end];
+            let bucket_len = self.bucket_sizes[bucket_idx]
+                .load(Ordering::Relaxed)
+                .min(self.params.bucket_size);
+
+            for i in 0..bucket_len {
+                let item = bucket_items[i].as_ref().unwrap();
                 if &item.cred_id == cred_id {
                     return Some(item.clone());
                 }
@@ -551,7 +573,8 @@ impl CuckooHashTable {
         None
     }
 
-    /// Returns a list of the table entries that have been updated, so the associated spiral databases can be modified
+    /// Returns a list of the table entries that have been updated, so the associated Spiral databases can be modified
+    /// This function is NOT thread-safe
     pub fn insert(&mut self, mut cred: Credential) -> Vec<TableUpdate> {
         let mut updates = Vec::new();
 
@@ -559,18 +582,29 @@ impl CuckooHashTable {
         for _ in 0..self.params.max_attempts {
             for table in 0..self.params.num_tables {
                 let bucket = cuckoo_hash(table, &cred.cred_id, self.params.table_size);
-                let bucket_vec = &mut self.tables[table][bucket];
+                
+                // Sets up access to the actual bucket items and length
+                let bucket_idx = self.bucket_idx(table, bucket);
+                let bucket_start = bucket_idx * self.params.bucket_size;
+                let bucket_end = bucket_start + self.params.bucket_size;
+                let bucket_items = &mut self.tables[bucket_start..bucket_end];
+                let idx = self.bucket_sizes[bucket_idx].fetch_add(1,Ordering::Relaxed);
 
-                if bucket_vec.len() < self.params.bucket_size {
+                if idx < self.params.bucket_size {
                     // Then we just insert the item into the bucket, and finish
                     updates.push(TableUpdate {
                         table,
                         bucket,
-                        idx_within_bucket: bucket_vec.len(),
+                        idx_within_bucket: idx,
                         new_value: cred.to_kpir_entry(&self.params),
                     });
-                    bucket_vec.push(cred);
+                    bucket_items[idx] = Some(cred);
                     return updates;
+                }
+
+                // Resets the bucket length counter to the length of the vector, to avoid integer overflows
+                if idx > self.params.bucket_size + ATOMIC_RESET_THRESHOLD {
+                    self.bucket_sizes[bucket_idx].store(self.params.bucket_size, Ordering::Relaxed);
                 }
             }
 
@@ -578,6 +612,8 @@ impl CuckooHashTable {
             let table = fastrand::usize(..self.params.num_tables);
             let bucket = cuckoo_hash(table, &cred.cred_id, self.params.table_size);
             let idx_within_bucket = fastrand::usize(..self.params.bucket_size);
+            let item_idx = self.item_idx(table, bucket, idx_within_bucket);
+
             updates.push(TableUpdate {
                 table,
                 bucket,
@@ -586,7 +622,7 @@ impl CuckooHashTable {
             });
             swap(
                 &mut cred,
-                &mut self.tables[table][bucket][idx_within_bucket],
+                self.tables[item_idx].as_mut().unwrap()
             );
         }
 
@@ -603,32 +639,50 @@ impl CuckooHashTable {
     /// Returns (index of modified table entry, removed credential)
     /// If the item is in the stash or cannot be found, the index of the modified table entry (the TableUpdate) is None
     /// If the item cannot be found, the removed credential is None
+    /// This function is NOT thread-safe
     pub fn remove(&mut self, id: &CredentialId) -> (Option<TableUpdate>, Option<Credential>) {
         // First iterates over tables to see if credential is in any of them
         for table in 0..self.params.num_tables {
             let bucket = cuckoo_hash(table, id, self.params.table_size);
 
-            for idx_within_bucket in 0..self.tables[table][bucket].len() {
-                let item = &self.tables[table][bucket][idx_within_bucket];
+            // Sets up access to the actual bucket items and length
+            let bucket_idx = self.bucket_idx(table, bucket);
+            let bucket_start = bucket_idx * self.params.bucket_size;
+            let bucket_end = bucket_start + self.params.bucket_size;
+            let bucket_items = &mut self.tables[bucket_start..bucket_end];
+            let bucket_len = self.bucket_sizes[bucket_idx]
+                .load(Ordering::Relaxed)
+                .min(self.params.bucket_size);
+
+            for idx_within_bucket in 0..bucket_len {
+                let item = bucket_items[idx_within_bucket].as_ref().unwrap();
                 if &item.cred_id == id {
-                    if idx_within_bucket == self.tables[table][bucket].len() - 1 {
+                    let removed = item.clone();
+
+                    if idx_within_bucket == bucket_len - 1 {
                         // We just remove the last element
-                        let item = self.tables[table][bucket].pop().unwrap();
+                        bucket_items[idx_within_bucket] = None;
                         return (
                             None,
-                            Some(item)
+                            Some(removed)
                         )
                     } 
-                    // Otherwise, we use swap_remove and have to update the PIR tables based on the new value
-                    let item = self.tables[table][bucket].swap_remove(idx_within_bucket);
+
+                    // Otherwise, we swap the last element in the bucket out update another KPIR table entry
+                    bucket_items.swap(idx_within_bucket, bucket_len - 1);
+                    self.bucket_sizes[bucket_idx].store(bucket_len - 1, Ordering::Relaxed); // Adjusts length counter
+
                     return (
                         Some(TableUpdate {
                             table,
                             bucket,
                             idx_within_bucket,
-                            new_value: self.tables[table][bucket][idx_within_bucket].to_kpir_entry(&self.params),
+                            new_value: bucket_items[idx_within_bucket]
+                                .as_ref()
+                                .unwrap()
+                                .to_kpir_entry(&self.params),
                         }),
-                        Some(item),
+                        Some(removed),
                     );
                 }
             }
@@ -674,7 +728,7 @@ impl CuckooHashTable {
         &self.stash
     }
 
-    pub fn tables(&self) -> &Vec<KpirTable> {
+    pub fn tables(&self) -> &Vec<Option<Credential>> {
         &self.tables
     }
 
@@ -705,18 +759,48 @@ impl CuckooHashTable {
     }
 }
 
-impl IntoIterator for CuckooHashTable {
-    type Item = Credential;
-    type IntoIter = ;
+struct CuckooIter {
+    table: CuckooHashTable,
+    bucket_idx: usize,
+    idx_in_bucket: usize,
+    bucket_len: usize
+}
 
-    fn into_iter(self) -> Self::IntoIter {
-        todo!()
+impl Iterator for CuckooIter {
+    type Item = Credential;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let num_buckets = self.table.params.table_size * self.table.params.num_tables;
+
+        if self.idx_in_bucket == self.bucket_len {
+            self.idx_in_bucket = 0;
+            self.bucket_idx += 1;
+            if self.bucket_idx >= num_buckets {
+                return None;
+            }
+
+            self.bucket_len = self.table.bucket_sizes[self.bucket_idx].load(Ordering::Relaxed);
+        }
+
+        let result = self.table.tables[self.bucket_idx * self.table.params.bucket_size + self.idx_in_bucket];
+        self.idx_in_bucket += 1;
+        return result;
     }
 }
 
-impl Drop for CuckooHashTable {
-    fn drop(&mut self) {
-        todo!()
+impl IntoIterator for CuckooHashTable {
+    type Item = Credential;
+    type IntoIter = CuckooIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        let first_bucket_len = self.bucket_sizes[0].load(Ordering::Relaxed);
+
+        CuckooIter {
+            table: self,
+            bucket_idx: 0,
+            idx_in_bucket: 0,
+            bucket_len: first_bucket_len
+        }
     }
 }
 
