@@ -782,7 +782,12 @@ impl Iterator for CuckooIter {
             self.bucket_len = self.table.bucket_sizes[self.bucket_idx].load(Ordering::Relaxed);
         }
 
-        let result = self.table.tables[self.bucket_idx * self.table.params.bucket_size + self.idx_in_bucket];
+        let mut result = None;
+        swap(
+            &mut result, 
+            &mut self.table.tables[self.bucket_idx * self.table.params.bucket_size + self.idx_in_bucket]
+        );
+        
         self.idx_in_bucket += 1;
         return result;
     }
