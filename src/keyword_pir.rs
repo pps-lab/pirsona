@@ -3,11 +3,9 @@
 use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
-use rayon::array::IntoIter;
 use rayon::prelude::*;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
-use std::cell::UnsafeCell;
 use std::mem::{size_of, swap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -268,7 +266,7 @@ pub fn compatible_params(cuckoo_params: &CuckooKpirParams, spiral_params: &Param
 /// Public key is actually only 32 bytes (x-coordinate) + 1 bit (sign of y-coordinate)
 pub type PublicKey = [u8; 33];
 pub const PUBLIC_KEY_BITS: usize = size_of::<PublicKey>() * 8 - 7;
-pub type CredentialId = Box<[u8]>;
+pub type CredentialId = Vec<u8>;
 
 #[derive(Clone, Debug)]
 pub struct Credential {
@@ -372,7 +370,7 @@ impl Credential {
         Self {
             leaf_idx: fastrand::usize(0..max_leaf_idx),
             public_key: p_key,
-            cred_id: Box::new(rng.random::<[u8; 64]>())
+            cred_id: Vec::from(rng.random::<[u8; 64]>())
         }
     }
 
@@ -384,7 +382,7 @@ impl Credential {
         Self {
             leaf_idx: leaf_idx,
             public_key: p_key,
-            cred_id: Box::new(rng.random::<[u8; 64]>())
+            cred_id: Vec::from(rng.random::<[u8; 64]>())
         }
     }
 
@@ -451,6 +449,7 @@ const ATOMIC_RESET_THRESHOLD: usize = 1 << 20;
 
 /// Tables are stored as [table][bucket][idx_in_bucket], where each entry is a Credential.
 ///  Each bucket also stores a counter for its current length
+#[derive(Debug)]
 pub struct CuckooHashTable {
     params: CuckooKpirParams, // Params can never be mutated
     tables: Vec<Option<Credential>>, // A custom indexing formula gets us the individual entries within each
@@ -476,6 +475,9 @@ impl TablePointer {
 }
 unsafe impl Sync for TablePointer {}
 
+
+pub type CuckooTable = [Option<Credential>];
+
 impl CuckooHashTable {
     pub fn new(params: CuckooKpirParams) -> Self {
         Self {
@@ -492,12 +494,26 @@ impl CuckooHashTable {
         self.params.table_size * table + bucket
     }
 
+    fn bucket_len(&self, table: usize, bucket: usize) -> usize {
+        self.bucket_sizes[self.bucket_idx(table, bucket)].load(Ordering::Relaxed).min(self.params.bucket_size)
+    }
+
     /// Returns the index of an item within the table (used for indexing the atomic usize array)
     #[inline(always)]
     fn item_idx(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> usize {
-        self.params.table_size * self.params.num_tables * table
-            + self.params.table_size * bucket
+        self.params.table_size * self.params.bucket_size * table
+            + self.params.bucket_size * bucket
             + idx_within_bucket
+    }
+
+    fn get_item_clone(&self, table: usize, bucket: usize, idx_within_bucket: usize) -> Option<Credential> {
+        self.tables[self.item_idx(table, bucket, idx_within_bucket)].clone()
+    }
+
+    pub fn get_table_ref(&self, table: usize) -> &CuckooTable {
+        let table_start = table * self.params.bucket_size * self.params.table_size;
+        let table_end = table_start + self.params.bucket_size * self.params.table_size;
+        &self.tables[table_start..table_end]
     }
 
     /// Generates a cuckoo hash table from a large number of credentials, consuming the collection which is provided
@@ -551,9 +567,7 @@ impl CuckooHashTable {
             let bucket_start = bucket_idx * self.params.bucket_size;
             let bucket_end = bucket_start + self.params.bucket_size;
             let bucket_items = &self.tables[bucket_start..bucket_end];
-            let bucket_len = self.bucket_sizes[bucket_idx]
-                .load(Ordering::Relaxed)
-                .min(self.params.bucket_size);
+            let bucket_len = self.bucket_len(table, bucket);
 
             for i in 0..bucket_len {
                 let item = bucket_items[i].as_ref().unwrap();
@@ -649,10 +663,8 @@ impl CuckooHashTable {
             let bucket_idx = self.bucket_idx(table, bucket);
             let bucket_start = bucket_idx * self.params.bucket_size;
             let bucket_end = bucket_start + self.params.bucket_size;
+            let bucket_len = self.bucket_len(table, bucket);
             let bucket_items = &mut self.tables[bucket_start..bucket_end];
-            let bucket_len = self.bucket_sizes[bucket_idx]
-                .load(Ordering::Relaxed)
-                .min(self.params.bucket_size);
 
             for idx_within_bucket in 0..bucket_len {
                 let item = bucket_items[idx_within_bucket].as_ref().unwrap();
@@ -700,28 +712,26 @@ impl CuckooHashTable {
         (None, None)
     }
 
+    /// Drains every element currently in the hash table
+    pub fn drain(&mut self) -> CuckooIter {
+        let first_bucket_len = self.bucket_len(0, 0);
+
+        CuckooIter {
+            table: self,
+            bucket_idx: 0,
+            idx_in_bucket: 0,
+            bucket_len: first_bucket_len,
+            in_stash: false
+        }
+    }
+
     /// Makes a new table with the new parameters, and re-inserts all elements of the current table into the new table
     pub fn rehash_table(&mut self, new_params: CuckooKpirParams) {
-        let mut new_table = CuckooHashTable::new(new_params);
-
-        // Moves table values
-        for table in 0..self.params.num_tables {
-            for bucket in 0..self.params.table_size {
-                self.tables[table][bucket].drain(..).for_each(|cred| {
-                    new_table.insert(cred);
-                });
-            }
-        }
-
-        // Moves stash values
-        self.stash.drain(..).for_each(|cred| {
-            new_table.insert(cred);
-        });
+        // Rehashes table in a new struct
+        let new_table = CuckooHashTable::from_creds(new_params, self.drain());
 
         // Assigns new data to self
-        self.params = new_table.params;
-        self.tables = new_table.tables;
-        self.stash = new_table.stash;
+        *self = new_table;
     }
 
     pub fn stash(&self) -> &Vec<Credential> {
@@ -747,10 +757,12 @@ impl CuckooHashTable {
             } else {
                 let table = fastrand::usize(0..self.params.num_tables);
                 let bucket = fastrand::usize(0..self.params.table_size);
-
-                if self.tables[table][bucket].len() > 0 {
-                    let idx_in_bucket = fastrand::usize(0..self.tables[table][bucket].len());
-                    result = Some(self.tables[table][bucket][idx_in_bucket].clone())
+                let bucket_len = self.bucket_len(table, bucket);
+                
+                if bucket_len > 0 {
+                    let idx_in_bucket = fastrand::usize(0..bucket_len);
+                    let item_idx = bucket_len * self.params.bucket_size + idx_in_bucket;
+                    result = self.tables[item_idx].clone()
                 }
             }
         }
@@ -759,29 +771,42 @@ impl CuckooHashTable {
     }
 }
 
-struct CuckooIter {
-    table: CuckooHashTable,
+pub struct CuckooIter<'a> {
+    table: &'a mut CuckooHashTable,
     bucket_idx: usize,
     idx_in_bucket: usize,
-    bucket_len: usize
+    bucket_len: usize,
+    in_stash: bool
 }
 
-impl Iterator for CuckooIter {
+
+impl <'a> Iterator for CuckooIter<'a> {
     type Item = Credential;
 
     fn next(&mut self) -> Option<Self::Item> {
         let num_buckets = self.table.params.table_size * self.table.params.num_tables;
 
-        if self.idx_in_bucket == self.bucket_len {
+        // Checks if index is overflowing current bucket
+        if self.idx_in_bucket >= self.bucket_len {
             self.idx_in_bucket = 0;
             self.bucket_idx += 1;
+
+            // If we're out of buckets, we go to the stash
             if self.bucket_idx >= num_buckets {
-                return None;
+                self.in_stash = true;
             }
 
-            self.bucket_len = self.table.bucket_sizes[self.bucket_idx].load(Ordering::Relaxed);
+            self.bucket_len = self.table.bucket_sizes[self.bucket_idx]
+                .load(Ordering::Relaxed)
+                .min(self.table.params.bucket_size);
         }
 
+        // If we're iterating through the stash, pop off of the stash
+        if self.in_stash {
+            return self.table.stash.pop();
+        }
+
+        // Otherwise, pop off of a bucket
         let mut result = None;
         swap(
             &mut result, 
@@ -790,22 +815,6 @@ impl Iterator for CuckooIter {
         
         self.idx_in_bucket += 1;
         return result;
-    }
-}
-
-impl IntoIterator for CuckooHashTable {
-    type Item = Credential;
-    type IntoIter = CuckooIter;
-
-    fn into_iter(self) -> Self::IntoIter {
-        let first_bucket_len = self.bucket_sizes[0].load(Ordering::Relaxed);
-
-        CuckooIter {
-            table: self,
-            bucket_idx: 0,
-            idx_in_bucket: 0,
-            bucket_len: first_bucket_len
-        }
     }
 }
 
@@ -862,12 +871,6 @@ impl KeywordPirDatabase {
         let spiral_params = get_spiral_kpir_params(height);
         compatible_params(&cuckoo_params, &spiral_params);
 
-        let mut db = Self {
-            spiral_params,
-            cuckoo_map: CuckooHashTable::new(cuckoo_params),
-            sub_databases: Vec::new(),
-        };
-
         let credentials: Vec<_> = (0..size)
             .into_par_iter()
             .map_init(rand::rng, |rng, leaf_idx| {
@@ -875,9 +878,12 @@ impl KeywordPirDatabase {
             })
             .collect();
 
-        for credential in credentials {
-            db.cuckoo_map.insert(credential);
-        }
+        let cuckoo_map = CuckooHashTable::from_creds(cuckoo_params, credentials);
+        let mut db = Self {
+            spiral_params,
+            cuckoo_map: cuckoo_map,
+            sub_databases: Vec::new(),
+        };
 
         db.gen_sub_databases();
         db
@@ -898,11 +904,11 @@ impl KeywordPirDatabase {
         sub_databases
             .par_iter_mut()
             .enumerate()
-            .for_each(|(i, sub_db)| {
+            .for_each(|(table, sub_db)| {
                 *sub_db = Some(SpiralDb::from_kpir_table(
                     &self.spiral_params,
                     &self.cuckoo_map.params,
-                    &self.cuckoo_map.tables[i],
+                    self.cuckoo_map.get_table_ref(table),
                 ))
             });
 
@@ -1040,6 +1046,8 @@ mod tests {
         assert_eq!(public_key, cred.public_key);
     }
 
+    /// This test doesn't automatically check anything, but provides data for checking
+    ///     the cuckoo hashing by hand
     #[test]
     pub fn test_cuckoo_table_insertions() {
         let params = CuckooKpirParams {
@@ -1048,7 +1056,7 @@ mod tests {
             table_size: 5,
             num_tables: 3,
             max_attempts: 10,
-            cred_id_bits_to_include: 0,
+            cred_id_bits_to_include: 0, 
             height: 5,
         };
 
@@ -1073,6 +1081,7 @@ mod tests {
         }
     }
 
+    // Makes a random 
     #[test]
     pub fn test_cuckoo_kpir_request() {
         let height = 20;
@@ -1084,9 +1093,9 @@ mod tests {
         // Retrieves a random credential
         let table = fastrand::usize(0..db.cuckoo_map.params.num_tables);
         let bucket = fastrand::usize(0..db.cuckoo_map.params.table_size);
-        let bucket_len = db.cuckoo_map.tables[table][bucket].len();
-        let idx_in_bucket = fastrand::usize(0..bucket_len);
-        let desired_item = db.cuckoo_map.tables[table][bucket][idx_in_bucket].clone();
+        let bucket_len = db.cuckoo_map.bucket_len(table, bucket);
+        let idx_within_bucket = fastrand::usize(0..bucket_len);
+        let desired_item = db.cuckoo_map.get_item_clone(table, bucket, idx_within_bucket).unwrap();
 
         // Performs PIR step
         let query = client.make_kpir_query(desired_item.cred_id.clone());
@@ -1094,7 +1103,7 @@ mod tests {
         let parsed_response = client.process_kpir_response(response);
 
         println!("number of potential matches: {}", parsed_response.len());
-        println!("potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
+        println!("leaf indices of potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
         assert!(parsed_response.contains(&(desired_item.leaf_idx, *desired_item.p_key())));
     }
 }
