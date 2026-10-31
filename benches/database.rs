@@ -7,7 +7,8 @@ use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use rand::RngExt;
 use rayon::prelude::*;
 use zk_passkeys::server::{Server};
-use zk_passkeys::keyword_pir::{CredentialId, PublicKey};
+use zk_passkeys::keyword_pir::{Credential, CredentialId, CuckooHashTable, PublicKey, get_cuckoo_params};
+use zk_passkeys::spiral_db_utils::get_spiral_kpir_params;
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
@@ -146,6 +147,26 @@ pub fn rescale_database_large(c: &mut Criterion) {
     }
 }
 
+/// Measures the cost of rehashing a cuckoo table corresponding to a database with a given height
+pub fn rehash_table(c: &mut Criterion) {
+    for height in [20, 22, 24, 26] {
+        c.bench_function(&format!("rehashing height {height}"), |b| {
+            b.iter_batched(|| {
+                let cuckoo_params = get_cuckoo_params(height);
+
+                let credentials: Vec<_> = (0..1 << height)
+                    .into_par_iter()
+                    .map_init(rand::rng, |rng, leaf_idx| {
+                        Credential::random_with_idx(rng, leaf_idx)
+                    })
+                    .collect();
+
+                (cuckoo_params, credentials)
+            }, |(cuckoo_params, credentials)|{CuckooHashTable::from_creds(cuckoo_params, credentials);}, BatchSize::PerIteration);
+        });
+    }
+}
+
 // Mutation benches are fast enough (a few ms) that doing a lot of them is good
 criterion_group!(
     name=mutation_benches;
@@ -157,7 +178,7 @@ criterion_group!(
 criterion_group!(
     name=expensive_benches;
     config = Criterion::default().sample_size(10);
-    targets = rescale_database_large
+    targets = rehash_table, rescale_database_large
 );
 
 criterion_main!(mutation_benches, expensive_benches);
