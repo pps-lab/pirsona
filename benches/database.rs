@@ -148,9 +148,9 @@ pub fn rescale_database_large(c: &mut Criterion) {
 }
 
 /// Measures the cost of rehashing a cuckoo table corresponding to a database with a given height
-pub fn rehash_table(c: &mut Criterion) {
+pub fn hash_table(c: &mut Criterion) {
     for height in [20, 22, 24, 26] {
-        c.bench_function(&format!("rehashing height {height}"), |b| {
+        c.bench_function(&format!("hashing height {height}"), |b| {
             b.iter_batched(|| {
                 let cuckoo_params = get_cuckoo_params(height);
 
@@ -167,6 +167,31 @@ pub fn rehash_table(c: &mut Criterion) {
     }
 }
 
+pub fn hash_table_old(c: &mut Criterion) {
+    for height in [20, 22, 24, 26] {
+        c.bench_function(&format!("old hashing height {height}"), |b| {
+            b.iter_batched(|| {
+                let cuckoo_params = get_cuckoo_params(height);
+
+                let credentials: Vec<_> = (0..1 << height)
+                    .into_par_iter()
+                    .map_init(rand::rng, |rng, leaf_idx| {
+                        Credential::random_with_idx(rng, leaf_idx)
+                    })
+                    .collect();
+
+                (cuckoo_params, credentials)
+            }, |(cuckoo_params, mut credentials)|{
+                let mut table = CuckooHashTable::new(cuckoo_params);
+
+                for cred in credentials.drain(..) {
+                    table.insert(cred);
+                }
+            }, BatchSize::PerIteration);
+        });
+    }
+}
+
 // Mutation benches are fast enough (a few ms) that doing a lot of them is good
 criterion_group!(
     name=mutation_benches;
@@ -178,7 +203,7 @@ criterion_group!(
 criterion_group!(
     name=expensive_benches;
     config = Criterion::default().sample_size(10);
-    targets = rehash_table, rescale_database_large
+    targets = hash_table, hash_table_old, rescale_database_large
 );
 
 criterion_main!(mutation_benches, expensive_benches);
