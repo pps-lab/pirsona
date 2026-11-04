@@ -661,7 +661,7 @@ impl CuckooHashTable {
 
             // Sets up access to the actual bucket items and length
             let bucket_idx = self.bucket_idx(table, bucket);
-            let bucket_start = bucket_idx * self.params.bucket_size;
+            let bucket_start = self.item_idx(table, bucket, 0);
             let bucket_end = bucket_start + self.params.bucket_size;
             let bucket_len = self.bucket_len(table, bucket);
             let bucket_items = &mut self.tables[bucket_start..bucket_end];
@@ -669,22 +669,18 @@ impl CuckooHashTable {
             for idx_within_bucket in 0..bucket_len {
                 let item = bucket_items[idx_within_bucket].as_ref().unwrap();
                 if &item.cred_id == id {
-                    let removed = item.clone();
+                    // Gets the removed value
+                    let mut removed = None;
+                    swap(&mut bucket_items[idx_within_bucket], &mut removed);
 
-                    if idx_within_bucket == bucket_len - 1 {
-                        // We just remove the last element
-                        bucket_items[idx_within_bucket] = None;
-                        return (
-                            None,
-                            Some(removed)
-                        )
-                    } 
-
-                    // Otherwise, we swap the last element in the bucket out update another KPIR table entry
+                    // Swaps the no-longer-existent value into the last bucket entry
                     bucket_items.swap(idx_within_bucket, bucket_len - 1);
                     self.bucket_sizes[bucket_idx].store(bucket_len - 1, Ordering::Relaxed); // Adjusts length counter
 
-                    return (
+                    // Finds the part of the table that now needs to be updated in the KPIR database
+                    let table_update = if idx_within_bucket == bucket_len - 1 {
+                        None
+                    } else {
                         Some(TableUpdate {
                             table,
                             bucket,
@@ -693,8 +689,12 @@ impl CuckooHashTable {
                                 .as_ref()
                                 .unwrap()
                                 .to_kpir_entry(&self.params),
-                        }),
-                        Some(removed),
+                        })
+                    };
+
+                    return (
+                        table_update,
+                        removed
                     );
                 }
             }
@@ -1049,7 +1049,7 @@ mod tests {
     /// This test doesn't automatically check anything, but provides data for checking
     ///     the cuckoo hashing by hand
     #[test]
-    pub fn test_cuckoo_table_insertions() {
+    pub fn test_cuckoo_table_operations() {
         let params = CuckooKpirParams {
             stash_size: 5,
             bucket_size: 2,
@@ -1068,6 +1068,14 @@ mod tests {
                 public_key: [i as u8; 33],
                 cred_id: vec![i as u8; 1],
             });
+        }
+
+        println!("Original Cuckoo Table\n{:?}", table);
+
+        for i in 0..20 {
+            table.remove(&vec![i as u8; 1]);
+            println!("{} removed", i);
+
         }
 
         println!("{:?}", table);
