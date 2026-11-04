@@ -38,13 +38,17 @@ A machine with AVX512 is required to run these benchmarks. To reproduce the key 
 
 ### Setup
 
+```bash
+ssh -i "Boyan Continued Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
+```
+
 Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix for sha256), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
 
 ```bash
 sudo yum install git -y
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-sudo yum install npm
 sudo yum install gcc
+sudo yum install npm
 curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
 source ~/.bashrc
 noirup -v 1.0.0-beta.5
@@ -58,6 +62,12 @@ curl -fL \
   "https://anonymous.4open.science/api/repo/zk-passkeys-E902/zip" \
   -o zk-passkeys.zip
 unzip zk-passkeys.zip -d zk-passkeys
+cd zk-passkeys
+```
+
+Or, using github access, use
+```bash
+git clone https://github.com/pps-lab/zk-passkeys.git
 cd zk-passkeys
 ```
 
@@ -97,7 +107,20 @@ The appropriate figures and tables will appear in the [scripts](./scripts) folde
 If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax instead of the first three lines above
 ```bash
 export RUSTFLAGS="-C target-cpu=native"
-PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+
+RAYON_NUM_THREADS=12 PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
 PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_SMALL="20 22" PIR_RESCALING_HEIGHTS_LARGE="26" cargo bench --package zk-passkeys --features parallel-query --bench database
 ```
 Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...
+
+```bash
+ssh -i "Boyan Continued Pirsona Testing.pem" ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
+```
+
+```bash
+MACHINE=ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
+FOLDER=c8i-96x
+mkdir ./$FOLDER
+scp -r -i "Boyan Continued Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
+scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts 
+```

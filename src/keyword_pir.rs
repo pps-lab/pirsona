@@ -519,14 +519,15 @@ impl CuckooHashTable {
     /// Generates a cuckoo hash table from a large number of credentials, consuming the collection which is provided
     /// This inserts as many credentials as possible in parallel
     pub fn from_creds<I>(params: CuckooKpirParams, items: I) -> Self
-        where I: IntoIterator<Item = Credential>,
-            I::IntoIter:Send {
+        where I: IntoParallelIterator<Item = Credential>,
+            I::Iter:Send {
         let mut result = Self::new(params);
         let params = &result.params;
         let tables = TablePointer(result.tables.as_mut_ptr());
         
         // First, we attempt to insert all items in parallel. If an item cannot be inserted, we keep it for later 
-        let mut remaining_items: Vec<Credential>  = items.into_iter().par_bridge()
+        let mut remaining_items: Vec<Credential>  = items
+            .into_par_iter()
             .filter_map(|cred| {
                 for table in 0..params.num_tables {
                     let bucket = cuckoo_hash(table, &cred.cred_id, params.table_size);
@@ -779,7 +780,6 @@ pub struct CuckooIter<'a> {
     in_stash: bool
 }
 
-
 impl <'a> Iterator for CuckooIter<'a> {
     type Item = Credential;
 
@@ -815,6 +815,16 @@ impl <'a> Iterator for CuckooIter<'a> {
         
         self.idx_in_bucket += 1;
         return result;
+    }
+}
+
+impl <'a> ParallelIterator for CuckooIter<'a>{
+    type Item = Credential;
+
+    fn drive_unindexed<C>(self, consumer: C) -> C::Result
+    where
+        C: rayon::iter::plumbing::UnindexedConsumer<Self::Item> {
+        todo!()
     }
 }
 

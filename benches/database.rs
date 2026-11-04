@@ -8,7 +8,6 @@ use rand::RngExt;
 use rayon::prelude::*;
 use zk_passkeys::server::{Server};
 use zk_passkeys::keyword_pir::{Credential, CredentialId, CuckooHashTable, PublicKey, get_cuckoo_params};
-use zk_passkeys::spiral_db_utils::get_spiral_kpir_params;
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
@@ -149,8 +148,10 @@ pub fn rescale_database_large(c: &mut Criterion) {
 
 /// Measures the cost of rehashing a cuckoo table corresponding to a database with a given height
 pub fn hash_table(c: &mut Criterion) {
-    for height in [20, 22, 24, 26] {
-        c.bench_function(&format!("hashing height {height}"), |b| {
+    let cores = rayon::current_num_threads();
+
+    for height in [20, 22, 24, 26, 28] {
+        c.bench_function(&format!("hashing_h_{height}_c_{cores}"), |b| {
             b.iter_batched(|| {
                 let cuckoo_params = get_cuckoo_params(height);
 
@@ -203,7 +204,7 @@ criterion_group!(
 criterion_group!(
     name=expensive_benches;
     config = Criterion::default().sample_size(10);
-    targets = hash_table, hash_table_old, rescale_database_large
+    targets = hash_table
 );
 
-criterion_main!(mutation_benches, expensive_benches);
+criterion_main!(expensive_benches);
