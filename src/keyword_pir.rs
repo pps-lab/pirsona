@@ -4,8 +4,10 @@ use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
 use rayon::prelude::*;
+use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
+use std::hash::Hasher;
 use std::mem::{size_of, swap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -295,20 +297,12 @@ impl Default for Credential {
 pub fn cuckoo_hash(hash_num: usize, id: &CredentialId, bound: usize) -> usize {
     assert!(bound > 0, "cuckoo hash bound must be non-zero");
 
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&hash_num.to_le_bytes());
-    hasher.update(id);
+    let mut hasher = FxHasher::default();
+    hasher.write_usize(hash_num);
+    hasher.write(id);
+    let hash = hasher.finish();
 
-    let digest = hasher.finalize();
-    let hash = usize::from_le_bytes(
-        digest.as_bytes()[..size_of::<usize>()]
-            .try_into()
-            .unwrap(),
-    );
-
-    // This is slightly biased, but in practice bound is
-    // always small enough that the difference is negligible
-    hash % bound
+    (hash % bound as u64) as usize
 }
 
 /// Returns the bits of cred_id that will be put in kpir_bits
@@ -714,7 +708,7 @@ impl CuckooHashTable {
     }
 
     /// Drains every element currently in the hash table
-    pub fn drain(&mut self) -> CuckooIter {
+    pub fn drain<'a>(&'a mut self) -> CuckooIter<'a> {
         let first_bucket_len = self.bucket_len(0, 0);
 
         CuckooIter {
@@ -1038,7 +1032,7 @@ impl KeywordPirDatabase {
 mod tests {
     use super::*;
     use crate::{
-        client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}
+        client::Client, keyword_pir::{Credential, CuckooHashTable, CuckooKpirParams, HEIGHT_20_CUCKOO_PARAMS}, profile_func
     };
 
     #[test]
@@ -1123,5 +1117,24 @@ mod tests {
         println!("number of potential matches: {}", parsed_response.len());
         println!("leaf indices of potential matches: {:?}", parsed_response.iter().map(|(idx, _)| *idx).collect::<Vec<usize>>());
         assert!(parsed_response.contains(&(desired_item.leaf_idx, *desired_item.p_key())));
+    }
+
+    use pprof::ProfilerGuard;
+    use std::fs::File;
+
+    #[test]
+    pub fn profile_cuckoo_insertions() {
+        let height = 24;
+        
+        let cuckoo_params = get_cuckoo_params(height);
+
+        let items: Vec<_> = (0..1 << height)
+            .into_par_iter()
+            .map_init(rand::rng, |rng, leaf_idx| {
+                Credential::random_with_idx(rng, leaf_idx)
+            })
+            .collect();
+
+        profile_func!(format!("rehashing_c_{}", rayon::current_num_threads()), CuckooHashTable::from_creds(cuckoo_params, items));
     }
 }

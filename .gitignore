@@ -13,6 +13,7 @@ node_modules/
 *.tex
 !/scripts/plots/*.tex
 /venv
+profile.json.gz
 
 # Added by cargo
 
