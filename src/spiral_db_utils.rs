@@ -698,8 +698,7 @@ impl PartialEq for SpiralDb {
 
 #[macro_export]
 macro_rules! profile_func {
-        ($s:literal, $c:expr) => {
-
+        ($s:expr, $c:expr) => {
             // Starts profiler
             let guard = ProfilerGuard::new(1000).expect("OS Blocked Profiler. Try changing paranoid level with sudo sysctl -w kernel.perf_event_paranoid=-1");
 
