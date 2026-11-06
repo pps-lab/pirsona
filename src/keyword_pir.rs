@@ -461,7 +461,7 @@ const ATOMIC_RESET_THRESHOLD: usize = 1 << 20;
 pub struct CuckooHashTable {
     params: CuckooKpirParams, // Params can never be mutated
     tables: Vec<Option<Credential>>, // A custom indexing formula gets us the individual entries within each
-    bucket_sizes: Vec<AtomicUsize>, // Stores current lengths of the buckets
+    bucket_sizes: Vec<AtomicUsize>, // Stores current lengths of the buckets. Value in the atomic usize may be larger than the max bucket length; in this case the length is the max bucket length specified in params.
     stash: Vec<Credential>, // Will always check we don't insert more than stash_size credentials into the stash
 }
 
