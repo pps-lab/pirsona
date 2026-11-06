@@ -114,13 +114,17 @@ PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_S
 Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...
 
 ```bash
-ssh -i "Boyan Continued Pirsona Testing.pem" ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
+ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
 ```
 
 ```bash
 MACHINE=ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
 FOLDER=c8i-96x
 mkdir ./$FOLDER
-scp -r -i "Boyan Continued Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
+scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
 scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts 
+```
+
+To run profiling with samply 
+```bash
 ```
