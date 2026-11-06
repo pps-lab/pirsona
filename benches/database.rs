@@ -155,7 +155,7 @@ pub fn hash_table(c: &mut Criterion) {
             b.iter_batched(|| {
                 let cuckoo_params = get_cuckoo_params(height);
 
-                let credentials: Vec<_> = (0..1 << height)
+                let credentials: Vec<_> = (0..1 << (height - 1))
                     .into_par_iter()
                     .map_init(rand::rng, |rng, leaf_idx| {
                         Credential::random_with_idx(rng, leaf_idx)
@@ -168,13 +168,13 @@ pub fn hash_table(c: &mut Criterion) {
     }
 }
 
-pub fn hash_table_old(c: &mut Criterion) {
-    for height in [20, 22, 24, 26] {
+pub fn hash_individual_insert(c: &mut Criterion) {
+    for height in [20, 22, 24, 26, 28] {
         c.bench_function(&format!("old hashing height {height}"), |b| {
             b.iter_batched(|| {
                 let cuckoo_params = get_cuckoo_params(height);
 
-                let credentials: Vec<_> = (0..1 << height)
+                let credentials: Vec<_> = (0..1 << (height - 1))
                     .into_par_iter()
                     .map_init(rand::rng, |rng, leaf_idx| {
                         Credential::random_with_idx(rng, leaf_idx)
@@ -204,7 +204,7 @@ criterion_group!(
 criterion_group!(
     name=expensive_benches;
     config = Criterion::default().sample_size(10);
-    targets = hash_table
+    targets = hash_table, hash_individual_insert, rescale_database_large
 );
 
-criterion_main!(expensive_benches);
+criterion_main!(expensive_benches, mutation_benches);

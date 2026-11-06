@@ -127,4 +127,6 @@ scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/s
 
 To run profiling with samply 
 ```bash
+cargo samply --bench database
+RAYON_NUM_THREADS=1 cargo samply --bench database
 ```
