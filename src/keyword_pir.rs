@@ -3,7 +3,7 @@
 use crate::client::{KpirQuery, KpirResponse};
 use crate::spiral_db_utils::{SpiralDb, get_spiral_kpir_params};
 use rand::RngExt;
-use rayon::prelude::*;
+use rayon::{join, prelude::*};
 use rustc_hash::FxHasher;
 use spiral_rs::arith::log2;
 use spiral_rs::params::Params;
@@ -732,7 +732,7 @@ impl CuckooHashTable {
 
         // First, we attempt to insert all items in parallel.
         // We parallelize over the buckets (but not within a bucket, for simplicity)
-        // If an item cannot be inserted, we keep it for later 
+        // If an item cannot be inserted, we keep it for later
         let mut remaining_items: Vec<Credential>  = self.bucket_sizes
             .par_iter()
             .enumerate()
@@ -750,7 +750,15 @@ impl CuckooHashTable {
             .flatten()
             .collect();
 
+        // Copies over the items in this table's stash
+        let mut remaining_stash_items: Vec<Credential> = self.stash.par_drain(..).filter_map(
+            |cred|{
+                Self::insert_attempt(&new_tables, &new_table.bucket_sizes, &new_params, cred)
+            }
+        ).collect();
+
         remaining_items.drain(..).for_each(|cred| {new_table.insert(cred);});
+        remaining_stash_items.drain(..).for_each(|cred| {new_table.insert(cred);});
 
         // Assigns new data to self
         *self = new_table;
@@ -1047,13 +1055,26 @@ mod tests {
 
         println!("Original Cuckoo Table\n{:?}", table);
 
+        // These are in equivalent to the original parameters
+        let new_params = CuckooKpirParams {
+            stash_size: 5,
+            bucket_size: 2,
+            table_size: 5,
+            num_tables: 3,
+            max_attempts: 10,
+            cred_id_bits_to_include: 0, 
+            height: 5,
+        };
+        table.rehash_table(new_params);
+        println!("Rehashed Cuckoo Table\n{:?}", table);
+
         for i in 0..20 {
             table.remove(&vec![i as u8; 1]);
             println!("{} removed", i);
 
         }
 
-        println!("{:?}", table);
+        println!("Cuckoo Table with entries removed\n{:?}", table);
     }
 
     #[test]
