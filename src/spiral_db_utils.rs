@@ -721,10 +721,7 @@ mod test {
     use crate::keyword_pir::{Credential, PUBLIC_KEY_BITS, get_cuckoo_params};
     use rand::RngExt;
     use spiral_rs::{
-        arith::log2_ceil,
-        client::Client as SpiralClient,
-        poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc},
-        util::CFG_20_256,
+        arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc}, server, util::CFG_20_256,
     };
 
     #[test]
@@ -1167,5 +1164,51 @@ mod test {
         );
 
         assert_eq!(retrieved_bucket[entry_idx], expected);
+    }
+
+    /// ########################################################################################
+    /// Parameter Downscaling (ie. using params from a larger database for a smaller database):
+    /// ########################################################################################
+    
+    /// Tests that a server with a given parameter set correctly processes a query produced
+    ///     by a client with a given parameter set
+    fn test_mismatched_param_queries(client_params: &Params, server_params: &Params){
+        let hashes_set = 50;
+        let items = &(0..hashes_set)
+            .map(|i| [i; 32])
+            .collect();
+
+        let db = SpiralDb::from_hashes(
+            &server_params,
+            &items
+            );
+
+        let mut client: SpiralClient<'_> = SpiralClient::init(&client_params);
+        let pub_params = client.generate_keys();
+        let query = client.generate_query(0);
+
+        let response = db.process_query(&server_params, &pub_params, &query);
+        let result = client.decode_response(&response);
+
+        let correct_hashes: Vec<bool> = (0..(hashes_set as usize)).map(|i| {
+            extract_hash_from_response(client_params, &result, i) == items[i]
+        }).collect();
+
+        println!("{:?}", correct_hashes);
+        assert!(correct_hashes.iter().all(|x| *x));
+    }
+
+
+    // Tests that the public parameters for MB_4 and MB_2 are interchangeable
+    #[test]
+    fn test_mb_4_mb_2_reuse() {
+        let large_params = get_spiral_mb_params(4);
+        let small_params = get_spiral_mb_params(2);
+
+        // Tests a small parameter query on a large database
+        test_mismatched_param_queries(&small_params, &large_params);
+
+        // Tests a large parameter query on a small database
+        test_mismatched_param_queries(&large_params, &small_params);
     }
 }
