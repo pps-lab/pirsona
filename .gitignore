@@ -11,6 +11,7 @@ node_modules/
 *.svg
 *.out
 *.tex
+/scripts/plots
 !/scripts/plots/*.tex
 /venv
 profile.json.gz

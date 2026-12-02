@@ -763,6 +763,7 @@ mod tests {
     #[test]
     fn single_dimension_and_instance_union_bound() {
         let mut params = get_spiral_mb_params(1);
+        params.db_dim_1 = 6; // Reference case with 64 items and no folding.
         params.db_dim_2 = 0;
         params.t_exp_right = params.t_exp_left;
         let single = log2_query_failure_bound(&params);
