@@ -918,6 +918,7 @@ mod test {
             6,
             1,
             1024,
+            0, // Protocol version used by the existing JSON presets.
         );
         test_make_db_with_hashes(params);
     }

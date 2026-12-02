@@ -17,7 +17,7 @@ rand = "0.10.1"
 rayon = "1.12.0"
 rustc-hash = "2.1.3"
 sha2 = "0.11.0"
-spiral-rs = {version = "0.2.0", features = ["server"]}
+spiral-rs = { git = "https://github.com/blyssprivacy/sdk", rev = "fdb7206517c249603b0c91b65f1f29f95272107c", features = ["server"] }
 
 [profile.bench]
 debug = true

@@ -1291,9 +1291,8 @@ dependencies = [
 
 [[package]]
 name = "spiral-rs"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11c882c5e2503335a71e25919bf77075a2c363db8a0599b5fb43e6ceb6e21a91"
+version = "0.2.1-alpha.2"
+source = "git+https://github.com/blyssprivacy/sdk?rev=fdb7206517c249603b0c91b65f1f29f95272107c#fdb7206517c249603b0c91b65f1f29f95272107c"
 dependencies = [
  "getrandom 0.2.17",
  "rand 0.8.6",
