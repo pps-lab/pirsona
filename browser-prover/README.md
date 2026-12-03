@@ -97,8 +97,7 @@ the pair). The result JSON has `"prover": "vega"`, `vegaForm`, `threads`,
 `signatureProofMs` / `accumulatorProofMs` (or `proofMs` for combined; witness
 generation is included in all of them) and the proof sizes. The page doesn't verify
 Vega proofs: the relying party verifies natively, so verification comes from
-`vega/core/examples/bench_split.rs` (`native_vega_results.json` at the repository
-root).
+`vega/core/examples/bench_split.rs` (`results/native_vega_results.json`).
 
 Measured on the M5 Pro (Chrome 154, foreground tab, 8 threads, 10 iterations):
 
@@ -112,7 +111,7 @@ Measured on the M5 Pro (Chrome 154, foreground tab, 8 threads, 10 iterations):
 
 Proof sizes are 79.9 KB (signature) + 73.6–74.0 KB (accumulator); the combined
 proof is 79.9–80.1 KB. On one thread the combined proof takes 946–1116 ms
-(`m5_vega_1thread_results.json`, not read by the plot script).
+(`results/m5_vega_1thread_results.json`, not read by the plot script).
 
 ## Tree heights
 
@@ -194,7 +193,7 @@ an order of magnitude of headroom at this circuit size.
 ## Measured on an iPhone (iOS 18.7, Safari 26.6, 4 threads, 20 iterations)
 
 Foreground tab, cross-origin isolated, local verification skipped. Full data in
-`ios17_prove_results.txt` at the repository root.
+`results/ios17_prove_results.txt`.
 
 | height | sig witness | acc witness | sig proof | acc proof | total |
 |---|---|---|---|---|---|

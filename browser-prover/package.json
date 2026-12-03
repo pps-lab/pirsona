@@ -1,5 +1,6 @@
 {
   "name": "pirsona-browser-prover",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
