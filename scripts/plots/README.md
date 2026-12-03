@@ -59,7 +59,7 @@ client-device runs rather than from the server table. Proof *verification* stays
 with the server numbers, because the relying party verifies.
 
 `--device-results` points at a result file or at a directory of them (default:
-the zk-passkeys root, where `*prove_results*.json|txt` files are picked up
+zk-passkeys' `results/` directory, where `*prove_results*.json|txt` files are picked up
 automatically). Two producers are supported and auto-detected:
 
 | Producer | Height field | Device |
@@ -111,7 +111,7 @@ mirroring the Noir circuits. `?vega=combined` proves verena.se's single statemen
 instead. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
 gets its own block in the ZK table and never feeds the latency figure. Browser runs
 on a Mac aren't recognised from the user agent, so the result file carries
-`"device": "m5"` explicitly (`m5_vega_prove_results.json`, 8 threads).
+`"device": "m5"` explicitly (`results/m5_vega_prove_results.json`, 8 threads).
 
 Per device, the block shows `Sig. proof` and `Accum. proof` (from
 `signatureProofMs` / `accumulatorProofMs`) and `Combined proof` (from `proofMs`),
@@ -119,7 +119,7 @@ leaving out any row with no data. Verification and proof size are shared rows, t
 from the **native** Rust benchmark, because the relying party verifies natively:
 
 ```sh
-(cd vega/core && cargo run --release --example bench_split -- 10 > ../../native_vega_results.json)
+(cd vega/core && cargo run --release --example bench_split -- 10 > ../../results/native_vega_results.json)
 ```
 
 They report the split pair: the sum of the signature and accumulator verification
@@ -127,7 +127,7 @@ medians (a ~20 ms native verify is sensitive to single outliers), and both proof
 bytes.
 
 iPhone Vega numbers are browser-prover runs in Safari (4 threads, split pair),
-in `ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
+in `results/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
 no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
 be added the same way with `proofMs`, and fill `Combined proof`.
 

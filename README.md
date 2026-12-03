@@ -38,10 +38,6 @@ A machine with AVX512 is required to run these benchmarks. To reproduce the key 
 
 ### Setup
 
-```bash
-ssh -i "Boyan Continued Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
-```
-
 Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix for sha256), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:
 
 ```bash
@@ -55,30 +51,17 @@ noirup -v 1.0.0-beta.5
 source ~/.bashrc
 ```
 
-To retrieve our codebase, download our code from [https://anonymous.4open.science/r/zk-passkeys-E902/](https://anonymous.4open.science/r/zk-passkeys-E902/) and unzip it. This can be done by running
-
+Get the code with its `vega` submodule:
 ```bash
-curl -fL \
-  "https://anonymous.4open.science/api/repo/zk-passkeys-E902/zip" \
-  -o zk-passkeys.zip
-unzip zk-passkeys.zip -d zk-passkeys
-cd zk-passkeys
-```
-
-Or, using github access, use
-```bash
-git clone https://github.com/pps-lab/zk-passkeys.git
+git clone --recursive https://github.com/pps-lab/zk-passkeys.git
 cd zk-passkeys
 ```
 
 To fix the Noir bug from this version, run
 ```bash
-(cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
 sed -i \
     's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
-    /home/ec2-user/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr
-source ~/.bashrc
+    "$HOME/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr"
 ```
 
 ### Running
@@ -112,18 +95,6 @@ RAYON_NUM_THREADS=12 PIR_BENCH_HEIGHTS="20 22" cargo bench --package zk-passkeys
 PIR_MUTATION_HEIGHTS="20 22" PIR_REMOVAL_HEIGHTS="20 22" PIR_RESCALING_HEIGHTS_SMALL="20 22" PIR_RESCALING_HEIGHTS_LARGE="26" cargo bench --package zk-passkeys --features parallel-query --bench database
 ```
 Where "x y ..." indicates that those trials will be performed on databases of size 2^x, 2^y, ...
-
-```bash
-ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
-```
-
-```bash
-MACHINE=ec2-user@ec2-18-225-178-43.us-east-2.compute.amazonaws.com
-FOLDER=c8i-96x
-mkdir ./$FOLDER
-scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/target/criterion ./$FOLDER/criterion
-scp -r -i "Boyan Pirsona Testing.pem" $MACHINE:~/zk-passkeys/scripts ./$FOLDER/scripts 
-```
 
 To run profiling with samply 
 ```bash
