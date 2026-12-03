@@ -33,7 +33,7 @@ PAPER_ROOT = Path(__file__).resolve().parent.parent
 ZK_PASSKEYS = PAPER_ROOT.parent
 DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
 # browser-prover output; a directory is scanned for every *prove_results* file.
-DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS
+DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
 # Zcash nullifier-PIR baseline tables, produced by
 # zk-passkeys/zcash-pir/scripts/zcash_pir_to_latex.py.
 DEFAULT_ZCASH_TABLES = ZK_PASSKEYS / "zcash-pir" / "scripts"
@@ -70,7 +70,7 @@ VEGA_CLIENT_ROWS = (
 )
 # Vega verification is the relying party's cost, measured natively in Rust
 # (vega/core/examples/bench_split.rs), for the split pair.
-DEFAULT_VEGA_NATIVE = ZK_PASSKEYS / "native_vega_results.json"
+DEFAULT_VEGA_NATIVE = ZK_PASSKEYS / "results" / "native_vega_results.json"
 
 # The two proving columns a client-device run contributes to the latency plot.
 DEVICE_ROWS = ("sig_proof", "acc_proof")

@@ -18,3 +18,7 @@ profile.json.gz
 # Added by cargo
 
 /target
+
+# Compiled Noir circuits and proofs: `nargo compile` (or scripts/full_protocol_to_latex.py) writes them
+/circuits/target
+/accumulator-circuit/target

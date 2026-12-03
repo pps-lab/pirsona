@@ -1,5 +1,6 @@
 {
   "name": "proof-of-person-benchmarks",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
