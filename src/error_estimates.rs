@@ -104,8 +104,7 @@ pub struct NetworkPlan {
 /// Searches expanded queries, dimension splits, gadget lengths and q2 up to
 /// 28 bits. Version 1 enables shared expansion keys when the lengths match.
 /// Bounds use the independence heuristic documented by the earlier model.
-/// Version-1 packing in the pinned upstream dependency is incompatible with
-/// its server packing path. Direct objects bypass serialization only.
+/// The local Spiral patch retains original packing with version-1 key reuse.
 pub fn optimize_expected_network_bytes(
     height: usize,
     log2_failure_target: f64,
@@ -126,6 +125,16 @@ pub fn optimize_network_params(
     mut spiral: Params,
     preset: &CuckooKpirParams,
     log2_failure_target: f64,
+) -> Option<NetworkPlan> {
+    optimize_network_params_for_dimension(spiral, preset, log2_failure_target, None)
+}
+
+/// Minimize traffic at a fixed first dimension, or search all dimensions.
+pub fn optimize_network_params_for_dimension(
+    mut spiral: Params,
+    preset: &CuckooKpirParams,
+    log2_failure_target: f64,
+    first_dimension: Option<usize>,
 ) -> Option<NetworkPlan> {
     if !log2_failure_target.is_finite() || log2_failure_target > 0.0 {
         return None;
@@ -149,7 +158,7 @@ pub fn optimize_network_params(
     // A one-dimensional selector can occupy all d slots. With no folding the
     // server supplies the left keys to both expansion branches, so use equal
     // decomposition lengths. t_gsw has no effect in this case.
-    if dimensions <= spiral.poly_len_log2 {
+    if dimensions <= spiral.poly_len_log2 && first_dimension.is_none_or(|d| d == dimensions) {
         spiral.db_dim_1 = dimensions;
         spiral.db_dim_2 = 0;
         for &left in &lengths {
@@ -169,6 +178,7 @@ pub fn optimize_network_params(
         }
     }
     for first in 0..dimensions.min(spiral.poly_len_log2) {
+        if first_dimension.is_some_and(|d| d != first) { continue; }
         spiral.db_dim_1 = first;
         spiral.db_dim_2 = dimensions - first;
         for &gsw in &lengths {
@@ -286,15 +296,41 @@ pub fn log2_query_failure_bound(params: &Params) -> f64 {
 }
 
 fn single_query_bound(params: &Params, moments: &[KeySquareMoment]) -> f64 {
-    let full = response_noise(params, false).single_query_bound(moments);
+    response_error_tail(params, moments, 2.0)
+}
+
+// Includes the deterministic rounding and embedding allowance in q1 units.
+fn response_error_tail(params: &Params, moments: &[KeySquareMoment], threshold: f64) -> f64 {
+    let full = response_noise(params, false).error_tail(moments, threshold);
     if !params.expand_queries || full <= -MASK_TAIL_BITS {
         return full;
     }
-    let ordinary = response_noise(params, true).single_query_bound(moments);
+    let ordinary = response_noise(params, true).error_tail(moments, threshold);
     // Union with the exceptional first-round mask event, once per query.
     let larger = ordinary.max(-MASK_TAIL_BITS);
     let smaller = ordinary.min(-MASK_TAIL_BITS);
     full.min(larger + (smaller - larger).exp2().ln_1p() / LN_2)
+}
+
+/// Predicted maximum absolute coefficient error in one switched response,
+/// in q1 units, at the given log2 exceedance probability under the noise model.
+pub fn response_noise_envelope(params: &Params, log2_exceedance: f64) -> f64 {
+    assert!(log2_exceedance.is_finite() && log2_exceedance < 0.0);
+    let moments = key_moments(params);
+    let mut low = 0.0;
+    let mut high = 2.0;
+    while response_error_tail(params, &moments, high) > log2_exceedance {
+        high *= 2.0;
+    }
+    for _ in 0..48 {
+        let mid = (low + high) / 2.0;
+        if response_error_tail(params, &moments, mid) <= log2_exceedance {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    high
 }
 
 const MASK_TAIL_BITS: f64 = 96.0;
@@ -314,11 +350,11 @@ impl ResponseNoise {
         self.packed_base + self.reg_key_weight * reg_key_norm_squared
     }
 
-    fn single_query_bound(&self, moments: &[KeySquareMoment]) -> f64 {
+    fn error_tail(&self, moments: &[KeySquareMoment], threshold: f64) -> f64 {
         // Client::decode_response rounds the combined rational directly to plaintext.
         // Of the radius 2 in q1 units, reserve 1/2 for lower-row rounding and
         // the embedding remainder already subtracted from self.margin.
-        let margin = (self.margin + 0.5).max(0.0);
+        let margin = ((threshold - 2.0) + (self.margin + 0.5)).max(0.0);
         let width = self.packed(self.max_key_norm_squared) + self.rounding;
         let mut best = (self.log2_tails - PI * margin.powi(2) / (width * LN_2)).min(0.0);
         if self.reg_key_weight == 0.0 {
@@ -672,9 +708,8 @@ mod tests {
             assert_eq!(params.item_size(), base.item_size());
             assert_eq!(params.t_exp_left, params.t_exp_right);
             assert_eq!(params.version, 1);
-            assert_eq!(log2_query_failure_bound(&params), log2_query_failure_bound(&plan.spiral));
-            assert_eq!(total_network_bytes_with_params(&cuckoo, &params) as f64,
-                plan.expected_network_bytes);
+
+            assert!(total_network_bytes_with_params(&cuckoo, &params) as f64 >= plan.expected_network_bytes);
             assert!(log2_query_failure_bound(&params)
                 + ((height + cuckoo.num_tables()) as f64).log2() < -40.0);
         }

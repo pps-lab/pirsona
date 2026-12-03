@@ -54,7 +54,8 @@ pub const MB_4: &'static str = r#"
     't_conv': 4,
     't_exp_left': 8,
     't_exp_right': 56,
-    'instances': 1}
+    'instances': 1,
+    'version': 1}
 "#;
 
 pub const MB_8: &'static str = r#"
@@ -183,10 +184,10 @@ pub const TESTING_HARD: &'static str = r#"
 // Uses all 11 KPIR tables plus the mapped tree height. MB_1 uses height 19.
 // Keeps each size preset's ring, plaintext capacity and item size.
 // Version 1 enables expansion-key reuse in the pinned upstream dependency.
-// Its packing format also changes and is incompatible with the server path.
+// The local patch retains the original packing format.
 // These bounds use the earlier Gaussian-key model requested for this search.
-// Runtime retrieval still requires compatible upstream packing.
-/// One attempt, 30 responses, system log2 failure bound -43.457797, 1728808 bytes.
+// Retrieval is checked with direct key and query objects.
+/// One attempt, 30 responses, system log2 failure bound -43.457797, 1679656 bytes.
 pub const MB_1_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 7,
@@ -202,7 +203,7 @@ pub const MB_1_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 30 responses, system log2 failure bound -47.238759, 1761576 bytes.
+/// One attempt, 30 responses, system log2 failure bound -47.238759, 1712424 bytes.
 pub const MB_2_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 6,
@@ -218,14 +219,13 @@ pub const MB_2_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 31 responses, system log2 failure bound -65.045549, 1876040 bytes.
 pub const MB_4_NETWORK: &str = r#"{
     'n': 1,
-    'nu_1': 7,
-    'nu_2': 4,
+    'nu_1': 8,
+    'nu_2': 3,
     'p': 256,
     'q2_bits': 19,
-    't_gsw': 29,
+    't_gsw': 19,
     't_conv': 3,
     't_exp_left': 6,
     't_exp_right': 6,
@@ -234,7 +234,7 @@ pub const MB_4_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 32 responses, system log2 failure bound -44.976962, 1998184 bytes.
+/// One attempt, 32 responses, system log2 failure bound -44.976962, 1949032 bytes.
 pub const MB_8_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 8,
@@ -250,7 +250,6 @@ pub const MB_8_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 33 responses, system log2 failure bound -53.660983, 2054792 bytes.
 pub const MB_17_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 7,
@@ -266,7 +265,7 @@ pub const MB_17_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 34 responses, system log2 failure bound -40.712755, 2193320 bytes.
+/// One attempt, 34 responses, system log2 failure bound -40.712755, 2144168 bytes.
 pub const MB_34_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 6,
@@ -282,14 +281,13 @@ pub const MB_34_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 35 responses, system log2 failure bound -41.553775, 2217160 bytes.
 pub const MB_67_NETWORK: &str = r#"{
     'n': 1,
-    'nu_1': 8,
-    'nu_2': 7,
+    'nu_1': 9,
+    'nu_2': 6,
     'p': 256,
-    'q2_bits': 19,
-    't_gsw': 29,
+    'q2_bits': 22,
+    't_gsw': 19,
     't_conv': 3,
     't_exp_left': 7,
     't_exp_right': 7,
@@ -314,17 +312,16 @@ pub const MB_134_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 37 responses, system log2 failure bound -42.843915, 2843656 bytes.
 pub const MB_268_NETWORK: &str = r#"{
     'n': 2,
-    'nu_1': 7,
-    'nu_2': 8,
+    'nu_1': 10,
+    'nu_2': 5,
     'p': 256,
     'q2_bits': 19,
-    't_gsw': 15,
+    't_gsw': 12,
     't_conv': 3,
-    't_exp_left': 8,
-    't_exp_right': 8,
+    't_exp_left': 9,
+    't_exp_right': 9,
     'instances': 1,
     'db_item_size': 8192,
     'version': 1
@@ -346,17 +343,16 @@ pub const MB_536_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 39 responses, system log2 failure bound -41.474656, 3067888 bytes.
 pub const GB_1_NETWORK: &str = r#"{
     'n': 2,
-    'nu_1': 6,
-    'nu_2': 11,
+    'nu_1': 10,
+    'nu_2': 7,
     'p': 256,
     'q2_bits': 20,
-    't_gsw': 19,
-    't_conv': 3,
-    't_exp_left': 8,
-    't_exp_right': 8,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 16,
+    't_exp_right': 16,
     'instances': 1,
     'db_item_size': 8192,
     'version': 1
