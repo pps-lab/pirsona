@@ -1,8 +1,8 @@
 //! Benchmarks the speed of Spiral queries on various database sizes
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use zk_passkeys::spiral_db_utils::{SpiralDb, TESTING_HARD, get_spiral_mb_params};
-use spiral_rs::{client::Client as SpiralClient, params::Params, util::params_from_json};
+use zk_passkeys::spiral_db_utils::{SpiralDb, get_spiral_mb_params};
+use spiral_rs::{client::Client as SpiralClient, params::Params};
 
 const TEST_SIZES: [usize; 11] = [1, 2, 4, 8, 17, 34, 67, 134, 268, 536, 1000];
 
@@ -53,8 +53,6 @@ fn spiral_dimension_sweep(c: &mut Criterion) {
     for size in TEST_SIZES {
         benchmark_dimension_splits(c, &format!("mb_{size}"), get_spiral_mb_params(size));
     }
-    let hard = params_from_json(&TESTING_HARD.replace('\'', "\""));
-    benchmark_dimension_splits(c, "testing_hard", hard);
 }
 
 fn benchmark_dimension_splits(c: &mut Criterion, preset: &str, base: Params) {

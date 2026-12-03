@@ -178,6 +178,190 @@ pub const TESTING_HARD: &'static str = r#"
     'instances': 1}
 "#;
 
+// Network minima under error_estimates::log2_query_failure_bound, one attempt,
+// system target 2^-40 under the model's independence heuristic.
+// Uses all 11 KPIR tables plus the mapped tree height. MB_1 uses height 19.
+// Keeps each size preset's ring, plaintext capacity and item size.
+// Version 1 enables expansion-key reuse in the pinned upstream dependency.
+// Its packing format also changes and is incompatible with the server path.
+// These bounds use the earlier Gaussian-key model requested for this search.
+// Runtime retrieval still requires compatible upstream packing.
+/// One attempt, 30 responses, system log2 failure bound -43.457797, 1728808 bytes.
+pub const MB_1_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 7,
+    'nu_2': 2,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 5,
+    't_exp_right': 5,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 30 responses, system log2 failure bound -47.238759, 1761576 bytes.
+pub const MB_2_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 6,
+    'nu_2': 4,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 15,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 31 responses, system log2 failure bound -65.045549, 1876040 bytes.
+pub const MB_4_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 7,
+    'nu_2': 4,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 32 responses, system log2 failure bound -44.976962, 1998184 bytes.
+pub const MB_8_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 4,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 33 responses, system log2 failure bound -53.660983, 2054792 bytes.
+pub const MB_17_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 7,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 19,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 34 responses, system log2 failure bound -40.712755, 2193320 bytes.
+pub const MB_34_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 6,
+    'nu_2': 8,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 35 responses, system log2 failure bound -41.553775, 2217160 bytes.
+pub const MB_67_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 7,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+/// One attempt, 36 responses, system log2 failure bound -41.568626, 2790888 bytes.
+pub const MB_134_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 7,
+    'nu_2': 7,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+/// One attempt, 37 responses, system log2 failure bound -42.843915, 2843656 bytes.
+pub const MB_268_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 7,
+    'nu_2': 8,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 15,
+    't_conv': 3,
+    't_exp_left': 8,
+    't_exp_right': 8,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+/// One attempt, 38 responses, system log2 failure bound -51.645394, 2883536 bytes.
+pub const MB_536_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 8,
+    'nu_2': 8,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+/// One attempt, 39 responses, system log2 failure bound -41.474656, 3067888 bytes.
+pub const GB_1_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 6,
+    'nu_2': 11,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 19,
+    't_conv': 3,
+    't_exp_left': 8,
+    't_exp_right': 8,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
 pub fn get_spiral_mb_params(num_mb: usize) -> Params {
     let param_str = match num_mb {
         1 => MB_1,

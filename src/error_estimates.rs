@@ -1,4 +1,6 @@
-//! PIR decryption-failure and protocol bandwidth estimates for `spiral-rs` 0.2.0.
+//! One-attempt network optimization using the earlier conservative noise model.
+//! The legacy probability helpers below retain their 0.2.0 model.
+//! The optimizer uses [`log2_query_failure_bound`].
 //!
 //! The failure estimates are upper bounds **under the independence heuristic** used for parameter
 //! selection in §5.1 and Remark 2.18 of [Menon and Wu's Spiral paper]. The model
@@ -20,6 +22,7 @@ use crate::spiral_db_utils::get_spiral_treepir_params;
 use spiral_rs::{
     discrete_gaussian::{DiscreteGaussian, NUM_WIDTHS},
     gadget::get_bits_per,
+    noise_estimate::NoiseEstimator,
     params::{Params, Q2_VALUES},
 };
 use std::f64::consts::{LN_2, PI};
@@ -80,9 +83,7 @@ fn pir_attempt_bytes(cuckoo: &CuckooKpirParams, tables: usize, spiral: &Params) 
         + stash_bytes
 }
 
-/// A plan for retrieving a credential already present in the database.
-/// Repeat the full PIR exchange only after detecting an incorrect result.
-/// Generate new secret keys, public parameters and query randomness on every attempt.
+/// A one-attempt retrieval plan for a credential present in the database.
 #[derive(Debug)]
 pub struct NetworkPlan {
     pub height: usize,
@@ -97,27 +98,14 @@ pub struct NetworkPlan {
     pub expected_network_bytes: f64,
 }
 
-/// Minimizes the upper estimate of expected bytes over a family of fixed-parameter
-/// retry plans. Returns None outside heights 19..=28 or if no plan qualifies.
-/// The final log2 failure bound must be strictly below `log2_failure_target`.
-/// Supply a finite, nonpositive target (for example, -40.0 for 2^-40).
-/// Invalid targets return None. The bound uses the single-response model
-/// in [`log2_query_failure_bound`], for a correctly populated, fixed database.
-///
-/// Keeps the preset's ring, Gaussian width, item size, number of items, and
-/// cuckoo bucket layout. Varies the number of tables, the split between the two
-/// Spiral dimensions, all four gadget lengths, and the response modulus.
-/// Searches expanded queries with gadget bases that fit both CRT primes
-/// and response moduli up to 28 bits (the preset CRT limb width).
-/// The same parameter choices must be used to prepare and query the database.
-/// Insertion failure and proving time are outside this retrieval model.
-///
-/// ```
-/// use zk_passkeys::error_estimates::optimize_expected_network_bytes;
-/// let plan = optimize_expected_network_bytes(20, -40.0).unwrap();
-/// assert!(plan.log2_final_failure_bound < -40.0);
-/// assert!(plan.expected_network_bytes < 2_850_000.0);
-/// ```
+/// Minimizes one-attempt traffic using [`log2_query_failure_bound`].
+/// The union bound covers every instance in all TreePIR and KPIR responses.
+/// Keeps the existing cuckoo layout, plaintext capacity, ring and item size.
+/// Searches expanded queries, dimension splits, gadget lengths and q2 up to
+/// 28 bits. Version 1 enables shared expansion keys when the lengths match.
+/// Bounds use the independence heuristic documented by the earlier model.
+/// Version-1 packing in the pinned upstream dependency is incompatible with
+/// its server packing path. Direct objects bypass serialization only.
 pub fn optimize_expected_network_bytes(
     height: usize,
     log2_failure_target: f64,
@@ -127,14 +115,25 @@ pub fn optimize_expected_network_bytes(
         return None;
     }
     let preset = get_cuckoo_params(height);
-    // Fewer tables reduce both traffic and the response union bound. The
-    // project's compatibility check requires strictly more slots than users.
-    // All supported presets use an empty stash.
-    let slots_per_table = preset.table_size() * preset.bucket_size();
-    let tables = (1usize << height) / slots_per_table + 1;
-    let mut spiral = get_spiral_treepir_params(height);
-    let moments = key_moments(&spiral);
+    optimize_network_params(
+        get_spiral_treepir_params(height), &preset, log2_failure_target,
+    )
+}
+
+/// Search a fixed-capacity size preset with an explicit system query budget.
+/// The returned plan always uses one attempt and all supplied cuckoo tables.
+pub fn optimize_network_params(
+    mut spiral: Params,
+    preset: &CuckooKpirParams,
+    log2_failure_target: f64,
+) -> Option<NetworkPlan> {
+    if !log2_failure_target.is_finite() || log2_failure_target > 0.0 {
+        return None;
+    }
+    let tables = preset.num_tables();
+    spiral.version = 1;
     let dimensions = spiral.db_dim_1 + spiral.db_dim_2;
+    let moments = key_moments(&spiral);
     // Lengths with the same radix decompose into identical nonzero digits.
     // The shortest length uses the fewest key polynomials and selector slots.
     let mut lengths = Vec::new();
@@ -161,7 +160,7 @@ pub fn optimize_expected_network_bytes(
                 search_response_moduli(
                     &moments,
                     &mut spiral,
-                    &preset,
+                    preset,
                     tables,
                     log2_failure_target,
                     &mut best,
@@ -169,7 +168,7 @@ pub fn optimize_expected_network_bytes(
             }
         }
     }
-    for first in 1..dimensions.min(spiral.poly_len_log2) {
+    for first in 0..dimensions.min(spiral.poly_len_log2) {
         spiral.db_dim_1 = first;
         spiral.db_dim_2 = dimensions - first;
         for &gsw in &lengths {
@@ -192,7 +191,7 @@ pub fn optimize_expected_network_bytes(
                         search_response_moduli(
                             &moments,
                             &mut spiral,
-                            &preset,
+                            preset,
                             tables,
                             log2_failure_target,
                             &mut best,
@@ -213,11 +212,12 @@ fn search_response_moduli(
     log2_failure_target: f64,
     best: &mut Option<NetworkPlan>,
 ) {
+    spiral.version = usize::from(spiral.t_exp_left == spiral.t_exp_right);
     let height = cuckoo.height();
     let proof = vega_proof_bytes(height);
     let log2_responses = ((height + tables) as f64).log2();
     // Holding the other settings fixed, response bytes grow with q2_bits.
-    // The proof is budgeted once even if all PIR attempts fail.
+    // The proof is budgeted once.
     for bits in spiral_rs::params::MIN_Q2_BITS..=28 {
         spiral.q2_bits = bits;
         let attempt = pir_attempt_bytes(cuckoo, tables, spiral);
@@ -230,14 +230,12 @@ fn search_response_moduli(
         if Q2_VALUES[bits as usize] == Q2_VALUES[bits as usize - 1] {
             continue;
         }
-        // No within-attempt independence needed. Fresh setups make this same
-        // bound apply conditional on every previous failure.
+        // A union bound needs no independence between sub-database queries.
         let log2_failure = single_query_bound(spiral, moments) + log2_responses;
-        let Some((attempts, mean_attempts)) = retry_budget(log2_failure, log2_failure_target)
-        else {
+        if log2_failure.is_nan() || log2_failure >= log2_failure_target {
             continue;
-        };
-        let expected = attempt as f64 * mean_attempts + proof as f64;
+        }
+        let expected = (attempt + proof) as f64;
         if best
             .as_ref()
             .is_none_or(|plan| expected < plan.expected_network_bytes)
@@ -246,31 +244,18 @@ fn search_response_moduli(
                 height,
                 cuckoo_tables: tables,
                 spiral: spiral.clone(),
-                max_attempts: attempts,
+                max_attempts: 1,
                 log2_attempt_failure_bound: log2_failure,
-                log2_final_failure_bound: attempts as f64 * log2_failure,
+                log2_final_failure_bound: log2_failure,
                 expected_network_bytes: expected,
             });
         }
     }
 }
 
-// For per-attempt bound p, P(reach attempt i+1) <= p^i. Sum the truncated
-// geometric series in a form that stays accurate for p close to one.
-fn retry_budget(log2_failure: f64, log2_failure_target: f64) -> Option<(usize, f64)> {
-    if log2_failure >= 0.0 || log2_failure.is_nan() {
-        return None;
-    }
-    let mut attempts = ((log2_failure_target / log2_failure).floor() as usize).checked_add(1)?;
-    if attempts as f64 * log2_failure >= log2_failure_target {
-        attempts = attempts.checked_add(1)?;
-        if attempts as f64 * log2_failure >= log2_failure_target {
-            return None;
-        }
-    }
-    let log_failure = log2_failure * LN_2;
-    let mean_attempts = (attempts as f64 * log_failure).exp_m1() / log_failure.exp_m1();
-    Some((attempts, mean_attempts))
+/// Upstream log2 failure estimate, union-bounded over response instances.
+pub fn spiral_query_failure_bound(params: &Params) -> f64 {
+    (params.estimate_log2_err_prob() + (params.instances as f64).log2()).min(0.0)
 }
 
 /// Returns one log2 failure-probability bound per parameter set, in input order.
@@ -667,56 +652,47 @@ mod tests {
     use crate::spiral_db_utils::get_spiral_mb_params;
 
     #[test]
-    fn fresh_key_retry_threshold_is_strict() {
-        assert_eq!(retry_budget(0.0, -64.0), None);
-        assert_eq!(retry_budget(-65.0, -64.0), Some((1, 1.0)));
-        assert_eq!(
-            retry_budget(-32.0, -64.0),
-            Some((3, 1.0 + 2.0_f64.powi(-32)))
-        );
-        let (count, mean) = retry_budget(-1.0, -64.0).unwrap();
-        assert_eq!(count, 65);
-        assert_eq!(mean, 2.0);
+    fn network_presets_match_search_and_system_budget() {
+        use crate::spiral_db_utils::*;
+        use spiral_rs::util::params_from_json;
+        let presets = [
+            (1, 19, MB_1_NETWORK), (2, 19, MB_2_NETWORK),
+            (4, 20, MB_4_NETWORK), (8, 21, MB_8_NETWORK),
+            (17, 22, MB_17_NETWORK), (34, 23, MB_34_NETWORK),
+            (67, 24, MB_67_NETWORK), (134, 25, MB_134_NETWORK),
+            (268, 26, MB_268_NETWORK), (536, 27, MB_536_NETWORK),
+            (1000, 28, GB_1_NETWORK),
+        ];
+        for (size, height, json) in presets {
+            let params = params_from_json(&json.replace(char::from(39), "\""));
+            let base = get_spiral_mb_params(size);
+            let cuckoo = get_cuckoo_params(height);
+            let plan = optimize_network_params(base.clone(), &cuckoo, -40.0).unwrap();
+            assert_eq!(params.num_items(), base.num_items());
+            assert_eq!(params.item_size(), base.item_size());
+            assert_eq!(params.t_exp_left, params.t_exp_right);
+            assert_eq!(params.version, 1);
+            assert_eq!(log2_query_failure_bound(&params), log2_query_failure_bound(&plan.spiral));
+            assert_eq!(total_network_bytes_with_params(&cuckoo, &params) as f64,
+                plan.expected_network_bytes);
+            assert!(log2_query_failure_bound(&params)
+                + ((height + cuckoo.num_tables()) as f64).log2() < -40.0);
+        }
     }
 
     #[test]
     fn optimized_network_plans() {
-        use crate::keyword_pir::compatible_params;
-        assert!(optimize_expected_network_bytes(18, -64.0).is_none());
-        for invalid in [1.0, f64::NAN, f64::NEG_INFINITY] {
-            assert!(optimize_expected_network_bytes(20, invalid).is_none());
-        }
         for height in 19..=28 {
-            let plan = optimize_expected_network_bytes(height, -64.0).unwrap();
-            if matches!(height, 20 | 28) {
-                let relaxed = optimize_expected_network_bytes(height, -40.0).unwrap();
-                assert!(relaxed.log2_final_failure_bound < -40.0);
-                assert!(relaxed.expected_network_bytes <= plan.expected_network_bytes);
-                assert!(relaxed.max_attempts < plan.max_attempts);
-            }
-            let s = &plan.spiral;
+            let plan = optimize_expected_network_bytes(height, -40.0).unwrap();
             let cuckoo = get_cuckoo_params(height);
-            compatible_params(&cuckoo, s);
-            let capacity = plan.cuckoo_tables * cuckoo.table_size() * cuckoo.bucket_size();
-            assert!(capacity > 1 << height && capacity < 2 << height);
-            assert!(plan.cuckoo_tables <= cuckoo.num_tables());
-            let preset = get_spiral_treepir_params(height);
-            assert_eq!(s.num_items(), preset.num_items());
-            assert_eq!(s.item_size(), preset.item_size());
-            assert!(plan.expected_network_bytes < total_network_bytes(height) as f64);
-            let log_p = log2_query_failure_bound(s) + ((plan.cuckoo_tables + height) as f64).log2();
-            assert_eq!(
-                plan.log2_final_failure_bound,
-                plan.max_attempts as f64 * log_p
-            );
-            assert!(plan.log2_final_failure_bound < -64.0);
-            assert!((plan.max_attempts - 1) as f64 * log_p >= -64.0);
-            let mean: f64 = (0..plan.max_attempts)
-                .map(|i| (i as f64 * log_p).exp2())
-                .sum();
-            let expected = pir_attempt_bytes(&cuckoo, plan.cuckoo_tables, s) as f64 * mean
-                + vega_proof_bytes(height) as f64;
-            assert!((plan.expected_network_bytes - expected).abs() < 1e-7);
+            assert_eq!(plan.max_attempts, 1);
+            assert_eq!(plan.cuckoo_tables, cuckoo.num_tables());
+            let bound = log2_query_failure_bound(&plan.spiral)
+                + ((height + cuckoo.num_tables()) as f64).log2();
+            assert_eq!(plan.log2_final_failure_bound, bound);
+            assert!(bound < -40.0);
+            assert_eq!(plan.expected_network_bytes,
+                total_network_bytes_with_params(&cuckoo, &plan.spiral) as f64);
         }
     }
 
