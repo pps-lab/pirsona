@@ -93,6 +93,7 @@ The `prover/` directory contains a JavaScript/TypeScript client that generates p
 
 ### Setup
 ```bash
+nargo compile    # writes target/pop_circuit.json, which prover/src/test.mjs loads
 cd prover
 npm install
 ```
