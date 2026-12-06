@@ -905,27 +905,21 @@ impl KeywordPirDatabase {
         result
     }
 
-    /// Assumes credentials are ordered by their leaf index; ie. 
-    pub fn from_creds(mut users: Vec<(CredentialId, PublicKey)>) -> Self {
+    /// Builds the cuckoo table in parallel, using input positions as leaf indices.
+    pub fn from_creds(users: Vec<(CredentialId, PublicKey)>) -> Self {
         let height = (usize::BITS - (users.len() - 1).leading_zeros()) as usize;
         let cuckoo_params = get_cuckoo_params(height);
         let spiral_params = get_spiral_kpir_params(height);
 
+        let credentials = users
+            .into_par_iter()
+            .enumerate()
+            .map(|(leaf_idx, (cred_id, p_key))| Credential::new(leaf_idx, p_key, cred_id));
         let mut db = Self {
             spiral_params,
-            cuckoo_map: CuckooHashTable::new(cuckoo_params),
+            cuckoo_map: CuckooHashTable::from_creds(cuckoo_params, credentials),
             sub_databases: Vec::new(),
         };
-
-        // Inserts items into cuckoo table
-        for (leaf_idx, item) in users.drain(..).enumerate() {
-            let (cred_id, p_key) = item;
-            db.cuckoo_map.insert(Credential::new(
-                leaf_idx,
-                p_key,
-                cred_id
-            ));
-        }
 
         db.gen_sub_databases();
         db
@@ -1167,6 +1161,51 @@ mod tests {
         for height in 19..=28 {
             compatible_params(&get_cuckoo_params(height), &get_spiral_kpir_params(height));
             println!("Parameters for height {} are compatible", height);
+        }
+    }
+
+    #[test]
+    fn test_from_creds_preserves_leaf_indices_and_retrieval() {
+        // Height 19 is the smallest supported preset. Use a partial tree to
+        // exercise a non-power-of-two input length and a partially filled item.
+        let count = (1 << 18) + 7;
+        let public_key = |idx: usize| {
+            let mut key = [0; 33];
+            key[..8].copy_from_slice(&(idx as u64).to_le_bytes());
+            key[32] = (idx & 1) as u8;
+            key
+        };
+        let users = (0..count)
+            .map(|idx| ((idx as u64).to_le_bytes().to_vec(), public_key(idx)))
+            .collect();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let db = pool.install(|| KeywordPirDatabase::from_creds(users));
+
+        let mut seen = vec![false; count];
+        for cred in db
+            .cuckoo_map
+            .tables()
+            .iter()
+            .flatten()
+            .chain(db.cuckoo_map.stash())
+        {
+            let idx = cred.leaf_idx();
+            assert!(idx < count);
+            assert!(!seen[idx], "duplicate leaf index {idx}");
+            seen[idx] = true;
+            assert_eq!(cred.cred_id(), &(idx as u64).to_le_bytes());
+            assert_eq!(*cred.p_key(), public_key(idx));
+        }
+        assert!(seen.into_iter().all(|present| present));
+
+        for idx in [0, count / 2, count - 1] {
+            let mut client = Client::init(&db.spiral_params, 19);
+            let query = client.make_kpir_query((idx as u64).to_le_bytes().to_vec());
+            let response = db.process_query(&query);
+            assert!(client.process_kpir_response(response).contains(&(idx, public_key(idx))));
         }
     }
 
