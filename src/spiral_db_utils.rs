@@ -3,8 +3,9 @@ use crate::{
     keyword_pir::{CuckooKpirParams, KpirBits, CuckooTable, from_kpir_entry},
     merkle_tree::MerkleHash,
 };
+use rayon::prelude::*;
 use spiral_rs::{
-    aligned_memory::{AlignedMemory, AlignedMemory64},
+    aligned_memory::AlignedMemory64,
     arith::{log2_ceil, recenter_mod},
     client::{PublicParameters, Query},
     params::Params,
@@ -970,14 +971,15 @@ impl SpiralDb {
 
         let zero_bits = vec![0; cuckoo_params.kpir_entry_bits().div_ceil(8)];
 
-        // First constructs an iterator over database items, then flattens that into an iterator over polynomials
-        let packed_iter = items
-            .chunks(kpir_entries_per_db_item)
-            .map(|items| {
+        Self::from_data_chunks(
+            params,
+            items.chunks(kpir_entries_per_db_item),
+            params.instances * params.n * params.n,
+            |items| {
                 // Packs a set of items into a buffer corresponding to a database item
                 let mut buf = vec![0u8; params.item_size() + 64];
                 let mut bit_offs = 0;
-                for (i, item_opt) in items.iter().enumerate() {
+                for item_opt in items {
                     let entry = if let Some(item) = item_opt {
                         item.to_kpir_entry(cuckoo_params)
                     } else {
@@ -993,15 +995,11 @@ impl SpiralDb {
                     );
                     bit_offs += kpir_entry_len;
                 }
-                let polys: Vec<Vec<u8>> = buf
-                    .chunks_exact(bytes_per_poly) // Removes the extra 64 bytes of padding
+                buf.chunks_exact(bytes_per_poly) // Removes the extra 64 bytes of padding
                     .map(|poly| poly.to_vec())
-                    .collect();
-                polys
-            })
-            .flatten();
-
-        Self::from_packed_data_iterator(params, packed_iter)
+                    .collect()
+            },
+        )
     }
 
     /// Makes a database with the given hashes. No guarantees for what the data outside of the provided hashes will be.
@@ -1011,59 +1009,88 @@ impl SpiralDb {
         let hashes_per_db_item = items_per_ctxt(&params, size_of::<MerkleHash>());
         let hashes_per_poly = hashes_per_db_item / rows / cols;
 
-        let packed_iter = items.as_slice().chunks(hashes_per_poly).map(|chunk| {
-            let mut buffer: Vec<u8> = chunk.iter().flatten().map(|byte| byte.clone()).collect();
-            buffer.append(&mut vec![0u8; params.poly_len + 64 - buffer.len()]);
-            buffer
-        });
-
-        Self::from_packed_data_iterator(params, packed_iter)
+        Self::from_data_chunks(params, items.chunks(hashes_per_poly), 1, |chunk| {
+            let mut buffer: Vec<u8> = chunk.iter().flatten().copied().collect();
+            buffer.resize(params.poly_len + 64, 0);
+            vec![buffer]
+        })
     }
 
     pub fn from_packed_data_iterator<'a, I>(params: &Params, packed_data: I) -> SpiralDb
     where
         I: Iterator<Item = Vec<u8>>,
     {
-        // Variable setup
+        Self::from_data_chunks(params, packed_data, 1, |poly| vec![poly])
+    }
+
+    /// Packs chunks and transforms their polynomials in parallel, retaining input order.
+    /// Batches bound temporary storage independently of the database size. The iterator
+    /// itself stays on the calling thread, so it does not need to implement Send.
+    fn from_data_chunks<I, F>(
+        params: &Params,
+        mut chunks: I,
+        polys_per_chunk: usize,
+        pack_chunk: F,
+    ) -> SpiralDb
+    where
+        I: Iterator,
+        I::Item: Send,
+        F: Fn(I::Item) -> Vec<Vec<u8>> + Sync,
+    {
         let rows = params.instances * params.n;
         let cols = params.n;
-        let dim0 = 1 << params.db_dim_1;
         let num_per = 1 << params.db_dim_2;
-        let num_items = dim0 * num_per;
-        let db_size_words = rows * cols * num_items * params.poly_len;
-        let db = AlignedMemory::new(db_size_words);
-
-        let mut result = SpiralDb { db };
-
+        let mut result = Self::make_empty(params);
         let p_bits = log2_ceil(params.pt_modulus) as usize;
 
+        // Aim for several tasks per worker, with at most 4 MiB of staged NTT
+        // data (or one input chunk if it alone exceeds that budget). Nested
+        // database builders share Rayon's pool rather than spawning more threads.
+        let ntt_bytes_per_poly = params.poly_len * params.crt_count * size_of::<u64>();
+        let batch_polys = (4 * rayon::current_num_threads())
+            .min((4 * 1024 * 1024 / ntt_bytes_per_poly).max(1));
+        let batch_chunks = (batch_polys / polys_per_chunk).max(1);
         let mut poly_loc = 0;
-        for poly_ptxt_bytes in packed_data {
-            debug_assert!(poly_loc < params.num_items());
-            // ------------- Reads from the packed data back into the coefficients of a polynomial -------------
-            let mut poly_raw = PolyMatrixRaw::zero(params, 1, 1);
-
-            let mut bit_offs = 0;
-            for z in 0..params.poly_len {
-                let val = read_arbitrary_bits(&poly_ptxt_bytes, bit_offs, p_bits);
-                poly_raw.data[z] = recenter_mod(val, params.pt_modulus, params.modulus);
-                bit_offs += p_bits;
+        loop {
+            let batch: Vec<_> = chunks.by_ref().take(batch_chunks).collect();
+            if batch.is_empty() {
+                break;
             }
 
-            // ------------- Converts to NTT form -------------
-            let poly_ntt = poly_raw.ntt();
+            // Both parallel collections are indexed: scheduling must not change
+            // the association between source entries and database positions.
+            let packed: Vec<_> = batch.into_par_iter().map(&pack_chunk).collect();
+            let packed: Vec<_> = packed.into_iter().flatten().collect();
+            assert!(
+                poly_loc + packed.len() <= rows * cols * params.num_items(),
+                "packed data exceeds Spiral database capacity"
+            );
+            let transformed: Vec<_> = packed
+                .into_par_iter()
+                .with_min_len(2)
+                .map_init(
+                    || PolyMatrixRaw::zero(params, 1, 1),
+                    |poly_raw, bytes| {
+                        for z in 0..params.poly_len {
+                            let val = read_arbitrary_bits(&bytes, z * p_bits, p_bits);
+                            poly_raw.data[z] = recenter_mod(val, params.pt_modulus, params.modulus);
+                        }
+                        poly_raw.ntt()
+                    },
+                )
+                .collect();
 
-            // Computes indices for where to place the polynomial
-            let db_item_idx = poly_loc / rows / cols;
-            let col = poly_loc % cols;
-            let row = (poly_loc / cols) % rows;
-            let ii = db_item_idx % num_per;
-            let j = db_item_idx / num_per;
-
-            // ------------- Writes polynomial back into the database -------------
-            result.set_poly(params, &poly_ntt, row, col, ii, j);
-
-            poly_loc += 1;
+            // Coefficients of different polynomials are interleaved in the server
+            // layout. Scatter sequentially to retain safe, exclusive access to db.
+            for poly_ntt in transformed {
+                let db_item_idx = poly_loc / rows / cols;
+                let col = poly_loc % cols;
+                let row = (poly_loc / cols) % rows;
+                let ii = db_item_idx % num_per;
+                let j = db_item_idx / num_per;
+                result.set_poly(params, &poly_ntt, row, col, ii, j);
+                poly_loc += 1;
+            }
         }
 
         result
@@ -1125,6 +1152,172 @@ mod test {
     use spiral_rs::{
         arith::log2_ceil, client::Client as SpiralClient, poly::{PolyMatrix, PolyMatrixRaw, from_ntt_alloc}, server, util::CFG_20_256,
     };
+
+    fn construction_test_params(n: usize, instances: usize, p: u64) -> Params {
+        params_from_json(&format!(
+            r#"{{
+            "n": {n}, "nu_1": 3, "nu_2": 3, "p": {p}, "instances": {instances},
+            "q2_bits": 20, "t_gsw": 8, "t_conv": 4,
+            "t_exp_left": 8, "t_exp_right": 56
+        }}"#
+        ))
+    }
+
+    // The original serial construction, kept independent of the parallel helper
+    // to catch reordering, batch-boundary and transposed-layout regressions.
+    fn serial_packed_database(params: &Params, packed: &[Vec<u8>]) -> SpiralDb {
+        let mut db = SpiralDb::make_empty(params);
+        let rows = params.instances * params.n;
+        let cols = params.n;
+        let num_per = 1 << params.db_dim_2;
+        let p_bits = log2_ceil(params.pt_modulus) as usize;
+        for (loc, bytes) in packed.iter().enumerate() {
+            let mut raw = PolyMatrixRaw::zero(params, 1, 1);
+            for z in 0..params.poly_len {
+                raw.data[z] = recenter_mod(
+                    read_arbitrary_bits(bytes, z * p_bits, p_bits),
+                    params.pt_modulus,
+                    params.modulus,
+                );
+            }
+            let item = loc / rows / cols;
+            db.set_poly(
+                params,
+                &raw.ntt(),
+                (loc / cols) % rows,
+                loc % cols,
+                item % num_per,
+                item / num_per,
+            );
+        }
+        db
+    }
+
+    #[test]
+    fn parallel_packed_database_matches_serial() {
+        for workers in [1, 4] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                for (n, instances, p) in [(1, 1, 256), (2, 1, 128), (2, 2, 256)] {
+                    let params = construction_test_params(n, instances, p);
+                    let count = params.num_items() * instances * n * n;
+                    let bytes_per_poly = params.poly_len * log2_ceil(p) as usize / 8;
+                    let packed: Vec<Vec<u8>> = (0..count)
+                        .map(|i| {
+                            let mut bytes: Vec<_> = (0..bytes_per_poly)
+                                .map(|j| (i * 43 + j * 17 + i / 7) as u8)
+                                .collect();
+                            bytes.resize(bytes_per_poly + 64, 0);
+                            bytes
+                        })
+                        .collect();
+                    for len in [0, count - 1, count] {
+                        let actual = SpiralDb::from_packed_data_iterator(
+                            &params,
+                            packed[..len].iter().cloned(),
+                        );
+                        let expected = serial_packed_database(&params, &packed[..len]);
+                        assert!(
+                            actual == expected,
+                            "workers={workers}, n={n}, instances={instances}, p={p}, len={len}"
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn parallel_hash_database_matches_serial_in_nested_pool() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            // Exercise nested parallel database construction using the same pool.
+            [(1, 1, 256), (2, 1, 128), (2, 2, 256)]
+                .into_par_iter()
+                .for_each(|(n, instances, p)| {
+                    let params = construction_test_params(n, instances, p);
+                    let hashes_per_poly = params.poly_len * log2_ceil(p) as usize / 8 / 32;
+                    let hashes: Vec<MerkleHash> = (0..hashes_per_poly * 37 + 3)
+                        .map(|i| std::array::from_fn(|j| (i * 13 + j * 7) as u8))
+                        .collect();
+                    let packed: Vec<_> = hashes
+                        .chunks(hashes_per_poly)
+                        .map(|chunk| {
+                            let mut bytes: Vec<_> = chunk.iter().flatten().copied().collect();
+                            bytes.resize(params.poly_len + 64, 0);
+                            bytes
+                        })
+                        .collect();
+                    assert!(
+                        SpiralDb::from_hashes(&params, &hashes)
+                            == serial_packed_database(&params, &packed)
+                    );
+                    assert!(
+                        SpiralDb::from_hashes(&params, &vec![]) == SpiralDb::make_empty(&params)
+                    );
+                });
+        });
+    }
+
+    #[test]
+    fn parallel_kpir_database_matches_serial() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let cuckoo = get_cuckoo_params(20);
+            for (n, instances, p) in [(1, 1, 256), (2, 1, 128), (2, 2, 256)] {
+                let params = construction_test_params(n, instances, p);
+                let entries_per_item =
+                    params.db_item_size * 8 / cuckoo.bits_per_bucket() * cuckoo.bucket_size();
+                let items: Vec<_> = (0..entries_per_item * 19 + 1)
+                    .map(|i| {
+                        if i % 3 == 0 {
+                            None
+                        } else {
+                            Some(Credential::new(i, [i as u8; 33], i.to_le_bytes().to_vec()))
+                        }
+                    })
+                    .collect();
+                let bytes_per_poly = params.poly_len * log2_ceil(p) as usize / 8;
+                let packed: Vec<_> = items
+                    .chunks(entries_per_item)
+                    .flat_map(|chunk| {
+                        let mut buf = vec![0; params.item_size() + 64];
+                        for (i, item) in chunk.iter().enumerate() {
+                            if let Some(cred) = item {
+                                copy_bits_into_buffer(
+                                    &mut buf,
+                                    i * cuckoo.kpir_entry_bits(),
+                                    &cred.to_kpir_entry(&cuckoo),
+                                    0,
+                                    cuckoo.kpir_entry_bits(),
+                                );
+                            }
+                        }
+                        buf.chunks_exact(bytes_per_poly)
+                            .map(|poly| poly.to_vec())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect();
+                assert!(
+                    SpiralDb::from_kpir_table(&params, &cuckoo, &items)
+                        == serial_packed_database(&params, &packed)
+                );
+                assert!(
+                    SpiralDb::from_kpir_table(&params, &cuckoo, &[])
+                        == SpiralDb::make_empty(&params)
+                );
+            }
+        });
+    }
 
     #[test]
     fn test_get_and_set_poly() {
