@@ -33,14 +33,13 @@ use std::f64::consts::{LN_2, PI};
 ///
 /// ```
 /// use zk_passkeys::error_estimates::total_network_bytes;
-/// assert_eq!(total_network_bytes(20), 7_651_144);
-/// assert_eq!(total_network_bytes(28), 9_850_864);
+/// assert_eq!(total_network_bytes(20), 1_925_192);
+/// assert_eq!(total_network_bytes(28), 4_870_128);
 /// ```
 pub fn total_network_bytes(height: usize) -> usize {
-    total_network_bytes_with_params(
-        &get_cuckoo_params(height),
-        &get_spiral_treepir_params(height),
-    )
+    let (tree, _, setup) = crate::spiral_db_utils::protocol_params(height);
+    total_network_bytes_with_params(&get_cuckoo_params(height), tree)
+        + setup.setup_bytes() - tree.setup_bytes()
 }
 
 /// Estimated payload in both directions, using the supplied Spiral parameters
@@ -734,7 +733,7 @@ mod tests {
     #[test]
     fn custom_network_bytes_count_each_response_instance() {
         let cuckoo = get_cuckoo_params(20);
-        let mut spiral = get_spiral_treepir_params(20);
+        let mut spiral = get_spiral_mb_params(4);
         spiral.instances = 2;
         // One extra 7,680-byte response instance for each table and tree level.
         assert_eq!(
@@ -745,7 +744,7 @@ mod tests {
 
     #[test]
     fn small_expansion_lengths() {
-        let mut params = get_spiral_treepir_params(20);
+        let mut params = get_spiral_mb_params(4);
         for (left, right, bits) in [(8, 8, 14.301972), (5, 8, 12.376997), (4, 8, 0.0)] {
             params.t_exp_left = left;
             params.t_exp_right = right;

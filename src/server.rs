@@ -72,6 +72,7 @@ impl Server {
 
         if old_height != new_height {
             self.keyword_db.rehash_table(new_height);
+            self.cached_pub_params.clear();
         }
 
         self.keyword_db
@@ -92,8 +93,12 @@ impl Server {
     }
 
     pub fn process_keyword_pir_request(&mut self, query: &KpirQuery) -> KpirResponse {
+        let setup = &crate::spiral_db_utils::protocol_params(self.get_height()).2;
+        assert!(query.pub_params.seed.is_some(), "expected the complete shared setup");
+        assert_eq!(query.pub_params.v_expansion_left.as_ref().map(Vec::len), Some(setup.g()));
+        let response = self.keyword_db.process_query(query);
         self.cached_pub_params.insert(query.param_id, PublicParameters::serialize(&query.pub_params));
-        self.keyword_db.process_query(query)
+        response
     }
 
     /// Processes a TreePIR query while leaving the clients' public keys in the database. 

@@ -534,9 +534,13 @@ use crate::{
     impl TreePirDatabase {
         /// Initializes an empty database with capacity for up to 2^20 users.
         pub fn new(height: usize) -> Self {
+            Self::new_with_params(height, get_spiral_treepir_params(height))
+        }
+
+        /// Initialize the tree using the supplied Spiral sub-database parameters.
+        pub fn new_with_params(height: usize, spiral_params: Params) -> Self {
             let tree = MerkleTree::new(height);
             let tree_coloring = get_tree_coloring(height);
-            let spiral_params = get_spiral_treepir_params(height);
 
             let mut db = TreePirDatabase {
                 tree,
@@ -685,11 +689,21 @@ use crate::{
         }
 
         pub fn process_tree_pir_query(&self, request: &TreePirQuery, ser_pub_params: SerializedPubParams) -> TreePirResponse {
+            let setup_params = &crate::spiral_db_utils::protocol_params(self.tree.get_height()).2;
+            let pub_params = PublicParameters::deserialize(setup_params, &ser_pub_params);
+            self.process_tree_pir_query_with_public_params(request, &pub_params)
+        }
+
+        /// Answer with public keys already held by the server.
+        pub fn process_tree_pir_query_with_public_params(
+            &self,
+            request: &TreePirQuery,
+            pub_params: &PublicParameters,
+        ) -> TreePirResponse {
             let height = self.tree.get_height();
             assert_eq!(height, request.sub_db_queries.len());
 
             let mut result: TreePirResponse = vec![vec![]; height]; // Initializes response with dummy values
-            let pub_params = &PublicParameters::deserialize(&self.spiral_params, &ser_pub_params);
 
             result.par_iter_mut().enumerate().for_each(|(i, x)| {
                 *x = self.process_sub_db_query(i, &request.sub_db_queries[i], pub_params)

@@ -30,6 +30,14 @@ pub struct CuckooKpirParams {
 pub type KpirBits = Vec<u8>;
 
 impl CuckooKpirParams {
+    /// Change the table layout while retaining the bucket format and fingerprint size.
+    pub fn with_table_layout(mut self, table_size: usize, num_tables: usize) -> Self {
+        assert!(table_size > 0 && num_tables > 0);
+        self.table_size = table_size;
+        self.num_tables = num_tables;
+        self
+    }
+
     /// Number of bits that will be stored in each keyword PIR entry
     pub fn kpir_entry_bits(&self) -> usize {
         self.height + self.cred_id_bits_to_include + PUBLIC_KEY_BITS
@@ -178,7 +186,7 @@ const HEIGHT_28_CUCKOO_PARAMS: CuckooKpirParams = CuckooKpirParams {
     height: 28,
 };
 
-pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
+pub fn get_original_cuckoo_params(height: usize) -> CuckooKpirParams {
     match height {
         19 => HEIGHT_19_CUCKOO_PARAMS,
         20 => HEIGHT_20_CUCKOO_PARAMS,
@@ -191,6 +199,83 @@ pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
         27 => HEIGHT_27_CUCKOO_PARAMS,
         28 => HEIGHT_28_CUCKOO_PARAMS,
         _ => todo!(),
+    }
+}
+
+pub const HEIGHT_19_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_19_CUCKOO_PARAMS.table_size * 2,
+    num_tables: 6,
+    ..HEIGHT_19_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_20_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_20_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_20_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_21_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_21_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_21_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_22_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_22_CUCKOO_PARAMS.table_size * 2,
+    num_tables: 6,
+    ..HEIGHT_22_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_23_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_23_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_23_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_24_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_24_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_24_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_25_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_25_CUCKOO_PARAMS.table_size * 2,
+    num_tables: 6,
+    ..HEIGHT_25_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_26_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_26_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_26_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_27_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_27_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_27_CUCKOO_PARAMS
+};
+
+pub const HEIGHT_28_CUCKOO_PARAMS_NETWORK: CuckooKpirParams = CuckooKpirParams {
+    table_size: HEIGHT_28_CUCKOO_PARAMS.table_size * 1,
+    num_tables: 11,
+    ..HEIGHT_28_CUCKOO_PARAMS
+};
+
+/// Cuckoo layout selected for the protocol's KPIR database size.
+pub fn get_cuckoo_params(height: usize) -> CuckooKpirParams {
+    match height {
+        19 => HEIGHT_19_CUCKOO_PARAMS_NETWORK,
+        20 => HEIGHT_20_CUCKOO_PARAMS_NETWORK,
+        21 => HEIGHT_21_CUCKOO_PARAMS_NETWORK,
+        22 => HEIGHT_22_CUCKOO_PARAMS_NETWORK,
+        23 => HEIGHT_23_CUCKOO_PARAMS_NETWORK,
+        24 => HEIGHT_24_CUCKOO_PARAMS_NETWORK,
+        25 => HEIGHT_25_CUCKOO_PARAMS_NETWORK,
+        26 => HEIGHT_26_CUCKOO_PARAMS_NETWORK,
+        27 => HEIGHT_27_CUCKOO_PARAMS_NETWORK,
+        28 => HEIGHT_28_CUCKOO_PARAMS_NETWORK,
+        _ => panic!("unsupported tree height"),
     }
 }
 

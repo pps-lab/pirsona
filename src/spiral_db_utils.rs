@@ -358,6 +358,157 @@ pub const GB_1_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
+// KPIR shapes selected from the measured feasible layouts.
+pub const MB_2_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 3,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 15,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_4_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 3,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 19,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_8_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 4,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 6,
+    't_exp_right': 6,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_17_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 19,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_34_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 8,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_67_KPIR_NETWORK: &str = r#"{
+    'n': 1,
+    'nu_1': 9,
+    'nu_2': 6,
+    'p': 256,
+    'q2_bits': 22,
+    't_gsw': 19,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 2048,
+    'version': 1
+}"#;
+
+pub const MB_134_KPIR_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 8,
+    'nu_2': 7,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+pub const MB_268_KPIR_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 10,
+    'nu_2': 5,
+    'p': 256,
+    'q2_bits': 19,
+    't_gsw': 12,
+    't_conv': 3,
+    't_exp_left': 9,
+    't_exp_right': 9,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+pub const MB_536_KPIR_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 8,
+    'nu_2': 8,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 29,
+    't_conv': 3,
+    't_exp_left': 7,
+    't_exp_right': 7,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
+pub const GB_1_KPIR_NETWORK: &str = r#"{
+    'n': 2,
+    'nu_1': 10,
+    'nu_2': 7,
+    'p': 256,
+    'q2_bits': 20,
+    't_gsw': 8,
+    't_conv': 4,
+    't_exp_left': 16,
+    't_exp_right': 16,
+    'instances': 1,
+    'db_item_size': 8192,
+    'version': 1
+}"#;
+
 pub fn get_spiral_mb_params(num_mb: usize) -> Params {
     let param_str = match num_mb {
         1 => MB_1,
@@ -377,30 +528,101 @@ pub fn get_spiral_mb_params(num_mb: usize) -> Params {
     params_from_json(&param_str.replace("'", "\""))
 }
 
-/// Hardcoded parameters to use for various sub-database sizes.
-pub fn get_spiral_treepir_params(height: usize) -> Params {
-    let num_mb: usize = match height {
-        // Added for comparison against the Zcash nullifier-PIR deployment,
-        // which evaluates at depth 19. Continues the doubling progression; our
-        // choice, not one the original parameter search produced.
-        19 => 2,
-        20 => 4,
-        21 => 8,
-        22 => 17,
-        23 => 34,
-        24 => 67,
-        25 => 134,
-        26 => 268,
-        27 => 536,
-        28 => 1000,
-        _ => todo!("Default parameter sets for this height have not yet been chosen"),
-    };
-    get_spiral_mb_params(num_mb)
+/// Selected protocol parameters, cached for the ten supported heights.
+/// The setup shape covers the expansion rounds of both query shapes.
+pub fn protocol_params(height: usize) -> &'static (Params, Params, Params) {
+    static PARAMS: std::sync::OnceLock<Vec<(Params, Params, Params)>> = std::sync::OnceLock::new();
+    assert!((19..=28).contains(&height), "unsupported tree height");
+    &PARAMS.get_or_init(|| {
+        let presets = [MB_2_NETWORK, MB_4_NETWORK, MB_8_NETWORK, MB_17_NETWORK,
+            MB_34_NETWORK, MB_67_NETWORK, MB_134_NETWORK, MB_268_NETWORK,
+            MB_536_NETWORK, GB_1_NETWORK];
+        let kpir_presets = [MB_2_KPIR_NETWORK, MB_4_KPIR_NETWORK, MB_8_KPIR_NETWORK,
+            MB_17_KPIR_NETWORK, MB_34_KPIR_NETWORK, MB_67_KPIR_NETWORK,
+            MB_134_KPIR_NETWORK, MB_268_KPIR_NETWORK, MB_536_KPIR_NETWORK, GB_1_KPIR_NETWORK];
+        presets.iter().zip(kpir_presets).map(|(json, kpir_json)| {
+            let tree = params_from_json(&json.replace(char::from(39), "\""));
+            let kpir = params_from_json(&kpir_json.replace(char::from(39), "\""));
+            let mut setup = tree.clone();
+            setup.db_dim_1 = tree.db_dim_1.max(kpir.db_dim_1);
+            setup.db_dim_2 = tree.db_dim_2.max(kpir.db_dim_2);
+            (tree, kpir, setup)
+        }).collect()
+    })[height - 19]
 }
 
-/// In this branch, returns the same as the treepir params so that we can reuse public parameters
+pub fn get_spiral_treepir_params(height: usize) -> Params {
+    protocol_params(height).0.clone()
+}
+
 pub fn get_spiral_kpir_params(height: usize) -> Params {
-    get_spiral_treepir_params(height) 
+    protocol_params(height).1.clone()
+}
+
+/// Reuse a setup for a smaller database with the same non-dimension parameters.
+/// The smaller client must use the original client's secret keys.
+///
+/// Pass truncated keys directly to the server. Dropping matrices changes
+/// the positions in the setup seed's random stream, so a truncated result
+/// cannot be round-tripped through Spiral's seeded serialization.
+pub fn truncate_public_parameters<'a>(
+    large: &Params,
+    public_params: &PublicParameters<'_>,
+    small: &'a Params,
+) -> Result<PublicParameters<'a>, &'static str> {
+    let mut expected = large.clone();
+    expected.db_dim_1 = small.db_dim_1;
+    expected.db_dim_2 = small.db_dim_2;
+    if &expected != small {
+        return Err("Spiral parameters differ outside the database dimensions");
+    }
+    if small.num_items() >= large.num_items() {
+        return Err("target database must have fewer items than the source");
+    }
+
+    let rebind = |matrix: &PolyMatrixNTT<'_>| PolyMatrixNTT {
+        params: small,
+        rows: matrix.rows,
+        cols: matrix.cols,
+        data: matrix.data.clone(),
+    };
+    let copy_prefix = |keys: &Option<Vec<PolyMatrixNTT<'_>>>, count| {
+        keys.as_ref()
+            .and_then(|keys| keys.get(..count))
+            .map(|keys| keys.iter().map(rebind).collect())
+            .ok_or("source setup has too few expansion keys for the target")
+    };
+    let (left, right) = if small.expand_queries {
+        if small.db_dim_2 == 0 && small.t_exp_left != small.t_exp_right {
+            return Err("Spiral requires equal expansion lengths without folding");
+        }
+        let left = copy_prefix(&public_params.v_expansion_left, small.g())?;
+        let right = if small.version > 0 && small.t_exp_left == small.t_exp_right {
+            None
+        } else {
+            Some(copy_prefix(
+                &public_params.v_expansion_right,
+                small.stop_round() + 1,
+            )?)
+        };
+        (Some(left), right)
+    } else {
+        (None, None)
+    };
+
+    let key_count = |keys: &Option<Vec<_>>| keys.as_ref().map(Vec::len);
+    let same_key_counts = key_count(&left) == key_count(&public_params.v_expansion_left)
+        && key_count(&right) == key_count(&public_params.v_expansion_right);
+    Ok(PublicParameters {
+        v_packing: public_params.v_packing.iter().map(rebind).collect(),
+        v_expansion_left: left,
+        v_expansion_right: right,
+        v_conversion: public_params
+            .v_conversion
+            .as_ref()
+            .map(|keys| keys.iter().map(rebind).collect()),
+        seed: public_params.seed.filter(|_| same_key_counts),
+    })
 }
 
 /// The number of Merkle hashes that can be packed into a singular database item or response ciphertext
@@ -1392,5 +1614,46 @@ mod test {
 
         // Tests a large parameter query on a small database
         test_mismatched_param_queries(&large_params, &small_params);
+    }
+
+    #[test]
+    fn test_truncate_mb_268_public_parameters_for_mb_134() {
+        let large = get_spiral_mb_params(268);
+        let small = get_spiral_mb_params(134);
+        let seed = [42; 32];
+        let source = SpiralClient::init(&large).generate_keys_from_seed(seed);
+        let reused = truncate_public_parameters(&large, &source, &small).unwrap();
+        assert_eq!(reused.seed, source.seed);
+
+        let mut client = SpiralClient::init(&small);
+        client.generate_secret_keys_from_seed(seed);
+        let mut db = SpiralDb::make_empty(&small);
+        let hash = [42; 32];
+        let item_idx = small.num_items() - 1;
+        let hash_idx = item_idx * items_per_ctxt(&small, size_of::<MerkleHash>());
+        db.set_hash_at_idx(&small, hash, hash_idx);
+        let query = client.generate_query(item_idx);
+        let response = db.process_query(&small, &reused, &query);
+        let decoded = client.decode_response(&response);
+        assert_eq!(extract_hash_from_response(&small, &decoded, hash_idx), hash);
+
+        // MB_134 and MB_268 happen to need the same number of rounds.
+        // Check actual truncation with a further reduction of both dimensions.
+        let mut fewer_rounds = small.clone();
+        fewer_rounds.db_dim_1 = 7;
+        fewer_rounds.db_dim_2 = 4;
+        let truncated = truncate_public_parameters(&large, &source, &fewer_rounds).unwrap();
+        assert!(truncated.seed.is_none());
+        assert!(fewer_rounds.g() < large.g());
+        assert!(fewer_rounds.stop_round() < large.stop_round());
+        assert_eq!(truncated.v_expansion_left.unwrap().len(), fewer_rounds.g());
+        assert_eq!(
+            truncated.v_expansion_right.unwrap().len(),
+            fewer_rounds.stop_round() + 1
+        );
+
+        let mut incompatible = small.clone();
+        incompatible.q2_bits += 1;
+        assert!(truncate_public_parameters(&large, &source, &incompatible).is_err());
     }
 }

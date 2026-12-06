@@ -77,6 +77,8 @@ pub struct KpirResponse {
 pub struct Client<'a> {
     params: &'a Params,
     spiral_client: SpiralClient<'a>,
+    tree_params: &'a Params,
+    tree_client: SpiralClient<'a>,
     pub_param_id: PubParamId,
     pub_params: Option<PublicParameters<'a>>,
 
@@ -88,14 +90,23 @@ pub struct Client<'a> {
 
 impl<'a> Client<'a> {
     pub fn init(params: &'a Params, height: usize) -> Self {
-        let mut spiral_client = SpiralClient::init(params);
-        let pub_params = spiral_client.generate_keys();
+        let (tree_params, kpir_params, setup_params) = crate::spiral_db_utils::protocol_params(height);
+        assert!(params == tree_params || params == kpir_params,
+            "client parameters must match a selected protocol shape");
+        let seed: [u8; 32] = rand::rng().random();
+        let pub_params = SpiralClient::init(setup_params).generate_keys_from_seed(seed);
+        let mut spiral_client = SpiralClient::init(kpir_params);
+        spiral_client.generate_secret_keys_from_seed(seed);
+        let mut tree_client = SpiralClient::init(tree_params);
+        tree_client.generate_secret_keys_from_seed(seed);
         let mut rng = rand::rng();
         let pub_param_id: PubParamId = rng.random(); // Generates a random ID for the client
 
         Client {
-            params,
+            params: kpir_params,
             spiral_client,
+            tree_params,
+            tree_client,
             pub_param_id,
             pub_params: Some(pub_params),
 
@@ -127,8 +138,8 @@ impl<'a> Client<'a> {
             .par_iter_mut()
             .enumerate()
             .for_each(|(i, query)| {
-                *query = Some(self.spiral_client.generate_query(get_query_idx(
-                    self.params,
+                *query = Some(self.tree_client.generate_query(get_query_idx(
+                    self.tree_params,
                     size_of::<MerkleHash>(),
                     sorted_indices[i],
                 )))
@@ -152,9 +163,9 @@ impl<'a> Client<'a> {
             .par_iter()
             .map(|sub_db_idx| {
                 let decoded_response = self
-                    .spiral_client
+                    .tree_client
                     .decode_response(&response[sub_db_idx.color]);
-                extract_hash_from_response(self.params, &decoded_response, sub_db_idx.idx)
+                extract_hash_from_response(self.tree_params, &decoded_response, sub_db_idx.idx)
             })
             .collect()
     }
