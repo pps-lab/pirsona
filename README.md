@@ -15,13 +15,16 @@ Pirsona is compatible with standard WebAuthn authentication as well as alternati
 
 PIR and database design:
 - [src](./src/) Source code for our implementation of the PIR and database management of Pirsona. Contains a [re-implementation of TreePIR](./src/tree_pir.rs).
-- [benches](./benchmarks/) Benchmarks for our PIR circuit, insertions, removals, and rescaling.
+- [benches](./benches/) Benchmarks for the full protocol (PIR rounds), insertions, removals, and rescaling.
 
 Zero-Knowledge Proofs:
 
-- [accumulator-circuit](./accumulator-circuit/): ZK proof code for the Merkle path
-- [circuits](./circuits/): ZK proof code for the ECSDA signature
-- [benches](./benches/): Benchmarks for our ZK proofs
+- [vega](./vega/): The Vega circuit and prover (a git submodule), which the end-to-end deployment uses: a signature proof and an accumulator proof, or both in one proof
+- [circuits](./circuits/): Noir circuit for the ECDSA signature
+- [accumulator-circuit](./accumulator-circuit/): Noir circuit for the Merkle path
+- [benchmarks](./benchmarks/): Benchmark for the two Noir proofs
+- [browser-prover](./browser-prover/): Page that runs the Noir and Vega provers in a browser, used for the client-device proving times
+- [Passkeys](./Passkeys/): Small WebAuthn test app for registering a passkey and obtaining assertions
 
 
 Comparison to ZCash:
@@ -32,7 +35,8 @@ End-to-end deployment:
 - [results/user-study](./results/user-study/) The per-run measurements of the user study (App Clip presence checks on participants' phones) and the script that derives the constrained-link figures from them.
 
 Utilities: 
-- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper
+- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper, and [run_all.sh](./scripts/run_all.sh), which runs every benchmark below in order
+- [results](./results/) Recorded results that the tables are built from: client-device proving times (Apple M5 Pro, iPhone 17 Pro), native Vega timings and the user study
 
 ## Building
 
@@ -70,25 +74,43 @@ sed -i \
 
 ### Running
 
-To reproduce all key figures from our paper, from the zk-passkeys directory run
+To run every benchmark and regenerate the tables with one command, from the zk-passkeys directory run
+
+```bash
+./scripts/run_all.sh
+```
+
+It runs the parts below in order: the PIR benchmarks, the Zcash comparison, the native Vega proofs, the end-to-end measurements, the user-study check and the tables. Useful variants:
+
+```bash
+./scripts/run_all.sh --heights "20 22" --threads 12   # smaller trees, for a machine with under 512GB of RAM
+./scripts/run_all.sh --laptop                         # only the parts that need no AVX512 server
+./scripts/run_all.sh --only e2e,tables                # chosen parts: pir zcash vega e2e user-study tables
+./scripts/run_all.sh --dry-run                        # print the commands without running them
+```
+
+The parts overwrite the result files that are checked in, so `git diff` shows how a run differs from ours. The rest of this section lists the same steps as individual commands.
+
+To reproduce the PIR, ZK and Zcash figures from our paper by hand, run
 
 ```bash
 export RUSTFLAGS="-C target-cpu=native"
 cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
 cargo bench --package zk-passkeys --features parallel-query --bench database
 (cd benchmarks; npm ci)
-python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"
+python3 ./scripts/full_protocol_to_latex.py --cores "$(nproc)"   # also runs the Noir proof benchmark
 
 (cd zcash-pir; cargo bench --package zcash-pir)
 python3 -m venv venv
 source venv/bin/activate
-pip install plotstyle
+pip install -r scripts/requirements.txt
 python3 ./zcash-pir/scripts/zcash_pir_to_latex.py
 
+(cd vega/core && cargo run --release --example bench_split -- 10 > ../../results/native_vega_results.json)
 python3 ./scripts/plots/gen_plot_data.py
 ```
 
-The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours.
+The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours. The `bench_split` line measures the native Vega proofs (setup, proving and verification per tree height) and needs no AVX512. The client-device proving times in [results](./results/) were recorded with [browser-prover](./browser-prover/) on the devices themselves and are not re-measured by these commands; [scripts/plots/README.md](./scripts/plots/README.md) describes how they enter the tables.
 
 
 If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax instead of the first three lines above
@@ -120,7 +142,11 @@ node scripts/bench.js --runs 10 --transport relay                      # through
 node scripts/bench.js --runs 10 --transport relay --profile rebuttal
 ```
 
-Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options.
+Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options. To turn the results into the CSV files for the plots (`scripts/plots/data/e2e-latency.csv`, `e2e-requests.csv` and `user-study.csv`), run
+
+```bash
+python3 scripts/e2e_to_csv.py
+```
 
 ### User study
 

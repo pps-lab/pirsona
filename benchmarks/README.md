@@ -1,7 +1,7 @@
 # ZK proof benchmarks
 
 This folder benchmarks the two linked UltraHonk proofs used by the pipelined
-Proof of Person protocol. The signature proof can run in parallel with TreePIR;
+Pirsona protocol. The signature proof can run in parallel with TreePIR;
 the accumulator proof runs after the Merkle witness arrives.
 
 ## Run
