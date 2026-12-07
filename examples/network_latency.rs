@@ -25,6 +25,18 @@ fn main() {
     } else {
         params_from_json(&network.replace('\'', "\""))
     };
+    if mode == "previous" {
+        match size {
+            268 => {
+                params.t_conv = 3;
+                params.q2_bits = 19;
+            }
+            1000 => {
+                params.t_conv = 4;
+            }
+            _ => panic!("previous preset benchmark supports 268 and 1000 MB"),
+        }
+    }
     if mode == "fast" {
         params = get_spiral_mb_params(size);
         params.version = 1;
@@ -51,7 +63,8 @@ fn main() {
     }
     let setup_bytes = keys.serialize().len();
     let count = params.num_items();
-    let target = count * 2 / 3;
+    let target = args.get(3).map(|index| index.parse().unwrap()).unwrap_or(count * 2 / 3);
+    assert!(target < count);
     let polys_per_item = params.instances * params.n * params.n;
     let bytes_per_poly = params.item_size() / polys_per_item;
     let mut rng = fastrand::Rng::with_seed(268);

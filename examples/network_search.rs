@@ -16,9 +16,12 @@ fn main() {
         (536, 27),
         (1000, 28),
     ] {
-        let plan =
+        let Some(plan) =
             optimize_network_params(get_spiral_mb_params(size), &get_cuckoo_params(height), -40.)
-                .unwrap();
+        else {
+            eprintln!("No one-attempt candidate meets the conditional model target for size {size} at height {height}");
+            continue;
+        };
         let p = plan.spiral;
         let name = if size == 1000 {
             "GB_1".to_string()

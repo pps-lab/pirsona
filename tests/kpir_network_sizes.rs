@@ -5,7 +5,7 @@ use spiral_rs::{client::Client, util::params_from_json};
 use std::time::Instant;
 use zk_passkeys::{
     client::TreePirQuery,
-    error_estimates::{log2_query_failure_bound, total_network_bytes_with_params},
+    error_estimates::{log2_protocol_failure_bound, total_network_bytes_with_params},
     keyword_pir::{
         Credential, CuckooHashTable, PublicKey, compatible_params, cred_id_bits, cuckoo_hash,
         get_cuckoo_params,
@@ -80,11 +80,7 @@ fn compare_kpir_network_sizes() {
             let tables = (base.num_tables() * base.table_size()).div_ceil(buckets);
             let cuckoo = base.with_table_layout(buckets, tables);
             compatible_params(&cuckoo, &kpir_params);
-            let tree_failure = log2_query_failure_bound(&tree_params);
-            let kpir_failure = log2_query_failure_bound(&kpir_params);
-            let system_failure = ((height as f64) * tree_failure.exp2()
-                + (tables as f64) * kpir_failure.exp2())
-            .log2();
+            let system_failure = log2_protocol_failure_bound(height, &tree_params, &kpir_params, tables);
             let baseline =
                 total_network_bytes_with_params(&get_cuckoo_params(height), &tree_params);
             let (larger_params, smaller_params) =

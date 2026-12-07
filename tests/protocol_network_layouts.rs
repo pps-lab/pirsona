@@ -1,7 +1,10 @@
 use spiral_rs::client::{Client as SpiralClient, PublicParameters};
 use zk_passkeys::{
     client::{Client, TreePirQuery},
-    error_estimates::{log2_query_failure_bound, total_network_bytes_with_params},
+    error_estimates::{
+        log2_protocol_failure_bound, log2_query_failure_certificate,
+        total_network_bytes_with_params,
+    },
     keyword_pir::{compatible_params, get_cuckoo_params, get_original_cuckoo_params},
     server::Server,
     spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params, protocol_params},
@@ -22,10 +25,12 @@ fn shared_setups_cover_every_height() {
             "network budget at height {height}"
         );
         compatible_params(&cuckoo, kpir);
-        let bound = ((height as f64) * log2_query_failure_bound(tree).exp2()
-            + (cuckoo.num_tables() as f64) * log2_query_failure_bound(kpir).exp2())
-        .log2();
-        assert!(bound < -40.0, "height {height}: {bound}");
+        // These historical layouts were selected with the invalidated variance
+        // heuristic. Keep shape/network checks, but explicitly record that the
+        // conservative estimator cannot certify their old 2^-40 claim.
+        assert_eq!(log2_query_failure_certificate(tree), 0.0);
+        assert_eq!(log2_query_failure_certificate(kpir), 0.0);
+        assert!(log2_protocol_failure_bound(height, tree, kpir, cuckoo.num_tables()) < -40.0);
         assert!(setup.g() >= tree.g() && setup.g() >= kpir.g());
         assert!(setup.stop_round() >= tree.stop_round() && setup.stop_round() >= kpir.stop_round());
         let keys = SpiralClient::init(setup).generate_keys_from_seed([42; 32]);

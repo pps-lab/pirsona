@@ -1,7 +1,7 @@
 //! Measure noise in the wire response before final plaintext rounding.
 use spiral_rs::{client::Client, util::params_from_json};
 use zk_passkeys::{
-    error_estimates::{log2_query_failure_bound, response_noise_envelope},
+    error_estimates::{FAILURE_BOUND_MODEL, log2_query_failure_bound, response_noise_envelope},
     keyword_pir::get_cuckoo_params,
     spiral_db_utils::*,
 };
@@ -12,7 +12,7 @@ fn main() {
         .map(|s| s.parse().unwrap())
         .unwrap_or(100);
     println!(
-        "height,trial,index,max_noise_q1,predicted_envelope_q1,log2_envelope_tail,log2_decode_failure,decode_ok"
+        "height,trial,index,max_noise_q1,predicted_envelope_q1,log2_envelope_tail,log2_decode_failure,decode_ok,bound_model"
     );
     for (height, json) in [
         (20, MB_4_NETWORK),
@@ -62,7 +62,7 @@ fn main() {
             let noise = max_error as f64 / response_modulus as f64;
             let decode_ok = decoded[..expected.len()] == expected;
             println!(
-                "{height},{trial},{index},{noise:.9},{cap:.9},{tail:.9},{failure_bound:.9},{decode_ok}"
+                "{height},{trial},{index},{noise:.9},{cap:.9},{tail:.9},{failure_bound:.9},{decode_ok},{FAILURE_BOUND_MODEL}"
             );
         }
     }

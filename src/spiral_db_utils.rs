@@ -180,15 +180,15 @@ pub const TESTING_HARD: &'static str = r#"
     'instances': 1}
 "#;
 
-// Network minima under error_estimates::log2_query_failure_bound, one attempt,
-// system target 2^-40 under the model's independence heuristic.
+// These presets were selected using the historical independence heuristic.
+// Sparse boundary queries have exceeded its predicted error envelope.
 // Uses all 11 KPIR tables plus the mapped tree height. MB_1 uses height 19.
 // Keeps each size preset's ring, plaintext capacity and item size.
 // Version 1 enables expansion-key reuse in the pinned upstream dependency.
 // The local patch retains the original packing format.
 // These bounds use the earlier Gaussian-key model requested for this search.
 // Retrieval is checked with direct key and query objects.
-/// One attempt, 30 responses, system log2 failure bound -43.457797, 1679656 bytes.
+/// Historical heuristic: 30 responses, log2 estimate -43.457797, 1679656 bytes.
 pub const MB_1_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 7,
@@ -204,7 +204,7 @@ pub const MB_1_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 30 responses, system log2 failure bound -47.238759, 1712424 bytes.
+/// Historical heuristic: 30 responses, log2 estimate -47.238759, 1712424 bytes.
 pub const MB_2_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 6,
@@ -235,7 +235,7 @@ pub const MB_4_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 32 responses, system log2 failure bound -44.976962, 1949032 bytes.
+/// Historical heuristic: 32 responses, log2 estimate -44.976962, 1949032 bytes.
 pub const MB_8_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 8,
@@ -266,7 +266,7 @@ pub const MB_17_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 34 responses, system log2 failure bound -40.712755, 2144168 bytes.
+/// Historical heuristic: 34 responses, log2 estimate -40.712755, 2144168 bytes.
 pub const MB_34_NETWORK: &str = r#"{
     'n': 1,
     'nu_1': 6,
@@ -297,7 +297,7 @@ pub const MB_67_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 36 responses, system log2 failure bound -41.568626, 2790888 bytes.
+/// Historical heuristic: 36 responses, log2 estimate -41.568626, 2790888 bytes.
 pub const MB_134_NETWORK: &str = r#"{
     'n': 2,
     'nu_1': 7,
@@ -313,14 +313,16 @@ pub const MB_134_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
+// t_conv=4 and q2_bits=20 were selected by dense/sparse noise measurements
+// against regular MB_268. The KPIR preset shares this setup.
 pub const MB_268_NETWORK: &str = r#"{
     'n': 2,
     'nu_1': 10,
     'nu_2': 5,
     'p': 256,
-    'q2_bits': 19,
+    'q2_bits': 20,
     't_gsw': 12,
-    't_conv': 3,
+    't_conv': 4,
     't_exp_left': 9,
     't_exp_right': 9,
     'instances': 1,
@@ -328,7 +330,7 @@ pub const MB_268_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
-/// One attempt, 38 responses, system log2 failure bound -51.645394, 2883536 bytes.
+/// Historical heuristic: 38 responses, log2 estimate -51.645394, 2883536 bytes.
 pub const MB_536_NETWORK: &str = r#"{
     'n': 2,
     'nu_1': 8,
@@ -344,6 +346,8 @@ pub const MB_536_NETWORK: &str = r#"{
     'version': 1
 }"#;
 
+// t_conv=5 reduces sparse boundary noise while retaining shared expansion keys.
+// See benchmarks/spiral-conservative-network-noise-fits.csv.
 pub const GB_1_NETWORK: &str = r#"{
     'n': 2,
     'nu_1': 10,
@@ -351,7 +355,7 @@ pub const GB_1_NETWORK: &str = r#"{
     'p': 256,
     'q2_bits': 20,
     't_gsw': 8,
-    't_conv': 4,
+    't_conv': 5,
     't_exp_left': 16,
     't_exp_right': 16,
     'instances': 1,
@@ -470,9 +474,9 @@ pub const MB_268_KPIR_NETWORK: &str = r#"{
     'nu_1': 10,
     'nu_2': 5,
     'p': 256,
-    'q2_bits': 19,
+    'q2_bits': 20,
     't_gsw': 12,
-    't_conv': 3,
+    't_conv': 4,
     't_exp_left': 9,
     't_exp_right': 9,
     'instances': 1,
@@ -502,7 +506,7 @@ pub const GB_1_KPIR_NETWORK: &str = r#"{
     'p': 256,
     'q2_bits': 20,
     't_gsw': 8,
-    't_conv': 4,
+    't_conv': 5,
     't_exp_left': 16,
     't_exp_right': 16,
     'instances': 1,

@@ -1,7 +1,7 @@
 //! Enumerate shared-key layouts for the current network presets.
 use spiral_rs::util::params_from_json;
 use zk_passkeys::{
-    error_estimates::{log2_query_failure_bound, total_network_bytes_with_params},
+    error_estimates::{log2_protocol_failure_bound, total_network_bytes_with_params},
     keyword_pir::get_cuckoo_params,
     spiral_db_utils::*,
 };
@@ -56,9 +56,7 @@ fn main() {
                 if large.g() < small.g() || large.stop_round() < small.stop_round() {
                     continue;
                 }
-                let failure = ((height as f64) * log2_query_failure_bound(&tree).exp2()
-                    + (tables as f64) * log2_query_failure_bound(&candidate).exp2())
-                .log2();
+                let failure = log2_protocol_failure_bound(height, &tree, &candidate, tables);
                 let total = total_network_bytes_with_params(&layout, &tree) + large.setup_bytes()
                     - tree.setup_bytes();
                 if failure < -40.0 && total * 10 <= baseline * 11 {
