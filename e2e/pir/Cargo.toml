@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["core", "server", "wasm"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+# pop-vega (vega/core) depends on vega-prover through vega's workspace; its [patch] lives in
+# vega/Cargo.toml and does not reach this workspace, so it is repeated here. Run
+# vega/scripts/fetch-vega-prover.sh before building anything with the `server` feature.
+[patch."https://github.com/microsoft/vega-prover.git"]
+vega-prover = { path = "../vega/third_party/vega-prover" }

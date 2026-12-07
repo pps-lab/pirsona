@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+// Starts the whole deployment on this machine, with nothing outside it:
+//
+//   PIR service      pir/target/release/pir-server     127.0.0.1:8480
+//   app server       server.js                         http://localhost:3400
+//   OHTTP relay      scripts/dev-ohttp-relay.js        http://localhost:3401
+//
+// The app server stores credentials in ./local.db (SQLite), pushes them to the PIR service, and
+// accepts the benchmark's software key (ALLOW_UNATTESTED_REGISTRATION=1). The gateway key and the
+// relay secret are random per start. Then open http://localhost:3400/bench/e2e, or run
+// scripts/bench.js, which starts this itself.
+//
+//   node scripts/run-local.js [--port 3400] [--pir-port 8480] [--relay-port 3401]
+//                             [--profile NAME | --up MBIT --down MBIT --rtt MS]   a constrained link
+//                             [--relay-url URL]   an external relay in front of this gateway
+//
+// With a link, the three services move to the next hundred (3500, 8580, 3501) and the ports above
+// are the link's end (scripts/link-shaper.js): what a browser sends to them is shaped.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { shape, linkFromArgs, describe } = require('./link-shaper');
+
+const root = path.join(__dirname, '..');
+
+function option(argv, name, fallback) {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : fallback;
+}
+
+async function waitFor(what, check, timeoutMs, failed = () => null) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (failed()) throw new Error(`${failed()} stopped while starting (is its port in use? run with --verbose, or pick other ports)`);
+    try {
+      if (await check()) return;
+    } catch (_) { /* not up yet */ }
+    if (Date.now() > deadline) throw new Error(`${what} not ready after ${timeoutMs / 1000}s`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+// Starts the three processes and resolves once a presence check can run:
+// { url, relayUrl, stop() }. `quiet` keeps the children's output off the terminal.
+async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false } = {}) {
+  // The ports the browser uses, and the ones the services listen on behind the link.
+  const pub = { port, pirPort, relayPort };
+  if (link) [port, pirPort, relayPort] = [port + 100, pirPort + 100, relayPort + 100];
+  const pirBinary = path.join(root, 'pir', 'target', 'release', 'pir-server');
+  for (const f of [pirBinary, path.join(root, 'pir/pkg/web/pop_pir.js'), path.join(root, 'vega/pkg/node/pop_vega.js'),
+    path.join(root, 'vega/pkg/web/pop_vega.js'), path.join(root, 'widget/dist/widget.min.js')]) {
+    if (!fs.existsSync(f)) throw new Error(`missing ${path.relative(root, f)}: run "npm install && npm run build" in e2e/ first`);
+  }
+
+  const pirToken = crypto.randomBytes(24).toString('hex');
+  const relaySecret = crypto.randomBytes(24).toString('hex');
+  const localRelay = `http://localhost:${pub.relayPort}`;
+  const children = [];
+  const run = (name, cmd, args, env) => {
+    const child = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const tail = [];
+    const log = (chunk) => {
+      const text = String(chunk).replace(/^(?=.)/gm, `[${name}] `);
+      if (!quiet) process.stderr.write(text);
+      tail.push(text);
+      if (tail.length > 40) tail.shift();
+    };
+    child.stdout.on('data', log);
+    child.stderr.on('data', log);
+    child.on('exit', (code) => {
+      if (stopping) return;
+      dead = dead || name;
+      if (quiet) process.stderr.write(tail.join(''));
+      console.error(`[${name}] exited with code ${code}`);
+    });
+    children.push(child);
+    return child;
+  };
+  let stopping = false;
+  let dead = null;
+  let shaper = null;
+  const stop = () => {
+    stopping = true;
+    if (shaper) shaper.close();
+    for (const c of children) c.kill('SIGTERM');
+  };
+
+  try {
+    run('pir', pirBinary, [], { PIR_ADMIN_TOKEN: pirToken, PIR_HEIGHT: '20', PIR_BIND: `127.0.0.1:${pirPort}` });
+    run('app', process.execPath, ['server.js'], {
+      PORT: String(port),
+      ALLOW_UNATTESTED_REGISTRATION: '1',
+      PIR_URL: `http://localhost:${pub.pirPort}`,
+      PIR_INTERNAL_URL: `http://127.0.0.1:${pirPort}`,
+      PIR_ADMIN_TOKEN: pirToken,
+      OHTTP_SEED: crypto.randomBytes(32).toString('hex'),
+      OHTTP_RELAY_SECRET: relaySecret,
+      OHTTP_RELAY_URL: relayUrl || localRelay,
+      METRICS_TOKEN: process.env.METRICS_TOKEN || 'local',
+    });
+    if (!relayUrl) {
+      run('relay', process.execPath, ['scripts/dev-ohttp-relay.js', '--port', String(relayPort), '--gateway', `http://127.0.0.1:${port}/ohttp/gateway`],
+        { OHTTP_RELAY_SECRET: relaySecret });
+    } else if (!quiet) {
+      console.error(`[relay] external relay ${relayUrl}: configure it with header X-Relay-Secret: ${relaySecret}`);
+    }
+
+    const url = `http://localhost:${pub.port}`;
+    await waitFor('app server', async () => (await fetch(`http://127.0.0.1:${port}/v1/merkle-root`)).ok, 120_000, () => dead);
+    // The PIR service answers once it has the app's snapshot of the credential set.
+    await waitFor('PIR service', async () => {
+      const info = await (await fetch(`http://127.0.0.1:${pirPort}/v1/pir/info`)).json();
+      return info.ready === true;
+    }, 600_000, () => dead);
+    if (link) {
+      shaper = await shape(link, [
+        { listenPort: pub.port, targetPort: port },
+        { listenPort: pub.pirPort, targetPort: pirPort },
+        ...(relayUrl ? [] : [{ listenPort: pub.relayPort, targetPort: relayPort }]),
+      ]);
+    }
+    return { url, relayUrl: relayUrl || localRelay, stop };
+  } catch (e) {
+    stop();
+    throw e;
+  }
+}
+
+module.exports = { start, option };
+
+if (require.main === module) {
+  const argv = process.argv.slice(2);
+  const { link } = linkFromArgs(argv);
+  start({
+    link,
+    port: Number(option(argv, 'port', 3400)),
+    pirPort: Number(option(argv, 'pir-port', 8480)),
+    relayPort: Number(option(argv, 'relay-port', 3401)),
+    relayUrl: option(argv, 'relay-url', null),
+  }).then(({ url, stop }) => {
+    console.log(`\nLink: ${describe(link)}`);
+    console.log(`Ready. Bench page: ${url}/bench/e2e   (through the relay: ${url}/bench/e2e?pirsona_ohttp=1)`);
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stop(); setTimeout(() => process.exit(0), 300); });
+  }).catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

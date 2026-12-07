@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>End-to-end Benchmark</title>
+  <style>
+    :root {
+      --bg: #faf9f7; --panel: #fff; --fg: #1c1917; --muted: #78716c; --line: #e7e5e4; --accent: #2563eb; --err: #b91c1c; --ok: #15803d;
+      --c-load: #d6d3d1; --c-passkey: #a78bfa; --c-upload: #bfdbfe; --c-round1: #60a5fa; --c-round2: #1e40af; --c-directory: #93c5fd; --c-proverWait: #fbbf24; --c-prove: #2563eb; --c-submit: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 'DM Sans', system-ui, sans-serif; }
+    main { max-width: 1120px; }
+    h1 { font: 500 24px/1.2 Outfit, system-ui, sans-serif; margin: 0 0 6px; letter-spacing: -0.01em; }
+    h2 { font: 500 15px/1.2 Outfit, system-ui, sans-serif; margin: 32px 0 12px; }
+    p { color: var(--muted); margin: 0 0 16px; max-width: 68ch; }
+    code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); background: #f0eeeb; padding: 1px 4px; border-radius: 3px; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; margin-top: 24px; }
+    @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+
+    form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 16px; }
+    label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    label.wide { grid-column: 1 / -1; }
+    label.check { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 14px; }
+    label.check input { width: auto; margin: 0; accent-color: var(--accent); }
+    input { font: inherit; color: var(--fg); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 100%; font-variant-numeric: tabular-nums; }
+    input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+    button { font: 500 14px 'DM Sans', system-ui, sans-serif; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 400; font-size: 13px; }
+    #progress { font-size: 14px; color: var(--muted); margin-left: 4px; }
+    #progress.err, .err { color: var(--err); }
+    #keyStatus { font-size: 13px; color: var(--muted); }
+    #keyStatus[data-state="ok"]::before { content: '●'; color: var(--ok); margin-right: 6px; }
+    #keyStatus[data-state="none"]::before { content: '○'; margin-right: 6px; }
+
+    aside { position: sticky; top: 24px; }
+    aside .frame { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 16px; min-height: 120px; }
+    #stage iframe { border: 0; width: 100%; height: 96px; display: block; }
+    aside p { font-size: 13px; margin-top: 8px; }
+
+    .wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+    th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; padding-left: 0; }
+    th { font-weight: 500; color: var(--muted); font-size: 12px; cursor: help; }
+    td.err { text-align: left; white-space: normal; font-size: 13px; }
+    tr.is-err td { color: var(--err); }
+    tr.sum td { color: var(--muted); border-bottom: 0; padding-top: 3px; padding-bottom: 3px; }
+    tr.sum.first td { border-top: 1px solid var(--fg); padding-top: 9px; }
+    tr.sum b { color: var(--fg); font-weight: 500; }
+    .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .tl-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 64px; gap: 10px; align-items: center; height: 24px; }
+    .tl-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+    .tl-n, .tl-total { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tl-total { text-align: right; }
+    .tl-track { position: relative; height: 16px; background: linear-gradient(#f0eeeb 0 10px, transparent 10px); border-radius: 2px; }
+    .tl-track i { position: absolute; top: 0; height: 10px; border-radius: 2px; }
+    .tl-track i.bg { top: 11px; height: 5px; }
+    .tl-end { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fg); }
+    .tl-axis { display: flex; justify-content: space-between; margin: 4px 74px 0 34px; font-size: 11px; color: var(--muted); }
+    .s-load { background: var(--c-load); } .s-passkey { background: var(--c-passkey); } .s-upload { background: var(--c-upload); } .s-round1 { background: var(--c-round1); } .s-round2 { background: var(--c-round2); }
+    .s-directory { background: var(--c-directory); } .s-proverWait { background: var(--c-proverWait); } .s-prove { background: var(--c-prove); } .s-submit { background: var(--c-submit); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>End-to-end benchmark</h1>
+    <p>Full verifications in a row: each run creates a session, loads a fresh widget, taps the checkbox,
+      signs with a mock passkey, fetches the key over PIR, proves and submits. Only the passkey prompt
+      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code> or the bench token).
+      Rows also go to the metrics dashboard, tagged <code>bench</code>.</p>
+
+    <div class="layout">
+      <section>
+        <form onsubmit="return false">
+          <label>Runs <input id="runs" type="number" min="1" max="200" value="10"></label>
+          <label title="How long the fake passkey prompt stays open, like a real biometric">Passkey delay (ms) <input id="promptMs" type="number" min="0" step="100" value="0"></label>
+          <label title="Time between the checkbox tap and “Use existing”">Think time (ms) <input id="thinkMs" type="number" min="0" step="100" value="0"></label>
+          <label title="Pause between runs">Pause (ms) <input id="pauseMs" type="number" min="0" step="100" value="500"></label>
+          <label class="check wide" title="The prover and PIR workers fetch their wasm with cache: 'reload' on every run, like a first visit. The widget's own JS bundles stay cached."><input id="coldCache" type="checkbox" checked> Re-download the prover and PIR wasm every run</label>
+          <label class="wide" title="Only needed once, to register the mock passkey on a server without ALLOW_UNATTESTED_REGISTRATION (production). Remembered in this browser.">Bench token (registration only) <input id="benchToken" type="password" placeholder="BENCH_TOKEN, not needed on dev" autocomplete="off"></label>
+          <label class="wide">Site key <input id="siteKey" data-injected="__DEMO_SITE_KEY__" placeholder="pk_… allowed on this origin" autocomplete="off" spellcheck="false"></label>
+        </form>
+        <div class="actions">
+          <button id="start" class="primary">Start</button>
+          <button id="stop" disabled>Stop</button>
+          <button id="export" disabled>Download JSON</button>
+          <span id="progress"></span>
+        </div>
+        <div class="actions"><span id="keyStatus"></span><button id="resetKey" class="link">New key</button></div>
+
+        <h2>Timeline</h2>
+        <div id="timeline"><p>Each run on its own clock, from the session request to verified.</p></div>
+
+        <h2>Runs</h2>
+        <div class="wrap" id="results"></div>
+
+        <h2>Communication</h2>
+        <div class="wrap" id="transfers"><p>What each request of a run costs: bytes each way, and the time to send it, wait and receive the answer.</p></div>
+      </section>
+
+      <aside>
+        <div class="frame" id="stage"></div>
+        <p>The current run’s widget. With “re-download” on, every run fetches the prover and PIR wasm over the network; without it only run 1 does.</p>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="/js/bench-e2e.min.js"></script>
+</body>
+</html>
