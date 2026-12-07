@@ -105,6 +105,13 @@ but no network distance. To measure through a relay elsewhere, put this machine'
 (`/ohttp/gateway`) behind it and pass `--relay-url`; `run-local.js` prints the secret the relay
 must send in `X-Relay-Secret`.
 
+### All four configurations, and the CSV files
+
+`../scripts/run_all.sh --only e2e,tables` (from the repository root: `scripts/run_all.sh`) builds,
+runs the unshaped and `rebuttal` profiles both direct and through the relay, and then runs
+`scripts/e2e_to_csv.py`, which turns `results/*.json` and the user-study runs into
+`scripts/plots/data/e2e-latency.csv`, `e2e-requests.csv` and `user-study.csv`.
+
 ## Raw metrics
 
 Besides the page's own results, every client and the server record their stages in the app's
