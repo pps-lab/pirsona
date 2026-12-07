@@ -27,6 +27,10 @@ Zero-Knowledge Proofs:
 Comparison to ZCash:
 - [zcash-pir](./zcash-pir/) contains source code and benchmarking scripts for ZCash's merkle proof retrieval.
 
+End-to-end deployment:
+- [e2e](./e2e/) The deployment used for the end-to-end measurements: app server, browser widget, PIR service and Oblivious HTTP gateway, with a benchmark page and a headless runner for the end-to-end, constrained-link and Oblivious HTTP measurements. See [e2e/README.md](./e2e/README.md).
+- [results/user-study](./results/user-study/) The per-run measurements of the user study (App Clip presence checks on participants' phones) and the script that derives the constrained-link figures from them.
+
 Utilities: 
 - [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper
 
@@ -101,3 +105,27 @@ To run profiling with samply
 cargo samply --bench database
 RAYON_NUM_THREADS=1 cargo samply --bench database
 ```
+
+### End-to-end, constrained link and Oblivious HTTP
+
+These run on a laptop: they need Rust with the `wasm32-unknown-unknown` target, `wasm-pack`, Node 22 or later and Chrome, and no AVX512. The credential tree has height 20.
+
+```bash
+cd e2e
+npm install
+npm run build
+node scripts/bench.js --runs 10                                        # end to end, direct
+node scripts/bench.js --runs 10 --profile rebuttal                     # 10 Mbit/s, 100 ms round trip
+node scripts/bench.js --runs 10 --transport relay                      # through the Oblivious HTTP relay
+node scripts/bench.js --runs 10 --transport relay --profile rebuttal
+```
+
+Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options.
+
+### User study
+
+```bash
+node results/user-study/slow-network-latency.mjs --check
+```
+
+recomputes the constrained-link figures from the 23 recorded runs and compares them with the stored file. [results/user-study/README.md](./results/user-study/README.md) describes the data.

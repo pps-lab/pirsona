@@ -1,0 +1,31 @@
+{
+  "name": "pirsona-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end presence-check deployment for the Pirsona benchmarks: server, widget, PIR service and Oblivious HTTP gateway",
+  "main": "server.js",
+  "scripts": {
+    "build:vega": "cd vega && ./scripts/fetch-vega-prover.sh && cd wasm && wasm-pack build --release --target nodejs --out-dir ../pkg/node --out-name pop_vega && wasm-pack build --release --target web --out-dir ../pkg/web --out-name pop_vega",
+    "build:pir": "cd pir/wasm && wasm-pack build --release --target nodejs --out-dir ../pkg/node --out-name pop_pir && wasm-pack build --release --target web --out-dir ../pkg/web --out-name pop_pir",
+    "build:pir-server": "cd pir && cargo build --release -p pir-server",
+    "build:widget": "cd widget && npm install && npm run build",
+    "build": "npm run build:vega && npm run build:pir && npm run build:pir-server && npm run build:widget",
+    "start": "node scripts/run-local.js",
+    "bench": "node scripts/bench.js",
+    "test:ohttp": "node test/ohttp.test.js",
+    "test:bhttp": "node test/bhttp-response.test.js",
+    "test:pir-sync": "node test/pir-sync.test.js",
+    "test:pir": "node test/pir.test.js",
+    "test:metrics": "node test/metrics.test.js",
+    "test:metrics-timeline": "node test/metrics-timeline.test.js",
+    "test:vega": "node test/vega-server-roundtrip.test.js"
+  },
+  "dependencies": {
+    "@hpke/core": "^1.10.0",
+    "@simplewebauthn/server": "^9.0.0",
+    "better-sqlite3": "^12.8.0",
+    "bhttp-js": "^0.3.6",
+    "express": "^4.22.3"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,5 @@
+profile,transport,up_mbit,down_mbit,rtt_ms,runs,verified,total_ms,tapToVerified_ms,passkey_ms,upload_ms,uploadWait_ms,round1_ms,round2_ms,pir_ms,proverWait_ms,prove_ms,submit_ms,bytes_up,bytes_down,bytes_page
+rebuttal,direct,10,10,100,10,10,10783.4,10242,0.5,5513,5513,694,1143.5,8223.8,0,1238,580.5,7372396,239036,1774058
+rebuttal,relay,10,10,100,10,10,10639.7,9854.4,0.4,5579,5579,693,1125.5,8033.1,0,1230.7,472.1,7380058.5,239970,1771846
+unshaped,direct,,,,10,10,2799.6,2776.5,0.3,25,25,382,660,1289.4,0,1214.9,263.2,7372396,239036,1774058
+unshaped,relay,,,,10,10,2879.2,2849.5,0.2,59,59,400.5,655.5,1355.1,0,1220.3,268.3,7379951,239970,1771846

@@ -1,0 +1,8 @@
+# spiral-rs only gets its AVX2 NTT and polynomial paths when the target feature is enabled at
+# compile time; without this the server runs the scalar fallback. Per target so wasm32 and
+# aarch64 builds are unaffected.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+avx2,+fma"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-feature=+avx2,+fma"]
