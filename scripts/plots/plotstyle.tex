@@ -1,0 +1,88 @@
+% Shared styling for the generated evaluation plots.
+% Requires pgfplots and pgfplotstable (loaded in paper.tex).
+% Data comes from plots/data/*.csv, see plots/README.md.
+
+\pgfplotsset{compat=1.18}
+
+% Protocol phases: gray for setup, blues for keyword PIR, greens for the
+% Merkle-path PIR, warm colors for the zero-knowledge proof work.
+\definecolor{plotsetup}{HTML}{737373}
+\definecolor{plotkpirlight}{HTML}{9ECAE1}
+\definecolor{plotkpir}{HTML}{2171B5}
+\definecolor{plottreelight}{HTML}{A1D99B}
+\definecolor{plottree}{HTML}{238B45}
+\definecolor{plotsig}{HTML}{CB181D}
+\definecolor{plotacc}{HTML}{FB6A4A}
+\definecolor{plotver}{HTML}{756BB1}
+% Baseline comparisons: the system we compare against in warm neutral, ours in
+% the same blue the keyword-PIR series uses.  Distinguishable in greyscale and
+% under the common forms of colour blindness.
+\definecolor{plotbaseline}{HTML}{E6550D}
+\definecolor{plotours}{HTML}{2171B5}
+% Baselines measured by Whalen et al.~\cite{cloudflare_soups} (SOUPS 2022) and
+% used both in the latency figure and in the evaluation prose: the mean time for
+% a user to complete the hardware attestation challenge, from button click to
+% completed validation, and the mean hCaptcha solving time over 8262 logged
+% real-world interactions.  Both in seconds.
+\newcommand{\interactiontime}{10.6}
+\newcommand{\captchatime}{24.5}
+
+\pgfplotsset{
+  % Common axis look for the single-column evaluation bar plots.
+  evalplot/.style={
+    width=\linewidth,
+    height=4.6cm,
+    ymin=0,
+    xtick=data,
+    enlarge x limits=0.13,
+    axis lines*=left,
+    tick align=outside,
+    ymajorgrids,
+    yminorgrids,
+    minor y tick num=1,
+    grid style={draw=black!12},
+    minor grid style={draw=black!6},
+    tick label style={font=\footnotesize},
+    label style={font=\footnotesize},
+    xlabel style={yshift=2pt},
+    ylabel style={yshift=-6pt},
+    legend style={
+      font=\footnotesize,
+      draw=none,
+      fill=none,
+      at={(0.5,1.03)},
+      anchor=south,
+      legend columns=3,
+      column sep=4pt,
+      /tikz/every even column/.append style={column sep=5pt},
+    },
+    legend image code/.code={\draw[#1] (0cm,-0.07cm) rectangle (0.23cm,0.13cm);},
+  },
+}
+
+\tikzset{
+  % Bar segments are drawn with a hairline white separator.
+  evalbar/.style={draw=white, line width=0.2pt},
+  % Total annotation above each bar.
+  evaltotal/.style={font=\scriptsize, inner sep=0pt, above=1.5pt},
+  % Reference line for a measured baseline, plus its inline label.
+  evalbaseline/.style={draw=black!75, dashed, line width=0.7pt},
+  evalbaselinelabel/.style={font=\scriptsize, inner sep=0pt, anchor=south west,
+                            yshift=1.5pt, text=black!75},
+}
+
+% Half the width of a hand-drawn bar, in axis units (one unit per category).
+\newcommand{\evalbarhalfwidth}{0.3}
+
+% \evallegend{<fill>}{<label>}: legend swatch with no associated data series
+% (the latency bars are drawn by hand, so they carry no \addplot).
+\newcommand{\evallegend}[2]{%
+  \addlegendimage{fill=#1, evalbar}%
+  \addlegendentry{#2}%
+}
+
+% \evalcell{<row>}{<column>}{<table>}{<name>}: bind cell to the macro \<name>.
+\newcommand{\evalcell}[4]{%
+  \pgfplotstablegetelem{#1}{#2}\of#3%
+  \expandafter\edef\csname #4\endcsname{\pgfplotsretval}%
+}

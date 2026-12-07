@@ -1,0 +1,60 @@
+# Entry points for evaluating the artifact. `make help` lists them; scripts/run_all.sh has the
+# options, README.md ("Evaluating the artifact") the expected output of each tier.
+
+# Where the PIR and Zcash tables come from: the stored server runs by default, this checkout's
+# after a fresh benchmark run (make data TABLES=scripts ZCASH_TABLES=zcash-pir/scripts
+# DATABASE=--criterion-dir\ target/criterion).
+TABLES ?= results/server/tables
+ZCASH_TABLES ?= results/server/tables
+DATABASE ?=
+TOLERANCE ?= 0
+
+.PHONY: help quick reduced full laptop data claims claims-table figures docker docker-quick clean
+
+help:
+	@echo "make quick      ~15 min, laptop: build, tests, short end-to-end and Vega runs, tables, claims, figures"
+	@echo "make reduced    a few hours, AVX512 machine: everything at tree heights 20 and 22"
+	@echo "make full       ~8 hours, c8i.96xlarge: everything"
+	@echo "make laptop     the parts that need no server, with full run counts"
+	@echo "make data       regenerate scripts/plots/data/ from the results in the repository"
+	@echo "make claims     check the paper's numbers against that data (TOLERANCE=0.25 after a re-run)"
+	@echo "make figures    scripts/plots/build/figures.pdf: every generated figure and table"
+	@echo "make docker     build the container image with the pinned toolchain"
+	@echo "make docker-quick   run the quick tier inside it"
+
+quick:
+	scripts/run_all.sh --quick
+
+reduced:
+	scripts/run_all.sh --reduced
+
+full:
+	scripts/run_all.sh
+
+laptop:
+	scripts/run_all.sh --laptop
+
+data:
+	python3 scripts/plots/gen_plot_data.py --benchmarks "$(TABLES)" --zcash-tables "$(ZCASH_TABLES)"
+	python3 scripts/database_to_csv.py $(DATABASE)
+	python3 scripts/e2e_to_csv.py
+
+claims:
+	python3 scripts/check_claims.py --tolerance $(TOLERANCE)
+
+# CLAIMS.md is generated from the claim list, with the values currently in the repository.
+claims-table:
+	python3 scripts/check_claims.py --markdown > CLAIMS.md
+
+figures: data
+	cd scripts && latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
+	@echo "scripts/plots/build/figures.pdf"
+
+docker:
+	docker build -t pirsona-artifact .
+
+docker-quick: docker
+	docker run --rm -v "$(CURDIR)":/artifact pirsona-artifact scripts/run_all.sh --quick
+
+clean:
+	rm -rf scripts/plots/build

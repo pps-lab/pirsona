@@ -1,0 +1,8 @@
+# The image holds the toolchain only; the repository is mounted at run time.
+*
+!rust-toolchain.toml
+!circuits/Nargo.toml
+!circuits/src
+!accumulator-circuit/Nargo.toml
+!accumulator-circuit/src
+!scripts/requirements.txt

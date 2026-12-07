@@ -1,36 +1,56 @@
 #!/usr/bin/env bash
-# Run the benchmarks of this repository, one part after another, and regenerate the tables.
+# Run the benchmarks of this repository, one part after another, regenerate the tables and
+# figures, and check the results against the numbers in the paper.
 #
-#   scripts/run_all.sh                       # everything (server: AVX512, 512 GB RAM, ~8 hours)
-#   scripts/run_all.sh --laptop              # the parts that need no server: vega, e2e, user-study, tables
-#   scripts/run_all.sh --heights "20 22"     # PIR and Zcash sweeps on smaller trees
+# Three ways to evaluate the artifact (see README.md, "Evaluating the artifact"):
+#
+#   scripts/run_all.sh --quick      # ~15 min, any laptop: build, tests, 2 end-to-end runs per
+#                                   #   configuration, native Vega proofs, tables, claims, figures
+#   scripts/run_all.sh --reduced    # a few hours, AVX512 machine with 32 GB: everything, with the
+#                                   #   PIR and Zcash sweeps at tree heights 20 and 22
+#   scripts/run_all.sh              # ~8 hours, c8i.96xlarge (512 GB): everything, all heights
+#
+# Other selections:
+#
+#   scripts/run_all.sh --laptop              # the parts that need no server, with full run counts
+#   scripts/run_all.sh --heights "20 22 24"  # PIR, Zcash and Vega sweeps on chosen tree heights
 #   scripts/run_all.sh --only e2e,tables     # chosen parts
 #   scripts/run_all.sh --skip zcash          # all but some parts
 #
-# Parts:
+# Parts, in the order they run:
 #   pir         cargo bench full_protocol and database                  (AVX512; RAM grows with height)
 #   zcash       cargo bench in zcash-pir                                (AVX512)
 #   vega        native Vega proofs -> results/native_vega_results.json
+#   test        tests of the end-to-end deployment and its PIR service
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/  (Chrome, wasm-pack)
 #   user-study  recompute the constrained-link figures of the user study and compare
-#   tables      LaTeX tables and plot CSVs from whatever results exist; with PIR results
-#               present this also runs the Noir proof benchmark (needs nargo)
+#   tables      LaTeX tables and plot data (scripts/plots/data/). PIR and Zcash numbers come from
+#               this run if those parts ran (or with --fresh), otherwise from results/server/
+#   check       scripts/check_claims.py: every number the paper states, against the data
+#   figures     scripts/plots/build/figures.pdf (needs latexmk; skipped without it)
 #
 # Options:
 #   --heights "H ..."   tree heights for pir, zcash and vega (default: each benchmark's own sweep)
 #   --threads N         RAYON_NUM_THREADS for pir, zcash and vega, and --cores for the tables
 #   --runs N            presence checks per end-to-end configuration (default 10)
 #   --vega-runs N       timed runs per Vega operation (default 10)
-#   --no-build          e2e: skip npm install and the wasm/widget build
+#   --tolerance X       slack for timing claims in the check (default 0.25; 0 is strict)
+#   --fresh             tables: read this checkout's Criterion output even if pir and zcash
+#                       did not run in this invocation
+#   --skip-noir         tables: keep the stored Noir proof times instead of re-measuring them
+#                       (the Noir benchmark needs nargo 1.0.0-beta.5)
+#   --no-build          e2e and test: skip npm install and the wasm/widget build
 #   --dry-run           print the commands without running them
 #
-# The parts overwrite the result files that are checked in (results/native_vega_results.json,
-# e2e/results/*.json, scripts/plots/data/*.csv); `git diff` then shows how a run differs.
+# Before anything runs, scripts/machine_info.py checks the tools and the machine and writes
+# results/machine-info.json. The parts overwrite the result files that are checked in
+# (results/native_vega_results.json, e2e/results/*.json, scripts/plots/data/*); `git diff`
+# then shows how a run differs.
 
 set -euo pipefail
 
-ALL_PARTS="pir zcash vega e2e user-study tables"
-LAPTOP_PARTS="vega e2e user-study tables"
+ALL_PARTS="pir zcash vega test e2e user-study tables check figures"
+LAPTOP_PARTS="vega test e2e user-study tables check figures"
 
 parts="$ALL_PARTS"
 skip=""
@@ -38,6 +58,9 @@ heights=""
 threads=""
 runs=10
 vega_runs=10
+tolerance=0.25
+fresh=0
+noir=1
 build=1
 dry=0
 
@@ -45,13 +68,18 @@ usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --quick) parts="$LAPTOP_PARTS"; runs=2; vega_runs=2 ;;
     --laptop) parts="$LAPTOP_PARTS" ;;
+    --reduced) parts="$ALL_PARTS"; [ -n "$heights" ] || heights="20 22" ;;
     --only) parts="${2//,/ }"; shift ;;
     --skip) skip="${2//,/ }"; shift ;;
     --heights) heights="$2"; shift ;;
     --threads) threads="$2"; shift ;;
     --runs) runs="$2"; shift ;;
     --vega-runs) vega_runs="$2"; shift ;;
+    --tolerance) tolerance="$2"; shift ;;
+    --fresh) fresh=1 ;;
+    --skip-noir) noir=0 ;;
     --no-build) build=0 ;;
     --dry-run) dry=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -86,21 +114,47 @@ run() {
   (cd "$dir" && env "$@")
 }
 
-need() {
-  [ "$dry" = 1 ] && return 0
-  command -v "$1" >/dev/null 2>&1 || { echo "$2 needs '$1' on the PATH" >&2; exit 1; }
-}
-
 section() { printf '\n=== %s ===\n' "$1"; }
 
 rayon=()
 [ -n "$threads" ] && rayon=("RAYON_NUM_THREADS=$threads")
 cores="${threads:-$(getconf _NPROCESSORS_ONLN)}"
 done_parts=()
+failed=()
+
+# The PIR and Zcash tables are regenerated from this checkout's Criterion output when those
+# benchmarks ran now (or --fresh says an earlier run should be used).
+fresh_pir=$fresh; wanted pir && fresh_pir=1
+fresh_zcash=$fresh; wanted zcash && fresh_zcash=1
+
+# ---- preflight --------------------------------------------------------------------------
+
+section "preflight"
+selected=()
+for p in $ALL_PARTS; do wanted "$p" && selected+=("$p"); done
+[ ${#selected[@]} -gt 0 ] || { echo "no parts selected" >&2; exit 2; }
+command -v python3 >/dev/null 2>&1 || { echo "python3 is needed" >&2; exit 1; }
+preflight=(python3 scripts/machine_info.py --out results/machine-info.json --check "${selected[@]}")
+# shellcheck disable=SC2206  # $heights is a list
+[ -n "$heights" ] && preflight+=(--heights $heights)
+[ "$fresh_pir" = 1 ] && [ "$noir" = 1 ] && preflight+=(--fresh-tables)
+if ! "${preflight[@]}"; then
+  [ "$dry" = 1 ] || { echo "preflight failed: install what is missing, or leave those parts out with --skip" >&2; exit 1; }
+fi
+
+# npm install and the wasm, PIR service and widget builds of e2e/, once.
+built=0
+build_e2e() {
+  [ "$build" = 1 ] && [ "$built" = 0 ] || return 0
+  run -C "$ROOT/e2e" npm install
+  run -C "$ROOT/e2e" npm run build
+  built=1
+}
+
+# ---- benchmarks -------------------------------------------------------------------------
 
 if wanted pir; then
   section "pir: full protocol and database"
-  need cargo pir
   env_heights=()
   if [ -n "$heights" ]; then
     # Rescaling builds two databases per height; the sweep given here replaces both of its
@@ -117,7 +171,6 @@ fi
 
 if wanted zcash; then
   section "zcash: nullifier-PIR baseline"
-  need cargo zcash
   env_heights=()
   [ -n "$heights" ] && env_heights=("ZCASH_PIR_HEIGHTS=$heights")
   run -C "$ROOT/zcash-pir" "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
@@ -127,28 +180,34 @@ fi
 
 if wanted vega; then
   section "vega: native proofs"
-  need cargo vega
   [ -f vega/core/Cargo.toml ] || [ "$dry" = 1 ] || { echo "vega/ is empty: git submodule update --init" >&2; exit 1; }
+  run -C "$ROOT/vega" sh scripts/fetch-vega-prover.sh
   out="$ROOT/results/native_vega_results.json"
-  # shellcheck disable=SC2086  # $heights is a list of depths
   printf '+ (/vega/core) cargo run --release --example bench_split -- %s %s > results/native_vega_results.json\n' "$vega_runs" "$heights"
   if [ "$dry" = 0 ]; then
     # Written to a temporary file first, so a failed run leaves the stored results alone.
+    # shellcheck disable=SC2086  # $heights is a list of depths
     (cd vega/core && env ${rayon[@]+"${rayon[@]}"} cargo run --release --example bench_split -- "$vega_runs" $heights) > "$out.tmp"
     mv "$out.tmp" "$out"
   fi
   done_parts+=(vega)
 fi
 
+if wanted test; then
+  section "test: end-to-end deployment"
+  build_e2e
+  for t in bhttp ohttp metrics metrics-timeline pir-sync vega; do
+    run -C "$ROOT/e2e" npm run --silent "test:$t"
+  done
+  # Starts the PIR service and the server, registers a credential and verifies a proof.
+  run -C "$ROOT/e2e" PIR_E2E=1 npm run --silent test:pir
+  run -C "$ROOT/e2e/pir" cargo test --release --workspace --features pop-pir/server
+  done_parts+=(test)
+fi
+
 if wanted e2e; then
   section "e2e: end to end, constrained link, Oblivious HTTP"
-  need node e2e
-  if [ "$build" = 1 ]; then
-    need wasm-pack e2e
-    need cargo e2e
-    run -C "$ROOT/e2e" npm install
-    run -C "$ROOT/e2e" npm run build
-  fi
+  build_e2e
   for transport in direct relay; do
     for profile in unshaped rebuttal; do
       run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --transport "$transport" --profile "$profile"
@@ -159,49 +218,81 @@ fi
 
 if wanted user-study; then
   section "user-study: constrained-link figures"
-  need node user-study
   run node results/user-study/slow-network-latency.mjs --check
   done_parts+=(user-study)
 fi
 
+# ---- tables, check, figures -------------------------------------------------------------
+
 if wanted tables; then
   section "tables: LaTeX tables and plot data"
-  need python3 tables
   py=python3
-  if [ "$dry" = 0 ] && ! python3 -c 'import matplotlib' 2>/dev/null; then
-    # The figures are drawn with matplotlib (scripts/plotstyle.py).
+  if [ "$dry" = 0 ] && ! python3 -c 'import matplotlib' 2>/dev/null && [ "$fresh_zcash" = 1 ]; then
+    # The Zcash script draws its figures with matplotlib (scripts/plotstyle.py).
     [ -d venv ] || run python3 -m venv venv
     run venv/bin/pip install --quiet -r scripts/requirements.txt
     py="$ROOT/venv/bin/python3"
   fi
 
-  if [ -d target/criterion ] || [ "$dry" = 1 ]; then
-    # Reads the PIR results and runs the Noir proof benchmark (benchmarks/zk-proof.mjs).
-    need nargo tables
-    need node tables
-    run -C "$ROOT/benchmarks" npm ci
-    run "$py" scripts/full_protocol_to_latex.py --cores "$cores"
+  tables="results/server/tables"
+  zcash_tables="results/server/tables"
+  database=()
+
+  if [ "$fresh_pir" = 1 ]; then
+    if [ "$noir" = 1 ]; then
+      # Reads the PIR results and runs the Noir proof benchmark (benchmarks/zk-proof.mjs).
+      run -C "$ROOT/benchmarks" npm ci
+      run "$py" scripts/full_protocol_to_latex.py --cores "$cores"
+    else
+      # Start from the stored tables and replace only their PIR rows.
+      for f in latency.tex network.tex; do
+        [ -f "scripts/$f" ] || run cp "results/server/tables/$f" "scripts/$f"
+      done
+      run "$py" scripts/full_protocol_to_latex.py --pir-only --cores "$cores"
+    fi
+    tables="scripts"
+    database=(--criterion-dir target/criterion)
   else
-    echo "no PIR results in target/criterion: skipping scripts/full_protocol_to_latex.py"
+    echo "PIR numbers: stored run in results/server/ (run the pir part, or pass --fresh, to use this machine's)"
   fi
 
-  if [ -d zcash-pir/target/criterion ] || [ "$dry" = 1 ]; then
+  if [ "$fresh_zcash" = 1 ]; then
     zcash_heights=()
     # shellcheck disable=SC2206
     [ -n "$heights" ] && zcash_heights=(--heights $heights)
     run "$py" zcash-pir/scripts/zcash_pir_to_latex.py ${zcash_heights[@]+"${zcash_heights[@]}"}
+    zcash_tables="zcash-pir/scripts"
   else
-    echo "no Zcash results in zcash-pir/target/criterion: skipping zcash_pir_to_latex.py"
+    echo "Zcash numbers: stored run in results/server/"
   fi
 
-  if [ -f scripts/latency.tex ] || [ "$dry" = 1 ]; then
-    run "$py" scripts/plots/gen_plot_data.py
-  else
-    echo "no scripts/latency.tex: skipping scripts/plots/gen_plot_data.py"
-  fi
-
+  run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables"
+  run "$py" scripts/database_to_csv.py ${database[@]+"${database[@]}"}
   run "$py" scripts/e2e_to_csv.py
   done_parts+=(tables)
 fi
 
+if wanted check; then
+  section "check: the paper's numbers"
+  check=(python3 scripts/check_claims.py --tolerance "$tolerance")
+  # shellcheck disable=SC2206
+  [ -n "$heights" ] && [ "$fresh_pir" = 1 ] && check+=(--heights $heights)
+  if run "${check[@]}"; then done_parts+=(check); else failed+=(check); fi
+fi
+
+if wanted figures; then
+  section "figures"
+  if [ "$dry" = 0 ] && ! command -v latexmk >/dev/null 2>&1; then
+    echo "latexmk not found: skipping (the plot data is in scripts/plots/data/)"
+  else
+    run -C "$ROOT/scripts" latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
+    echo "figures: scripts/plots/build/figures.pdf"
+    done_parts+=(figures)
+  fi
+fi
+
 printf '\nDone: %s\n' "${done_parts[*]:-nothing}"
+if [ ${#failed[@]} -gt 0 ]; then
+  printf 'Failed: %s\n' "${failed[*]}"
+  exit 1
+fi

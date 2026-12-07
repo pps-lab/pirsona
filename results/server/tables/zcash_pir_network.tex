@@ -1,0 +1,17 @@
+\begin{figure}
+    \centering
+    \begin{tabular}{l | c c c c}
+        $h$& 19 & 20 & 22 & 24 \\
+        \hline
+        Tier 0 Broadcast (MB) & 0.39 & 0.79 & 1.6 & 3.1 \\
+        PIR Query (MB) & 1.6 & 1.6 & 1.7 & 1.8 \\
+        PIR Response (MB) & 0.049 & 0.049 & 0.098 & 0.17 \\
+        \hline
+        Steady State (MB) & 1.7 & 1.7 & 1.8 & 2.0 \\
+        Cold Start (MB) & 2.0 & 2.5 & 3.4 & 5.2 \\
+        \hline
+        Tier Split & 12+7 & 13+7 & 14+8 & 15+9 \\
+    \end{tabular}
+    \caption{Communication of the Zcash nullifier-PIR architecture. The query is dominated by the CDKS packing key, which is re-sent on every request because the scheme keeps no client state between queries; steady-state cost is therefore almost flat in the tree height. Tier 0 is cacheable and counted only in cold start.}
+    \label{fig:zcash-pir-network}
+\end{figure}

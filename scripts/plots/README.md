@@ -41,12 +41,22 @@ scale is logarithmic.
 
 ## Regenerating
 
-From the paper root, after a new benchmark run:
+From the root of this repository:
 
 ```sh
-make plots                                    # uses ../zk-passkeys/AWS Benchmarks
-make plots BENCHMARKS=/path/to/AWS\ Benchmarks
+make data       # scripts/plots/data/ from results/server/tables, results/ and e2e/results
+make figures    # scripts/plots/build/figures.pdf: every figure and table below, standalone
+make claims     # the numbers the paper states, checked against the data
 ```
+
+`make data` reads the stored server tables. After a fresh benchmark run the tables are in
+`scripts/` and `zcash-pir/scripts/`; `scripts/run_all.sh` picks those up by itself, and by
+hand it is `make data TABLES=scripts ZCASH_TABLES=zcash-pir/scripts DATABASE="--criterion-dir target/criterion"`.
+
+`figures.tex` is a small standalone document that loads the same packages as the paper,
+`plotstyle.tex` and every figure and table source in this folder. The sources are the ones the
+paper `\input`s (paths are relative to `scripts/` here and to the paper's root there), so the
+PDF shows what the paper shows; citations and references into the paper's text stay unresolved.
 
 `gen_plot_data.py` parses the generated LaTeX tables (not the raw Criterion
 JSON) so that the figures and the breakdown tables in the paper always report
@@ -131,6 +141,14 @@ in `results/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so
 no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
 be added the same way with `proofMs`, and fill `Combined proof`.
 
+## Two proof systems
+
+The paper reports Vega in the evaluation and the Noir circuits in the appendix. One call of
+`gen_plot_data.py` (with the default `--prover vega`) writes both: `data/zk-table.tex` and
+`data/zk-results.csv` for Vega, `data/zk-table-noir.tex` and `data/zk-results-noir.csv` for
+Noir. The latency figure and the proof size in `data/system-network.csv` use the proof system
+named by `--prover`.
+
 ## The ZK table
 
 `table-zk.tex` is split in two on purpose: `gen_plot_data.py` writes only the
@@ -151,7 +169,16 @@ present.
 
 | File | Purpose |
 | --- | --- |
-| `gen_plot_data.py` | Benchmark tables → CSV |
+| `gen_plot_data.py` | Benchmark tables and client results → CSV and table bodies |
+| `../database_to_csv.py` | Criterion output of the `database` benchmark → `data/database-maintenance.csv` |
+| `../e2e_to_csv.py` | End-to-end results → `data/e2e-*.csv`, `data/e2e-numbers.tex` |
+| `figures.tex` | Standalone document with every figure and table (`make figures`) |
+| `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
+| `data/e2e-constrained.csv` | Its data, in seconds |
+| `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
+| `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex`, values in `data/zk-results-noir.csv` |
+| `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
+| `figure-zcash-insertion.tex`, `figure-zcash-latency.tex` | The Zcash comparison; data in `data/zcash-insertion.csv`, `data/zcash-latency.csv` |
 | `data/system-latency.csv` | Per-phase authentication latency, seconds |
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
