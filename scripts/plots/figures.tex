@@ -1,0 +1,29 @@
+% Every generated figure and table of the evaluation, as one standalone document.
+% Build from the repository root with `make figures` (scripts/plots/build/figures.pdf); the
+% sources use paths relative to scripts/, as they do relative to the paper's root.
+% Citations and cross-references into the paper's text stay unresolved here.
+\documentclass[10pt,twocolumn]{article}
+\usepackage[letterpaper, margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{xspace}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, decorations.pathreplacing, matrix, patterns, fit}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\usepackage[capitalise]{cleveref}
+\newcommand{\oursystem}{Pirsona\xspace}
+\newcommand{\gls}[1]{\MakeUppercase{#1}}  % the paper's glossary entries (PIR, ...)
+\input{plots/plotstyle}
+\input{plots/data/e2e-numbers}
+\begin{document}
+\input{plots/figure-system-latency}
+\input{plots/figure-e2e-constrained}
+\input{plots/table-zk}
+\input{plots/figure-zcash-insertion}
+\input{plots/figure-zcash-latency}
+\input{plots/figure-system-network}
+\input{plots/table-zk-noir}
+\end{document}

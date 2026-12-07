@@ -1,0 +1,7 @@
+# The Rust version every crate in this repository is built with (the root crate, zcash-pir,
+# vega/ and e2e/pir), and the wasm target of the browser builds. rustup installs it on the
+# first cargo call.
+[toolchain]
+channel = "1.99.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

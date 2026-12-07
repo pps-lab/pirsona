@@ -13,6 +13,14 @@ node_modules/
 *.out
 *.tex
 !/scripts/plots/*.tex
+!/scripts/plots/data/*.tex
+!/results/server/tables/*.tex
+/scripts/plots/build/
+/results/machine-info.json
+# Tables a benchmark run writes; the ones the paper uses are stored in results/server/tables
+/scripts/latency.tex
+/scripts/network.tex
+/scripts/mutations.tex
 /venv
 profile.json.gz
 

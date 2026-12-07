@@ -105,12 +105,33 @@ but no network distance. To measure through a relay elsewhere, put this machine'
 (`/ohttp/gateway`) behind it and pass `--relay-url`; `run-local.js` prints the secret the relay
 must send in `X-Relay-Secret`.
 
-### All four configurations, and the CSV files
+### All four configurations, the figure and the numbers for the text
 
-`../scripts/run_all.sh --only e2e,tables` (from the repository root: `scripts/run_all.sh`) builds,
-runs the unshaped and `rebuttal` profiles both direct and through the relay, and then runs
-`scripts/e2e_to_csv.py`, which turns `results/*.json` and the user-study runs into
-`scripts/plots/data/e2e-latency.csv`, `e2e-requests.csv` and `user-study.csv`.
+From the repository root, `scripts/run_all.sh --only e2e,tables,figures` builds, runs the
+unshaped and `rebuttal` profiles both direct and through the relay, and post-processes the
+results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
+
+| File | Content |
+|---|---|
+| `e2e-latency.csv` | One row per profile and transport: the median of every stage, bytes sent and received |
+| `e2e-requests.csv` | One row per profile, transport and request: median time and bytes |
+| `e2e-constrained.csv` | The constrained link (10 Mbit/s, 100 ms), in seconds: the data of `scripts/plots/figure-e2e-constrained.tex` |
+| `e2e-numbers.tex` | One LaTeX macro per reported number (`\eeUnshapedRelayTotal`, …), for the text; the unshaped runs are reported this way and have no figure |
+
+**User interaction.** The benchmark's software passkey answers at once, so a measured run does
+everything after the tap: it generates the Spiral parameters, uploads them, runs the two PIR
+rounds, proves and submits. The parameters do not depend on the query, so a deployment prepares
+and uploads them while the user is busy with the authenticator. That overlap is added in
+post-processing, not measured: for an interaction of 10.6 s (the mean WebAuthn ceremony in
+Whalen et al., the paper's interaction time), the time left after the user confirms is
+
+    tap-to-verified − min(10.6 s, time from the tap to the end of the parameter upload)
+
+per run, then the median (`after_interaction_ms`; `--interaction-ms` changes the 10.6 s). To
+measure the overlap instead, give the software passkey a delay with `--prompt-ms`.
+
+Every result file records where it was measured in `environment`: date, commit, browser and
+Node versions, operating system, CPU, cores and memory.
 
 ## Raw metrics
 

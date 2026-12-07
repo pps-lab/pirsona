@@ -19,7 +19,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const { start, option } = require('./run-local');
 const { PROFILES, linkFromArgs, describe } = require('./link-shaper');
 
@@ -123,6 +123,20 @@ function summarize(result) {
   };
 }
 
+// Where and with what the measurement was taken, stored with the results.
+function environment(browser) {
+  let commit = null;
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch (_) { /* not a checkout */ }
+  const cpus = os.cpus();
+  return {
+    date: new Date().toISOString(), commit, browser, node: process.version,
+    os: `${os.type()} ${os.release()}`, arch: os.arch(),
+    cpu: cpus[0]?.model || null, cores: cpus.length, memoryGB: Math.round(os.totalmem() / 2 ** 30),
+  };
+}
+
 const cleanup = [];
 
 async function main() {
@@ -146,7 +160,11 @@ async function main() {
       ...(flag('headful') ? [] : ['--headless=new']),
       '--remote-debugging-port=0', `--user-data-dir=${profileDir}`,
       '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank',
+      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+      // Chrome refuses to start its sandbox as root, which is how a container runs it.
+      ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []),
+      ...(process.env.CHROME_FLAGS ? process.env.CHROME_FLAGS.split(/\s+/).filter(Boolean) : []),
+      'about:blank',
     ], { stdio: 'ignore' });
     cleanup.push(() => chrome.kill());
     const portFile = path.join(profileDir, 'DevToolsActivePort');
@@ -156,6 +174,7 @@ async function main() {
     }
     const [port, browserPath] = fs.readFileSync(portFile, 'utf8').trim().split('\n');
     const cdp = await connect(`ws://127.0.0.1:${port}${browserPath}`);
+    const browser = await cdp.send('Browser.getVersion').catch(() => ({}));
 
     let finish;
     const done = new Promise((resolve, reject) => { finish = { resolve, reject }; });
@@ -212,6 +231,7 @@ async function main() {
 
     const output = {
       profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
+      environment: environment(browser.product || null),
       summary: summarize(result),
       ...result,
     };

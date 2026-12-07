@@ -35,14 +35,98 @@ End-to-end deployment:
 - [results/user-study](./results/user-study/) The per-run measurements of the user study (App Clip presence checks on participants' phones) and the script that derives the constrained-link figures from them.
 
 Utilities: 
-- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables we use in our paper, and [run_all.sh](./scripts/run_all.sh), which runs every benchmark below in order
-- [results](./results/) Recorded results that the tables are built from: client-device proving times (Apple M5 Pro, iPhone 17 Pro), native Vega timings and the user study
+- [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables and figures we use in our paper, [run_all.sh](./scripts/run_all.sh), which runs every benchmark below in order, and [check_claims.py](./scripts/check_claims.py), which checks the results against the paper
+- [results](./results/) Recorded results that the tables are built from: the server runs ([results/server](./results/server/README.md)), client-device proving times (Apple M5 Pro, iPhone 17 Pro), native Vega timings and the user study
+- [CLAIMS.md](./CLAIMS.md) Every number the paper states, where it comes from and how to check it
+
+## Evaluating the artifact
+
+There are three ways to evaluate the artifact, from a quick check on a laptop to the full reproduction on the paper's server. Each is one command; all three end by checking the results against the numbers in the paper and building the figures.
+
+| Tier | Command | Machine | Time | What it runs |
+|---|---|---|---|---|
+| Quick | `make quick` | Any laptop (no AVX512 needed) | about 5 minutes once built; the first build compiles the Rust and wasm code and takes longer | Builds everything, runs the tests, 2 presence checks per end-to-end configuration, the native Vega proofs; PIR and Zcash numbers come from the stored server runs |
+| Reduced | `make reduced` | x86-64 with AVX512, 32 GB RAM (our estimate, scaled from the measured peak at height 28) | a few hours | Everything, with the PIR, database and Zcash sweeps at tree heights 20 and 22 |
+| Full | `make full` | AWS c8i.96xlarge (384 vCPU, 512 GB; about $18 per hour on demand) | about 8 hours | Everything at heights 20 to 28 |
+
+`make` targets call [scripts/run_all.sh](./scripts/run_all.sh); `scripts/run_all.sh --help` lists its parts and options (`--only`, `--skip`, `--heights`, `--threads`, `--dry-run`).
+
+### What a run prints
+
+1. **Preflight.** The machine and tool versions, with a warning for anything that differs from the pinned environment (no AVX512, less memory than the chosen heights need, another Noir version) and an error for a missing tool. The same information is written to `results/machine-info.json`.
+2. **The benchmarks and tests**, part by part.
+3. **The claims check.** One line per number the paper states: `PASS`, `FAIL` or `PENDING` (no data), then a summary such as `63 passed, 0 failed, 2 pending`. A run exits with a non-zero status if a claim fails.
+4. **The figures**, in `scripts/plots/build/figures.pdf` (needs `latexmk`; skipped without it).
+
+A run overwrites the result files that are checked in (`results/native_vega_results.json`, `e2e/results/*.json`, `scripts/plots/data/*`), so `git diff` shows how your numbers differ from ours.
+
+### Claims
+
+[CLAIMS.md](./CLAIMS.md) lists every number the paper's evaluation states, with the place it is stated, the value in this repository and the part that produces it. [scripts/check_claims.py](./scripts/check_claims.py) checks them:
+
+```bash
+make claims                   # strict: the stored results round to the paper's numbers
+make claims TOLERANCE=0.25    # after a re-run: timings within 25%
+```
+
+What to expect per tier:
+
+- **Stored results, no run:** all claims pass strictly, except two rescaling cells (heights 26 and 28) whose measurements are not in the repository yet and are reported as pending.
+- **Quick:** the PIR, database, Zcash and client-device claims are checked against the stored runs and pass. **Known difference:** the stored Vega results and the paper's proof table were measured with an earlier version of the Vega circuit (`vega` at `b480cdf`). The pinned version (`b6533a3`, the one the deployment uses, which accepts a longer `clientDataJSON`) has a signature proof of 84.4 KB instead of 79.9 KB, so a fresh Vega run reports 158 KB for both proofs and fails the two claims that depend on the proof size (`P-size`, `N-total-22`). The end-to-end and Vega claims are checked against your machine with a tolerance of 25%. The request times on the constrained link are set by the link and reproduce on any machine. Vega verification (bound: 45 ms) and the Oblivious HTTP overhead depend on your CPU.
+- **Reduced:** only the claims about heights 20 and 22 are checked. Message sizes and proof sizes are exact on any machine. Timings were measured on a c8i.96xlarge, where each request has all 384 cores; on a smaller machine expect the same ordering and scaling, not the same values, and expect timing claims to fail the 25% tolerance.
+- **Full:** on a c8i.96xlarge all claims should pass with the default tolerance. Insertion and the Zcash comparison were measured on an m8i.24xlarge ([results/server](./results/server/README.md)), so those differ by the ratio of the two machines.
+
+The proving times on the client devices (Apple M5 Pro, iPhone 17 Pro) were recorded in browsers with [browser-prover](./browser-prover/) and are in [results](./results/); the script does not re-measure them.
+
+### Figures and tables
+
+```bash
+make data       # regenerate scripts/plots/data/ from the results in the repository
+make figures    # scripts/plots/build/figures.pdf
+```
+
+| Paper | Source | Data |
+|---|---|---|
+| End-to-end latency figure | `scripts/plots/figure-system-latency.tex` | `system-latency.csv` ← server run, client-device Vega runs |
+| End-to-end deployment on a constrained link, direct and Oblivious HTTP | `scripts/plots/figure-e2e-constrained.tex` | `e2e-constrained.csv` ← `e2e/results/rebuttal-*.json` |
+| End-to-end numbers in the text, including the unshaped link | macros in `e2e-numbers.tex` | `e2e/results/*.json` |
+| Proof overhead table (Vega) | `scripts/plots/table-zk.tex` | `zk-table.tex`, `zk-results.csv` |
+| Proof overhead table (Noir, appendix) | `scripts/plots/table-zk-noir.tex` | `zk-table-noir.tex`, `zk-results-noir.csv` |
+| Network costs table | values in `system-network.csv` | server tables, Vega proof size |
+| Database maintenance table | values in `database-maintenance.csv` | server runs |
+| Zcash insertion figure | `scripts/plots/figure-zcash-insertion.tex` | `zcash-insertion.csv` |
+
+All data files are in `scripts/plots/data/`. [scripts/plots/README.md](./scripts/plots/README.md) describes how each is derived.
+
+### Environment
+
+The stored results were produced with the versions below; the repository pins what it can.
+
+| Tool | Version | Pinned by |
+|---|---|---|
+| Rust | 1.99.1 (server runs: 1.98.0), with the `wasm32-unknown-unknown` target | `rust-toolchain.toml` |
+| Node | 24 (22 or later works) | `.nvmrc` |
+| wasm-pack | 0.15.0 | `Dockerfile` |
+| Noir | 1.0.0-beta.5, with the sha256 fix under Setup | `Dockerfile` |
+| Chrome | 158 (end-to-end runs) | recorded in each result file |
+| Python | 3.9 or later; matplotlib only for the Zcash figures | `scripts/requirements.txt` |
+| TeX | `latexmk`, pgfplots, siunitx (figures only) | `Dockerfile` |
+
+A container with this toolchain:
+
+```bash
+make docker          # docker build -t pirsona-artifact .
+make docker-quick    # the quick tier inside it, on this checkout
+docker run --rm -it -v "$PWD":/artifact pirsona-artifact bash
+```
+
+Mount a clone that has not been built on the host, since `node_modules` and `target/` hold binaries for the platform that built them. The PIR benchmarks use the host's CPU and memory as they are.
 
 ## Building
 
 ### Hardware Requirements
 
-A machine with AVX512 is required to run these benchmarks. To reproduce the key figures from our paper for up to 2^28 users, you will need 512GB of RAM.
+The paper's PIR and database numbers were measured on a machine with AVX512, and 2^28 users need 512GB of RAM. The benchmarks also build and run without AVX512 (for example on Apple Silicon), with timings that are not comparable. The end-to-end, Vega and user-study parts run on a laptop.
 
 ### Setup
 
@@ -74,13 +158,13 @@ sed -i \
 
 ### Running
 
-To run every benchmark and regenerate the tables with one command, from the zk-passkeys directory run
+To run every benchmark, regenerate the tables and figures and check the claims with one command, from the zk-passkeys directory run
 
 ```bash
 ./scripts/run_all.sh
 ```
 
-It runs the parts below in order: the PIR benchmarks, the Zcash comparison, the native Vega proofs, the end-to-end measurements, the user-study check and the tables. Useful variants:
+It runs the parts below in order: the PIR benchmarks, the Zcash comparison, the native Vega proofs, the tests, the end-to-end measurements, the user-study check, the tables, the claims check and the figures. Useful variants:
 
 ```bash
 ./scripts/run_all.sh --heights "20 22" --threads 12   # smaller trees, for a machine with under 512GB of RAM
