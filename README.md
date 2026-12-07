@@ -39,7 +39,7 @@ A machine with AVX512 is required to run these benchmarks. To reproduce the key 
 ### Setup
 
 ```bash
-ssh -i "Boyan Continued Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
+ssh -i "Boyan Pirsona Testing.pem" ec2-user@ec2-18-223-32-90.us-east-2.compute.amazonaws.com
 ```
 
 Our tests require Rust, Noir (version 1.0.0-beta.5, with a bugfix for sha256), and npm. From a fresh install of Amazon Linux on an EC2 instance, the steps are:

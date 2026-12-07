@@ -13,7 +13,7 @@ use zk_passkeys::keyword_pir::{Credential, CredentialId, CuckooHashTable, Public
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
 const MUTATION_TEST_RANGE: [usize; 6] = [19, 20, 22, 24, 26, 28];
 const RESCALING_SMALL_TEST_RANGE: [usize; 3] = [20, 22, 24];
-const RESCALING_LARGE_TEST_RANGE: [usize; 2] = [26, 28];
+const RESCALING_LARGE_TEST_RANGE: [usize; 1] = [26];
 
 /// Heights to sweep, overridable so a run can be narrowed without editing.
 ///
@@ -114,7 +114,7 @@ pub fn remove_credential(c: &mut Criterion) {
 
 /// Measures the cost of rescaling to a database with the given height
 pub fn rescale_database(c: &mut Criterion, height: usize) {
-    let max_idx = 1 << (height-1);
+    let max_idx = 1 << (height);
     let mut rng = rand::rng();
 
     c.bench_function(&format!("database rescaling height {}", height), |b| {
@@ -204,7 +204,7 @@ criterion_group!(
 criterion_group!(
     name=expensive_benches;
     config = Criterion::default().sample_size(10);
-    targets = hash_table, hash_individual_insert, rescale_database_large
+    targets = rescale_database_large
 );
 
 criterion_main!(expensive_benches, mutation_benches);
