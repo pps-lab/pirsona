@@ -8,7 +8,8 @@
 # Use a clone that has not been built on the host: node_modules and target/ hold binaries for
 # the platform that built them. The PIR benchmarks use the host's CPU features (AVX512) and
 # memory as they are; give the container all cores and enough memory for the tree heights you run.
-FROM debian:bookworm-slim
+# trixie: the wasm-bindgen binaries wasm-pack downloads on arm64 need glibc 2.38 or newer.
+FROM debian:trixie-slim
 
 ARG NODE_VERSION=24.15.0
 ARG WASM_PACK_VERSION=0.15.0

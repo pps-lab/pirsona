@@ -13,7 +13,8 @@ const nodeHttp = require('http');
 
 const root = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pirsona-metrics-'));
-const PORT = 4100 + Math.floor(Math.random() * 100);
+// Not 4100-4199: fetch refuses port 4190 ("bad port").
+const PORT = 4200 + Math.floor(Math.random() * 100);
 const base = `http://localhost:${PORT}`;
 const ORIGIN = 'https://shop.example';
 const TOKEN = 'lat-test-' + crypto.randomBytes(4).toString('hex');

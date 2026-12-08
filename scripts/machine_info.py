@@ -79,6 +79,8 @@ def cpu() -> dict:
                     features = line.split(":", 1)[1].split()
         except OSError:
             pass
+        if not info["model"]:  # arm64 Linux has no "model name" line
+            info["model"] = platform.machine() or None
     info["flags"] = sorted(f for f in features if f.startswith(("avx2", "avx512")))
     info["avx512"] = any(f.startswith("avx512f") for f in features)
     return info
@@ -137,6 +139,10 @@ def check(info: dict, parts: list[str], heights: list[int], fresh_tables: bool) 
     node = tools.get("node")
     if "node" in needed and node and int(node.split(".")[0]) < MIN_NODE:
         errors.append(f"node is {node}; {MIN_NODE} or later is needed")
+    if ("linuxkit" in info["os"] and info["arch"] in ("aarch64", "arm64") and not os.environ.get("RAYON_NUM_THREADS")
+            and {"pir", "zcash", "vega"} & set(parts)):
+        warnings.append("Docker Desktop on Apple silicon presents performance and efficiency cores alike: pass --threads with the "
+                        "number of performance cores (sysctl -n hw.perflevel0.physicalcpu on the host), or the timings are 2-4x slower")
     if {"pir", "zcash"} & set(parts):
         if not info["cpu"]["avx512"]:
             warnings.append("no AVX512: the PIR benchmarks run, but their timings are not comparable with the paper's (c8i.96xlarge)")

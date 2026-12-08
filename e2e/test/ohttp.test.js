@@ -14,7 +14,8 @@ const { spawn } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pirsona-ohttp-'));
-const PORT = 4100 + Math.floor(Math.random() * 100);
+// Not 4100-4199: fetch refuses port 4190 ("bad port").
+const PORT = 4200 + Math.floor(Math.random() * 100);
 const PIR_PORT = 5100 + Math.floor(Math.random() * 100);
 const base = `http://localhost:${PORT}`;
 const RELAY_SECRET = 'test-relay-secret';

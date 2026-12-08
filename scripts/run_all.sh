@@ -134,7 +134,7 @@ selected=()
 for p in $ALL_PARTS; do wanted "$p" && selected+=("$p"); done
 [ ${#selected[@]} -gt 0 ] || { echo "no parts selected" >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 is needed" >&2; exit 1; }
-preflight=(python3 scripts/machine_info.py --out results/machine-info.json --check "${selected[@]}")
+preflight=(env ${rayon[@]+"${rayon[@]}"} python3 scripts/machine_info.py --out results/machine-info.json --check "${selected[@]}")
 # shellcheck disable=SC2206  # $heights is a list
 [ -n "$heights" ] && preflight+=(--heights $heights)
 [ "$fresh_pir" = 1 ] && [ "$noir" = 1 ] && preflight+=(--fresh-tables)

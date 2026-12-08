@@ -120,7 +120,7 @@ make docker-quick    # the quick tier inside it, on this checkout
 docker run --rm -it -v "$PWD":/artifact pirsona-artifact bash
 ```
 
-Mount a clone that has not been built on the host, since `node_modules` and `target/` hold binaries for the platform that built them. The PIR benchmarks use the host's CPU and memory as they are.
+Mount a clone that has not been built on the host, since `node_modules` and `target/` hold binaries for the platform that built them. The PIR benchmarks use the host's CPU and memory as they are. The first run compiles the three WebAssembly packages, which takes about 20 minutes. On Apple silicon, Docker Desktop presents performance and efficiency cores alike, and proofs run 2 to 4 times slower when their threads land on efficiency cores. `make docker-quick` therefore passes `--threads` with the number of performance cores; when you call `docker run` yourself, add `--threads $(sysctl -n hw.perflevel0.physicalcpu)` to the `run_all.sh` arguments. The preflight warns when this is missing.
 
 ## Building
 
