@@ -53,8 +53,12 @@ figures: data
 docker:
 	docker build -t pirsona-artifact .
 
+# Docker Desktop on Apple silicon presents performance and efficiency cores alike, and threads
+# that land on efficiency cores slow the proofs down 2-4x: use the performance cores only.
+DOCKER_THREADS ?= $(shell sysctl -n hw.perflevel0.physicalcpu 2>/dev/null)
+
 docker-quick: docker
-	docker run --rm -v "$(CURDIR)":/artifact pirsona-artifact scripts/run_all.sh --quick
+	docker run --rm -v "$(CURDIR)":/artifact pirsona-artifact scripts/run_all.sh --quick $(if $(DOCKER_THREADS),--threads $(DOCKER_THREADS))
 
 clean:
 	rm -rf scripts/plots/build

@@ -13,7 +13,8 @@ const express = require('express');
 
 const root = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pirsona-pir-sync-'));
-const PORT = 4100 + Math.floor(Math.random() * 100);
+// Not 4100-4199: fetch refuses port 4190 ("bad port").
+const PORT = 4200 + Math.floor(Math.random() * 100);
 const PIR_PORT = PORT + 100;
 const base = `http://localhost:${PORT}`;
 const TOKEN = `pir_${crypto.randomBytes(12).toString('hex')}`;
