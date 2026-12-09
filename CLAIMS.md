@@ -46,6 +46,16 @@ Sources per part:
 | L-28 | Latency of a presence check at 2^28 credentials | §Evaluation, End-to-End Latency; latency figure | 4.2 s | 4.168 s | timing | pir |
 | L-below-2s | Latency stays below two seconds up to 2^24 credentials | §Evaluation, End-to-End Latency | ≤ 2 s | 1.534 s | timing | pir |
 | L-sig-hidden | From 2^22 on, the signature proof finishes before the Merkle-path PIR | §Evaluation, End-to-End Latency | holds | yes | exact | pir |
+| K-20 | Latency at 2^20 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 7.5 s | 7.499 s | timing | pir |
+| K-22 | Latency at 2^22 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 8.6 s | 8.641 s | timing | pir |
+| K-24 | Latency at 2^24 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 9.2 s | 9.18 s | timing | pir |
+| K-26 | Latency at 2^26 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 10.6 s | 10.57 s | timing | pir |
+| K-28 | Latency at 2^28 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 12.6 s | 12.64 s | timing | pir |
+| K-sig-hidden | The phone's signature proof finishes before the Merkle-path PIR round | §Evaluation, End-to-End Latency; latency figure on the link | holds | yes | exact | pir |
+| K-link-model | Link model (bytes over the link plus one round trip) against the transfers measured through the relay at 2^20 | §Evaluation, End-to-End Latency; latency figure on the link | ≤ 5 % | 3.765 % | timing | derived |
+| K-with-interaction-20 | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^20 | §Evaluation, End-to-End Latency; interaction timeline | 12.3 s | 12.33 s | timing | derived |
+| K-with-interaction | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^28 | §Evaluation, End-to-End Latency | 16.2 s | 16.22 s | timing | derived |
+| K-vs-captcha | On the link, faster than an hCaptcha (24.5 s) at 2^28 | §Evaluation, End-to-End Latency | 34 % | 33.8 % | timing | derived |
 | N-params-20 | Spiral public parameters at 2^20 | Table: network costs | 6.8 MB | 6.8 MB | exact | pir |
 | N-total-20 | Total communication at 2^20 | Table: network costs | 7.7 MB | 7.699 MB | exact | pir |
 | N-params-22 | Spiral public parameters at 2^22 | Table: network costs | 7.8 MB | 7.8 MB | exact | pir |

@@ -1,16 +1,14 @@
-% End-to-end presence check on a constrained link, direct and through the Oblivious HTTP relay.
+% End-to-end presence check on a constrained link, direct and through the Oblivious HTTP relay:
+% the time on the link and the rest of the check.
 % Data: plots/data/e2e-constrained.csv (seconds, medians), written by scripts/e2e_to_csv.py from
 % e2e/results/rebuttal-{direct,relay}.json: 10 Mbit/s in each direction, 100 ms round trip,
-% 2^20 credentials.
+% 2^20 credentials. "transfer" is the parameter upload as measured plus, for the PIR requests
+% and the proof, their bytes over the link and half a round trip each way; "compute" is the
+% rest of tap to verified.
 \pgfplotstableread[col sep=comma,
   columns/transport/.style={string type},
   columns/label/.style={string type}]%
   {plots/data/e2e-constrained.csv}\eeconstrained
-
-% The preparation (parameter generation and upload) of the first row, for the bracket.
-\evalcell{0}{setup}{\eeconstrained}{eesetup}
-\evalcell{0}{upload}{\eeconstrained}{eeupload}
-\pgfmathsetmacro{\eeprepare}{\eesetup+\eeupload}
 
 \begin{figure}[t]
   \centering
@@ -18,60 +16,37 @@
     \begin{axis}[
       evalplot,
       xbar stacked,
-      height=3.8cm, width=0.86\linewidth,
+      height=3.2cm, width=0.86\linewidth,
       bar width=10pt,
       y dir=reverse,
-      ymin=-1.2, ymax=1.5,
+      ymin=-0.6, ymax=1.6,
       ytick={0,1},
       yticklabels from table={\eeconstrained}{label},
       ymajorgrids=false, yminorgrids=false, minor y tick num=0,
-      xmin=0, xmax=14,
+      xmin=0, xmax=12,
       xtick={0,2,4,6,8,10,12},
       xmajorgrids, xminorgrids, minor x tick num=1,
       enlarge x limits=false, enlarge y limits=false,
-      xlabel={Time after the user confirms (\si{\second})},
+      xlabel={Latency (\si{\second})},
       xlabel style={yshift=0pt},
-      legend columns=3,
+      legend columns=2,
       legend image code/.code={\draw[#1] (0cm,-0.07cm) rectangle (0.23cm,0.13cm);},
     ]
-      \addplot[evalbar, fill=plotsetup] table[x=setup, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Param.\ generation}
-      \addplot[evalbar, fill=plotsetup!45] table[x=upload, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Param.\ upload}
-      \addplot[evalbar, fill=plotkpir] table[x=round1, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Keyword PIR}
-      \addplot[evalbar, fill=plottree] table[x=round2, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Merkle-path PIR}
-      \addplot[evalbar, fill=plotsig] table[x=prove, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Proof}
-      \addplot[evalbar, fill=plotver] table[x=submit, y expr=\coordindex]{\eeconstrained};
-      \addlegendentry{Verification}
-      % Session and challenge requests and client bookkeeping; too small to label.
-      \addplot[evalbar, fill=black!20, forget plot] table[x=other, y expr=\coordindex]{\eeconstrained};
+      \addplot[evalbar, fill=plotkpir] table[x=compute, y expr=\coordindex]{\eeconstrained};
+      \addlegendentry{Computation}
+      \addplot[evalbar, evalnet] table[x=transfer, y expr=\coordindex]{\eeconstrained};
+      \addlegendentry{Data transfer}
 
-      % Totals: tap to verified, and in parentheses what is left once the preparation
-      % overlaps the user's interaction with the authenticator.
       \pgfplotstableforeachcolumnelement{total}\of\eeconstrained\as\eetotal{%
-        \evalcell{\pgfplotstablerow}{after_interaction}{\eeconstrained}{eeafter}%
         \edef\eelabel{%
           \noexpand\node[font=\noexpand\scriptsize, anchor=west, inner sep=2pt]
             at (axis cs:\eetotal,\pgfplotstablerow)
-            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eetotal}
-             (\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eeafter})};
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eetotal}};
         }%
         \eelabel
       }%
-
-      % The part a deployment moves under the interaction.
-      \edef\eebracket{%
-        \noexpand\draw[black!75, line width=0.5pt, |-|]
-          (axis cs:0,-0.62) -- (axis cs:\eeprepare,-0.62)
-          node[midway, above=0.5pt, font=\noexpand\scriptsize, inner sep=1pt, text=black!75]
-          {can overlap the interaction};
-      }%
-      \eebracket
     \end{axis}
   \end{tikzpicture}
-  \caption{End-to-end latency of a presence check in the deployed system for $2^{20}$ credentials on a constrained link (\SI{10}{Mbit\per\second} in each direction, \SI{100}{\milli\second} round trip), sending requests directly and through an Oblivious HTTP relay. Bars show the time from the user's confirmation with no interaction delay; the Spiral parameters do not depend on the query, so a deployment generates and uploads them while the user interacts with the authenticator. The value in parentheses is the time that remains after an interaction of \SI{\interactiontime}{\second}.}
+  \caption{\evalnewcaption{End-to-end latency of a presence check in the deployed system for $2^{20}$ credentials on a constrained link, sending requests directly and through an Oblivious HTTP relay.}}
   \label{fig:e2e:constrained}
 \end{figure}

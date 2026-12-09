@@ -76,6 +76,7 @@ def cell(name: str, h, column: str, key: str = "h") -> float:
 
 def lat(h, col): return cell("system-latency.csv", h, col)
 def net(h, col): return cell("system-network.csv", h, col)
+def link(h, col): return cell("system-latency-link.csv", h, col)
 def zk(h, col): return cell("zk-results.csv", h, col)
 def db(h, col): return cell("database-maintenance.csv", h, col)
 def zcash(h, col): return cell("zcash-insertion.csv", h, col)
@@ -103,6 +104,35 @@ def network_seconds(h: int = 28) -> float:
 
 def total_with_interaction(h: int = 28) -> float:
     return INTERACTION_S + lat(h, "total") + network_seconds(h)
+
+
+def link_with_interaction(h: int = 28) -> float:
+    """Latency figure on the constrained link: start of the interaction to the verified proof,
+    with the parameter generation and upload overlapping the interaction."""
+    prepare = link(h, "pubparams") + link(h, "upload")
+    return max(INTERACTION_S, prepare) + link(h, "total") - prepare
+
+
+def link_model_error() -> float:
+    """Largest relative difference, at 2^20, between the link model of the latency figure on the
+    constrained link and the transfers measured through the relay: the parameter upload, and the
+    two PIR requests without the server's compute time (Server-Timing)."""
+    import json
+    import statistics
+
+    path = ROOT / "e2e" / "results" / "rebuttal-relay.json"
+    if not path.is_file():
+        raise Missing("e2e/results/rebuttal-relay.json not recorded")
+    runs = json.loads(path.read_text())["runs"]
+
+    def measured(route: str) -> float:
+        xs = [q["totalMs"] - q.get("serverMs", 0) for r in runs if r.get("ok") for q in r["requests"] if q["path"] == route]
+        if not xs:
+            raise Missing(f"no {route} requests in {path.name}")
+        return statistics.median(xs) / 1000
+
+    pairs = (("/v1/pir/params", link(20, "upload")), ("/v1/pir/lookup", link(20, "net_kpir")), ("/v1/pir/path", link(20, "net_treepir")))
+    return max(abs(model - measured(route)) / measured(route) for route, model in pairs)
 
 
 # ---- expectations -----------------------------------------------------------------------
@@ -177,6 +207,26 @@ claim("L-below-2s", "pir", [20, 22, 24], True, "§Evaluation, End-to-End Latency
 claim("L-sig-hidden", "pir", [22, 24, 26, 28], False, "§Evaluation, End-to-End Latency",
       "From 2^22 on, the signature proof finishes before the Merkle-path PIR", "",
       lambda: all(lat(h, "treepir") >= lat(h, "sig_proof") for h in (22, 24, 26, 28)), true())
+
+# End-to-end latency on a constrained link (Figure "system latency, link"): server PIR, proofs on
+# the iPhone, and every request through the Oblivious HTTP relay on 10 Mbit/s with 100 ms round trips.
+for h, s in ((20, 7.5), (22, 8.6), (24, 9.2), (26, 10.6), (28, 12.6)):
+    claim(f"K-{h}", "pir", [h], True, "§Evaluation, End-to-End Latency; latency figure on the link",
+          f"Latency at 2^{h} credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs", "s", lambda h=h: link(h, "total"), eq(s, 0.1))
+claim("K-sig-hidden", "pir", [20, 22, 24, 26, 28], False, "§Evaluation, End-to-End Latency; latency figure on the link",
+      "The phone's signature proof finishes before the Merkle-path PIR round", "",
+      lambda: all(link(h, "treepir") + link(h, "net_treepir") >= link(h, "sig_proof") for h in (20, 22, 24, 26, 28)), true())
+claim("K-link-model", "derived", [20], True, "§Evaluation, End-to-End Latency; latency figure on the link",
+      "Link model (bytes over the link plus one round trip) against the transfers measured through the relay at 2^20", "%",
+      lambda: 100 * link_model_error(), le(5))
+claim("K-with-interaction-20", "derived", [20], True, "§Evaluation, End-to-End Latency; interaction timeline",
+      f"On the link, interaction ({INTERACTION_S} s) overlapping the parameter upload, then the check, at 2^20", "s",
+      lambda: link_with_interaction(20), eq(12.3, 0.1))
+claim("K-with-interaction", "derived", [28], True, "§Evaluation, End-to-End Latency",
+      f"On the link, interaction ({INTERACTION_S} s) overlapping the parameter upload, then the check, at 2^28", "s",
+      lambda: link_with_interaction(28), eq(16.2, 0.1))
+claim("K-vs-captcha", "derived", [28], True, "§Evaluation, End-to-End Latency",
+      f"On the link, faster than an hCaptcha ({CAPTCHA_S} s) at 2^28", "%", lambda: 100 * (1 - link_with_interaction(28) / CAPTCHA_S), eq(34, 1))
 
 # Communication (Table "network costs").
 for h, params, total in ((20, 6.8, 7.7), (22, 7.8, 8.7), (24, 7.9, 8.9), (26, 8.1, 9.6), (28, 8.3, 9.9)):

@@ -88,6 +88,16 @@ FIELD_ALIASES = {
 
 HEIGHTS = (20, 22, 24, 26, 28)
 
+# The constrained link of the latency figure: 10 Mbit/s in each direction and a 100 ms round
+# trip, the link of the end-to-end measurements (e2e/scripts/bench.js --profile rebuttal).
+# Each request costs its bytes over the link plus one round trip; the requests go through the
+# Oblivious HTTP relay, whose encapsulation overhead is taken from those measurements.
+LINK_MBIT = 10.0
+LINK_RTT_S = 0.100
+DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
+# The requests of a presence check whose bytes scale with the tree, by their e2e path.
+E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
+
 # (csv column, row label in latency.tex).  Latencies are milliseconds.
 LATENCY_ROWS = (
     ("pubparams", "Public Parameter Generation (ms)"),
@@ -363,15 +373,6 @@ ZCASH_INSERTION_ROWS = (
     ("pirsona_insert", r"\oursystem Insertion (ms)", 1.0, compact_ms),
 )
 
-# The same, for zcash_pir_latency.tex. These are the steady-state online
-# totals: the per-client one-off each design pays before its first query --
-# our Spiral public parameters, their cached Tier 0 payload -- is excluded on
-# both sides, so neither is flattered.
-ZCASH_LATENCY_ROWS = (
-    ("zcash_latency", "Zcash Online Total (ms)", 1.0, compact_ms),
-    ("pirsona_latency", r"\oursystem Online Total (ms)", 1.0, compact_ms),
-)
-
 
 def table_value(value: Optional[float]) -> str:
     """Milliseconds for the ZK table: whole numbers above 100, else one decimal.
@@ -394,18 +395,53 @@ def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]
     print(f"Wrote {path.relative_to(PAPER_ROOT)}")
 
 
+def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
+    """Relative byte overhead of the Oblivious HTTP relay on the PIR and proof requests,
+    from the end-to-end runs through the relay and direct (0 if they are missing)."""
+    sums = {}
+    for transport in ("relay", "direct"):
+        path = e2e_results / f"{profile}-{transport}.json"
+        if not path.is_file():
+            print(f"  no {path.name}; the latency figure's link model assumes no relay overhead")
+            return 0.0
+        requests = json.loads(path.read_text(encoding="utf-8"))["summary"]["requests"]
+        sums[transport] = sum(requests[r]["bytesUp"] + requests[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in requests)
+    return sums["relay"] / sums["direct"] - 1
+
+
+def transfer_s(megabytes: float, link_mbit: float, rtt_s: float, overhead: float) -> float:
+    """One request on the constrained link: its bytes (up and down) plus a round trip."""
+    return megabytes * (1 + overhead) * 8 / link_mbit + rtt_s
+
+
 def build_latency(
     benchmarks: Path,
     out_dir: Path,
     runs: dict[int, dict],
     fallback: str,
     verify_ms: dict[int, float],
+    proof_kb: Optional[dict[int, float]] = None,
+    link_mbit: Optional[float] = None,
+    rtt_s: float = LINK_RTT_S,
+    overhead: float = 0.0,
 ) -> None:
     """Per-stage authentication latency, in seconds.
 
     ``runs`` holds the plot client's measurements, keyed by tree height, and
     ``verify_ms`` overrides the server table's verification row where measured.
+    Without ``link_mbit`` this is the computation alone (``system-latency.csv``).
+    With it, every request adds its transfer over that link (``transfer_s``), from
+    the message sizes in network.tex (the proof's from ``proof_kb`` when given),
+    written to ``system-latency-link.csv``.
     """
+    net_path = benchmarks / "network.tex"
+    net_rows = parse_table(net_path)
+    sizes = {column: list(require(net_rows, label, net_path)) for column, label in NETWORK_ROWS}
+    if proof_kb:
+        for index, height in enumerate(HEIGHTS):
+            if height in proof_kb:
+                sizes["zk_proof"][index] = proof_kb[height] / 1000
+
     path = benchmarks / "latency.tex"
     rows = parse_table(path)
     values = {
@@ -441,19 +477,37 @@ def build_latency(
             stage[column]
             for column in ("treepir_query", "treepir_eval", "treepir_extract")
         )
-        total = None
+        size = {column: sizes[column][index] for column, _ in NETWORK_ROWS}
+        net = {} if link_mbit is None else {
+            "upload": transfer_s(size["pubparams"], link_mbit, rtt_s, overhead),
+            "net_kpir": transfer_s(size["kpir_query"] + size["kpir_response"], link_mbit, rtt_s, overhead),
+            "net_treepir": transfer_s(size["treepir_query"] + size["treepir_response"], link_mbit, rtt_s, overhead),
+            "net_proof": transfer_s(size["zk_proof"], link_mbit, rtt_s, overhead),
+        }
+        if net:
+            # Each PIR request split into its two directions for the figure: the query goes out
+            # before the server computes, the response comes back after; half a round trip each.
+            for request, query, response in (("kpir", "kpir_query", "kpir_response"), ("treepir", "treepir_query", "treepir_response")):
+                net[f"net_{request}_query"] = transfer_s(size[query], link_mbit, rtt_s / 2, overhead)
+                net[f"net_{request}_response"] = transfer_s(size[response], link_mbit, rtt_s / 2, overhead)
+        compute_total = total = None
         if kpir is not None and treepir is not None and stage["sig_proof"] is not None:
-            total = optional_sum(
+            # The client proves the signature statement while the server answers the
+            # Merkle-path queries, so the two overlap on the critical path.
+            compute_total = optional_sum(
+                (stage["pubparams"], kpir, max(treepir, stage["sig_proof"]), stage["acc_proof"], stage["verify"])
+            )
+            total = compute_total if not net else optional_sum(
                 (
                     stage["pubparams"],
-                    kpir,
-                    max(treepir, stage["sig_proof"]),
+                    net["upload"],
+                    kpir + net["net_kpir"],
+                    max(treepir + net["net_treepir"], stage["sig_proof"]),
                     stage["acc_proof"],
+                    net["net_proof"],
                     stage["verify"],
                 )
             )
-        # The client proves the signature statement while the server answers the
-        # Merkle-path queries, so the two overlap on the critical path.
         record: dict[str, object] = {
             "h": height,
             "label": tick_label(height),
@@ -462,16 +516,19 @@ def build_latency(
             **{column: fmt(value) for column, value in stage.items()},
             "kpir": fmt(kpir),
             "treepir": fmt(treepir),
+            **{column: fmt(value) for column, value in net.items()},
+            **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
         }
         records.append(record)
 
-    fieldnames = (
-        ["h", "label", "credentials", "prover"]
-        + [column for column, _ in LATENCY_ROWS]
-        + ["kpir", "treepir", "total"]
-    )
-    write_csv(out_dir / "system-latency.csv", fieldnames, records)
+    fieldnames = ["h", "label", "credentials", "prover"] + [column for column, _ in LATENCY_ROWS] + ["kpir", "treepir"]
+    if link_mbit is None:
+        write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
+    else:
+        fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total"]
+        write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
 
 
 def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None) -> None:
@@ -515,15 +572,6 @@ def build_zcash_insertion(tables: Path, out_dir: Path) -> None:
         tables / "zcash_pir_insertion.tex",
         ZCASH_INSERTION_ROWS,
         out_dir / "zcash-insertion.csv",
-    )
-
-
-def build_zcash_latency(tables: Path, out_dir: Path) -> None:
-    """Steady-state retrieval latency: the Zcash baseline against ours."""
-    _build_zcash_comparison(
-        tables / "zcash_pir_latency.tex",
-        ZCASH_LATENCY_ROWS,
-        out_dir / "zcash-latency.csv",
     )
 
 
@@ -803,8 +851,14 @@ def main() -> None:
     parser.add_argument(
         "--plot-device",
         default=None,
-        help="which client's proving times the latency figure uses (default: "
-             "m5-vega with --prover vega, m5 with --prover noir)",
+        help="which client's proving times the computation-only latency figure uses "
+             "(default: m5-vega with --prover vega, m5 with --prover noir)",
+    )
+    parser.add_argument(
+        "--link-device",
+        default=None,
+        help="which client's proving times the latency figure on the constrained link uses "
+             "(default: iphone-vega with --prover vega, iphone with --prover noir)",
     )
     parser.add_argument(
         "--verify-from",
@@ -847,6 +901,14 @@ def main() -> None:
              f"(default: {DEFAULT_ZCASH_TABLES})",
     )
     parser.add_argument(
+        "--e2e-results",
+        type=Path,
+        default=DEFAULT_E2E_RESULTS,
+        help="end-to-end results, for the relay's byte overhead in the latency figure's link model",
+    )
+    parser.add_argument("--link-mbit", type=float, default=LINK_MBIT, help="latency figure link bandwidth (default: %(default)s)")
+    parser.add_argument("--link-rtt-ms", type=float, default=LINK_RTT_S * 1000, help="latency figure round trip (default: %(default)s)")
+    parser.add_argument(
         "--out",
         type=Path,
         default=PAPER_ROOT / "plots" / "data",
@@ -869,25 +931,29 @@ def main() -> None:
 
     if args.plot_device is None:
         args.plot_device = "m5-vega" if args.prover == "vega" else "m5"
+    if args.link_device is None:
+        args.link_device = "iphone-vega" if args.prover == "vega" else "iphone"
     if args.zk_table is None:
         args.zk_table = args.prover
     vega_native = load_vega_native(args.vega_native.expanduser())
 
-    runs = devices.get(args.plot_device, {})
-    if devices and not runs:
-        raise SystemExit(
-            f"--plot-device {args.plot_device!r} has no runs; available: "
-            + ", ".join(sorted(devices))
-        )
-    if runs:
-        print(f"  latency figure uses '{args.plot_device}' proving times")
-        missing = [height for height in HEIGHTS if height not in runs]
-        if missing and args.device_fallback == "nearest":
-            print(
-                f"  warning: no {args.plot_device} run for h="
-                + ", ".join(map(str, missing))
-                + "; reusing the nearest measured height (marked device-est)"
-            )
+    def device_runs(name: str, option: str, figure: str) -> dict[int, dict]:
+        runs = devices.get(name, {})
+        if devices and not runs:
+            raise SystemExit(f"{option} {name!r} has no runs; available: " + ", ".join(sorted(devices)))
+        if runs:
+            print(f"  {figure} uses '{name}' proving times")
+            missing = [height for height in HEIGHTS if height not in runs]
+            if missing and args.device_fallback == "nearest":
+                print(
+                    f"  warning: no {name} run for h="
+                    + ", ".join(map(str, missing))
+                    + "; reusing the nearest measured height (marked device-est)"
+                )
+        return runs
+
+    runs = device_runs(args.plot_device, "--plot-device", "latency figure (computation)")
+    link_runs = device_runs(args.link_device, "--link-device", "latency figure (constrained link)")
 
     # The committed server benchmark measured verification with
     # UltraHonkBackend.verifyProof(), which re-derives the verification key from
@@ -912,12 +978,13 @@ def main() -> None:
         else:
             print("  no device measured verification; using the server table")
 
+    proof_kb = {height: native["proof_kb"] for height, native in vega_native.items()} if args.prover == "vega" else None
+    overhead = ohttp_overhead(args.e2e_results.expanduser())
+    print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
     build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    build_network(
-        benchmarks,
-        args.out,
-        {height: native["proof_kb"] for height, native in vega_native.items()} if args.prover == "vega" else None,
-    )
+    build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
+                  args.link_mbit, args.link_rtt_ms / 1000, overhead)
+    build_network(benchmarks, args.out, proof_kb)
     if args.zk_table == "vega":
         build_zk_table_vega(args.out, devices, vega_native)
         # The Noir proofs are reported next to it (appendix), in files of their own.
@@ -946,7 +1013,6 @@ def main() -> None:
     built_any = False
     for name, builder in (
         ("zcash_pir_insertion.tex", build_zcash_insertion),
-        ("zcash_pir_latency.tex", build_zcash_latency),
     ):
         if (zcash_tables / name).is_file():
             builder(zcash_tables.resolve(), args.out)

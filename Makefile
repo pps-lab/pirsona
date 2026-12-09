@@ -9,7 +9,7 @@ ZCASH_TABLES ?= results/server/tables
 DATABASE ?=
 TOLERANCE ?= 0
 
-.PHONY: help quick reduced full laptop data claims claims-table figures docker docker-quick clean
+.PHONY: help quick reduced full laptop data claims claims-table figures paper docker docker-quick clean
 
 help:
 	@echo "make quick      ~15 min, laptop: build, tests, short end-to-end and Vega runs, tables, claims, figures"
@@ -19,6 +19,7 @@ help:
 	@echo "make data       regenerate scripts/plots/data/ from the results in the repository"
 	@echo "make claims     check the paper's numbers against that data (TOLERANCE=0.25 after a re-run)"
 	@echo "make figures    scripts/plots/build/figures.pdf: every generated figure and table"
+	@echo "make paper      copy the plot data into the paper (PAPER=../proof-of-person-paper)"
 	@echo "make docker     build the container image with the pinned toolchain"
 	@echo "make docker-quick   run the quick tier inside it"
 
@@ -49,6 +50,12 @@ claims-table:
 figures: data
 	cd scripts && latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
 	@echo "scripts/plots/build/figures.pdf"
+
+# Copy the plot data into the paper (PAPER=../proof-of-person-paper); FIGURES=--figures also
+# replaces the figure and table sources there.
+PAPER ?= ../proof-of-person-paper
+paper:
+	scripts/export_to_paper.sh $(FIGURES) "$(PAPER)"
 
 docker:
 	docker build -t pirsona-artifact .

@@ -3,7 +3,6 @@
 
 Inputs:
   e2e/results/<profile>-<transport>.json     written by e2e/scripts/bench.js
-  results/user-study/app-clip-runs.json      the user-study runs and their constrained-link model
 
 Outputs (in scripts/plots/data/):
   e2e-latency.csv    one row per link profile and transport: the median of every stage (ms),
@@ -12,7 +11,6 @@ Outputs (in scripts/plots/data/):
   e2e-constrained.csv  the rows of the constrained link the paper's figure shows, in seconds
   e2e-numbers.tex    one LaTeX macro per reported number, for the text
   e2e-requests.csv   one row per profile, transport and request: median time and bytes
-  user-study.csv     one row per user-study run: interaction, measured and constrained-link times (ms)
 
 Interaction. The benchmark's software passkey answers at once, so the measured runs do the
 whole check after the tap: generate the Spiral parameters, upload them, two PIR rounds, the
@@ -78,6 +76,31 @@ def interaction_model(runs: list[dict], interaction_ms: float) -> dict[str, floa
     return {"prepare": median(prepare), "setup": median(setup), "after": median(after)}
 
 
+def transfers(summary: dict, link: dict) -> dict[str, float]:
+    """Time on the link of each direction of the PIR requests and of the proof, in ms: its bytes
+    over the link plus half a round trip (the model of the latency figure on the link, which
+    matches the relay's measured transfers within a few percent). Direct runs record no server
+    compute time per request, so the figure splits every round with this model."""
+    requests = summary.get("requests", {})
+    up, down, rtt = link.get("up"), link.get("down"), link.get("rtt")
+    if not (up and down and rtt is not None):
+        return {}
+
+    def ms(nbytes: float, mbit: float) -> float:
+        return nbytes * 8 / (mbit * 1e6) * 1000 + rtt / 2
+
+    out = {}
+    for name, route in (("round1", "/v1/pir/lookup"), ("round2", "/v1/pir/path")):
+        r = requests.get(route)
+        if r:
+            out[f"{name}_query"] = ms(r["bytesUp"], up)
+            out[f"{name}_response"] = ms(r["bytesDown"], down)
+    r = requests.get("/widget/:id/verify/proof")
+    if r:
+        out["submit_transfer"] = ms(r["bytesUp"], up) + ms(r["bytesDown"], down)
+    return out
+
+
 def camel(*words: str) -> str:
     return "".join(w[:1].upper() + w[1:] for w in words)
 
@@ -100,10 +123,22 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str) ->
         named = m.get("prepare", 0) + ms["round1"] + ms["round2"] + ms["prove"] + ms["submit"]
         other = max(0.0, ms["tapToVerified"] - named)
         if d["profile"] == figure_profile:
+            # Each round and the submission split into the time on the link and the rest
+            # (computation on the client and the server, verification).
+            x = transfers(s, link)
+            split = [
+                x.get("round1_query", 0), ms["round1"] - x.get("round1_query", 0) - x.get("round1_response", 0), x.get("round1_response", 0),
+                x.get("round2_query", 0), ms["round2"] - x.get("round2_query", 0) - x.get("round2_response", 0), x.get("round2_response", 0),
+                x.get("submit_transfer", 0), ms["submit"] - x.get("submit_transfer", 0),
+            ]
             figure.append(
                 [d["transport"], "Direct" if d["transport"] == "direct" else "Oblivious HTTP"]
                 + [round(v / 1000, 3) for v in (m.get("setup", 0), ms["upload"], ms["round1"], ms["round2"], ms["prove"], ms["submit"], other,
                                                 ms["tapToVerified"], m.get("after", 0))]
+                + [round(v / 1000, 3) for v in split]
+                # The whole check split into time on the link (parameter upload included) and the rest.
+                + [round(v / 1000, 3) for v in (ms["upload"] + split[0] + split[2] + split[3] + split[5] + split[6],
+                                                ms["tapToVerified"] - (ms["upload"] + split[0] + split[2] + split[3] + split[5] + split[6]))]
             )
         # TeX macro names hold letters only.
         name = "ee" + camel(*("".join(c for c in w if c.isalpha()) for w in (d["profile"], d["transport"])))
@@ -128,7 +163,9 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str) ->
     if figure:
         write(
             out / "e2e-constrained.csv",
-            ["transport", "label", "setup", "upload", "round1", "round2", "prove", "submit", "other", "total", "after_interaction"],
+            ["transport", "label", "setup", "upload", "round1", "round2", "prove", "submit", "other", "total", "after_interaction",
+             "round1_query", "round1_compute", "round1_response", "round2_query", "round2_compute", "round2_response",
+             "submit_transfer", "submit_verify", "transfer", "compute"],
             figure,
         )
     numbers = out / "e2e-numbers.tex"
@@ -143,35 +180,15 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str) ->
     write(out / "e2e-requests.csv", ["profile", "transport", "request", "per_run", "ms", "bytes_up", "bytes_down"], requests)
 
 
-def user_study(file: Path, out: Path) -> None:
-    d = json.loads(file.read_text())
-    model = {r["sessionId"]: r for r in d["perRun"]}
-    rows = []
-    for n, r in enumerate(sorted(d["runs"], key=lambda r: r["at"]), 1):
-        m = model[r["sessionId"]]
-        rows.append(
-            [n, r["device"], r["os"], int(r["outlier"]), r["uOpenMs"], r["uTapMs"], r["uFaceIdMs"], m["userMs"], r["keygenMs"], r["proveMs"],
-             r["serverVerifyMs"], r["demoMs"], m["slowNetworkMs"], m["overUserMs"], m["sequentialMs"]]
-        )
-    write(
-        out / "user-study.csv",
-        ["run", "device", "os", "outlier", "open_ms", "tap_ms", "faceid_ms", "interaction_ms", "keygen_ms", "prove_ms", "server_verify_ms",
-         "measured_ms", "constrained_ms", "constrained_over_interaction_ms", "constrained_sequential_ms"],
-        rows,
-    )
-
-
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--e2e-results", type=Path, default=ROOT / "e2e" / "results")
-    p.add_argument("--user-study", type=Path, default=ROOT / "results" / "user-study" / "app-clip-runs.json")
     p.add_argument("--out", type=Path, default=ROOT / "scripts" / "plots" / "data")
     p.add_argument("--interaction-ms", type=float, default=INTERACTION_MS,
                    help="authenticator interaction the preparation overlaps (default: %(default)s, Whalen et al.'s mean)")
     p.add_argument("--figure-profile", default="rebuttal", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
     a = p.parse_args()
     e2e(a.e2e_results, a.out, a.interaction_ms, a.figure_profile)
-    user_study(a.user_study, a.out)
 
 
 if __name__ == "__main__":

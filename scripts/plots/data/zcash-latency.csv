@@ -1,5 +1,0 @@
-h,label,credentials,zcash_latency,zcash_latency_label,pirsona_latency,pirsona_latency_label,overhead,overhead_label
-19,$2^{19}$,524288,220,220,830,830,3.77273,\num{3.8}$\times$
-20,$2^{20}$,1048576,230,230,880,880,3.82609,\num{3.8}$\times$
-22,$2^{22}$,4194304,410,410,1800,1.8k,4.39024,\num{4.4}$\times$
-24,$2^{24}$,16777216,740,740,4500,4.5k,6.08108,\num{6.1}$\times$

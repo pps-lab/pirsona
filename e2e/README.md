@@ -133,12 +133,23 @@ measure the overlap instead, give the software passkey a delay with `--prompt-ms
 Every result file records where it was measured in `environment`: date, commit, browser and
 Node versions, operating system, CPU, cores and memory.
 
+**TODO: rerun the constrained-link series interleaved, and at 2^28.** In the stored runs
+(`results/rebuttal-{direct,relay}.json`) the direct series has 0.45 s more computation than the
+relay series: parameter generation (tap to upload start) takes 1.06 s against 0.75 s, and the proof
+submission 0.58 s against 0.47 s, consistently over all runs, while the PIR rounds and the proof agree
+within 20 ms. Both stages do the same work on either path, and parameter generation happens before
+anything is sent, so the relay cannot explain it; the two series most likely ran with the machine
+in a different state. Rerun both with the runs alternating between direct and relay (or several
+short series of each, alternating) and regenerate `e2e-constrained.csv`.
+Run them at 2^28 credentials as well as 2^20: the paper's link latency figure is at 2^28,
+and this comparison so far only exists for the deployment's tree of height 20. That needs the
+services built for a height-28 tree and a machine with the memory of the benchmark box.
+
 ## Raw metrics
 
 Besides the page's own results, every client and the server record their stages in the app's
 database (`local.db`). `http://localhost:3400/metrics/local/export.ndjson` returns the rows and
-`…/demo.json?since=<ISO>&until=<ISO>` the verified runs of a time window, the two inputs of
-`../results/user-study/slow-network-latency.mjs`. `node metrics-summary.js rows.ndjson` prints
+`…/demo.json?since=<ISO>&until=<ISO>` the verified runs of a time window. `node metrics-summary.js rows.ndjson` prints
 percentile tables per client, stage and route.
 
 ## Tests
