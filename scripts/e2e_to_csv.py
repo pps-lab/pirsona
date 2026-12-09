@@ -17,7 +17,8 @@ Outputs (in scripts/plots/data/):
   e2e-segments.csv   the same rows split into the segments the latency figures stack, in
                      seconds: parameter generation and upload, each PIR round as query
                      transfer / server / response transfer, the two proof halves, the proof
-                     transfer and verification
+                     transfer and verification; net_pir_client is the part of parameter
+                     generation spent downloading the PIR client (see below)
   e2e-constrained.csv  the constrained-link rows of one device and height (the largest
                      measured, --figure-height to pick), direct and relayed, as computation
                      and data transfer: the data of figure-e2e-constrained.tex
@@ -30,6 +31,12 @@ share (building the query, decoding). It is divided between the two directions i
 to their modelled transfer times (bytes over the link plus half a round trip each), so the
 figure can draw the query before the server's work and the answer after it. Series without
 the server's time (the earlier direct runs) take both directions from that model instead.
+
+Loading the PIR client. Parameter generation runs from the tap to the start of the upload. On a
+first visit it begins by downloading the PIR client (code chunk, worker, glue and wasm, alongside
+the prover's wasm), which on a slow link takes longer than the key generation itself. That part,
+from the tap until the PIR wasm has arrived (the worker's pir_wasm_load and the wasm's resource
+timing), is net_pir_client and setup_load_ms, and e2e-constrained.csv counts it as data transfer.
 
 Interaction. The benchmark's software passkey answers at once, so the measured runs do the
 whole check after the tap. The parameters do not depend on the query, so a deployment prepares
@@ -66,7 +73,7 @@ ROUTES = {"params": "/v1/pir/params", "lookup": "/v1/pir/lookup", "path": "/v1/p
 
 NEW_LAYOUT = re.compile(r"h(\d+)-(.+)-(direct|relay)\.json$")
 SEG_COLS = ["pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_response", "net_treepir_query", "treepir",
-            "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify"]
+            "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify", "net_pir_client"]
 
 
 def shown(path: Path) -> str:
@@ -88,11 +95,20 @@ def median(xs: list[float]) -> float:
     return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
 
 
+def pir_client_arrived(run: dict) -> float | None:
+    """When the PIR client's wasm had downloaded (ms on the run's clock), from the worker's
+    pir_wasm_load (bench-e2e.ts lists it under resources: its start and the download's duration)."""
+    wasm = next((d for d in run.get("resources", []) if d.get("type") == "worker" and d["path"].endswith("/pop_pir_bg.wasm")), None)
+    return wasm["start"] + wasm["duration"] if wasm else None
+
+
 def interaction_model(runs: list[dict], interaction_ms: float) -> dict[str, float]:
     """Medians over the verified runs of: the preparation that can overlap the interaction
     (tap to end of parameter upload), its first part (tap to upload start: parameter generation),
-    and the time left after the interaction."""
-    prepare, setup, after = [], [], []
+    the part of that which loads the PIR client (tap until its wasm has downloaded: the code
+    chunk, the worker, its glue and the wasm, all over the link on a first visit), and the time
+    left after the interaction."""
+    prepare, setup, load, after = [], [], [], []
     for r in runs:
         if not r.get("ok"):
             continue
@@ -101,11 +117,14 @@ def interaction_model(runs: list[dict], interaction_ms: float) -> dict[str, floa
             continue
         p = upload["end"] - r["tapAt"]
         prepare.append(p)
-        setup.append(upload["start"] - r["tapAt"])
+        s = upload["start"] - r["tapAt"]
+        setup.append(s)
+        arrived = pir_client_arrived(r)
+        load.append(min(s, max(0.0, arrived - r["tapAt"])) if arrived is not None else 0.0)
         after.append(r["tapToVerifiedMs"] - min(interaction_ms, p))
     if not prepare:
         return {}
-    return {"prepare": median(prepare), "setup": median(setup), "after": median(after)}
+    return {"prepare": median(prepare), "setup": median(setup), "load": median(load), "after": median(after)}
 
 
 def load(results: Path) -> list[dict]:
@@ -159,6 +178,8 @@ def segments(s: dict, m: dict) -> dict[str, float] | None:
     tq, t, tr = split(ROUTES["path"], ms["round2"])
     pq, verify, pr = split(ROUTES["proof"], ms.get("submit", 0))
     return {
+        # Tap to the start of the upload: loading the PIR client, then generating the parameters.
+        # The latency figures draw it as one segment; net_pir_client is its loading part.
         "pubparams": m.get("setup", 0), "upload": ms.get("upload", 0),
         "net_kpir_query": kq, "kpir": k, "net_kpir_response": kr,
         "net_treepir_query": tq, "treepir": t, "net_treepir_response": tr,
@@ -166,6 +187,7 @@ def segments(s: dict, m: dict) -> dict[str, float] | None:
         # Combined series: one proof after round 2, drawn as the accumulator part.
         "sig_proof": ms.get("proveSignature", 0), "acc_proof": ms.get("prove", 0),
         "net_proof": pq + pr, "verify": verify,
+        "net_pir_client": m.get("load", 0),
     }
 
 
@@ -202,13 +224,14 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
             + [ms.get(k, "") for k in STAGES]
             + [summ["medianBytes"]["requestsUp"], summ["medianBytes"]["requestsDown"], summ["medianBytes"]["pageDownloads"]]
             + per_route
-            + [round(m.get("setup", 0), 1), round(m.get("prepare", 0), 1), interaction_ms, round(m.get("after", 0), 1)]
+            + [round(m.get("setup", 0), 1), round(m.get("load", 0), 1), round(m.get("prepare", 0), 1), interaction_ms, round(m.get("after", 0), 1)]
         )
         seg = segments(s, m)
         if seg:
             seg_rows.append(key + [s["form"]] + [round(seg[c] / 1000, 4) for c in SEG_COLS] + [round(ms["tapToVerified"] / 1000, 4)])
             if s["device"] == figure_device and s["profile"] == figure_profile:
-                transfer = sum(seg[c] for c in ("upload", "net_kpir_query", "net_kpir_response", "net_treepir_query", "net_treepir_response", "net_proof"))
+                # The PIR client's download (inside parameter generation) is data transfer as well.
+                transfer = sum(seg[c] for c in ("net_pir_client", "upload", "net_kpir_query", "net_kpir_response", "net_treepir_query", "net_treepir_response", "net_proof"))
                 figure.append((s["height"], s["transport"], [round(ms["tapToVerified"] / 1000, 3), round(transfer / 1000, 3),
                                                             round((ms["tapToVerified"] - transfer) / 1000, 3), round(m.get("after", 0) / 1000, 3)]))
         for path, r in req.items():
@@ -229,7 +252,7 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         out / "e2e-latency.csv",
         key_cols + ["form", "up_mbit", "down_mbit", "rtt_ms", "runs", "verified"] + [f"{k}_ms" for k in STAGES] + ["bytes_up", "bytes_down", "bytes_page"]
         + [f"{name}_{col}" for name in ROUTES for col in ("server_ms", "bytes_up", "bytes_down")]
-        + ["setup_ms", "prepare_ms", "interaction_ms", "after_interaction_ms"],
+        + ["setup_ms", "setup_load_ms", "prepare_ms", "interaction_ms", "after_interaction_ms"],
         latency,
     )
     write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total"], seg_rows)

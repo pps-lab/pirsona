@@ -20,6 +20,11 @@
 // (?pirsona_ohttp=1 on the bench page); direct calls the server and the PIR service themselves.
 // Without --url this starts the local deployment (scripts/run-local.js) and stops it afterwards.
 //
+// Every run is a first visit: it runs in a new browser context (empty HTTP cache, no open
+// connections), the same way for both transports. --warm runs them all in one tab instead, so only
+// the first downloads the widget, the prover and the PIR client. (--external: the page bypasses the
+// cache for the prover and PIR wasm itself, as it cannot clear the device's cache.)
+//
 // --height runs the whole deployment at that tree height (PIR service, app server, prover).
 // --external drives no browser: it prints the bench page's address, to open on another device
 // (a phone; with --public-host for HTTPS, see README.md), and waits for the page to send its results.
@@ -34,7 +39,8 @@ const { PROFILES, linkFromArgs, describe } = require('./link-shaper');
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
 if (flag('help')) {
-  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 18).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  const lines = fs.readFileSync(__filename, 'utf8').split('\n').slice(1);
+  console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
   console.log(`\nProfiles: ${Object.entries(PROFILES).map(([k, v]) => (v ? `${k} (${describe(v)})` : k)).join('; ')}`);
   process.exit(0);
 }
@@ -89,6 +95,9 @@ async function connect(wsUrl) {
     close() { ws.close(); },
   };
 }
+
+// Where the bench page keeps its software passkey (widget/src/auth/mock-passkey.ts).
+const MOCK_KEY = 'pirsona:mock-passkey';
 
 const median = (a) => {
   const s = a.filter((x) => typeof x === 'number').sort((x, y) => x - y);
@@ -252,48 +261,95 @@ async function main() {
     const cdp = await connect(`ws://127.0.0.1:${port}${browserPath}`);
     const browser = await cdp.send('Browser.getVersion').catch(() => ({}));
 
-    let finish;
-    const done = new Promise((resolve, reject) => { finish = { resolve, reject }; });
+    // Results and errors per page (CDP session).
+    const waiting = new Map();
     cdp.on((msg) => {
+      const finish = waiting.get(msg.sessionId);
       if (msg.method === 'Runtime.consoleAPICalled') {
         const text = msg.params.args.map((a) => a.value).join(' ');
         if (process.env.BENCH_DEBUG) console.error(`console: ${text.slice(0, 300)}`);
-        if (text.startsWith('[bench-e2e] ')) finish.resolve(JSON.parse(text.slice('[bench-e2e] '.length)));
+        if (finish && text.startsWith('[bench-e2e] ')) finish.resolve(JSON.parse(text.slice('[bench-e2e] '.length)));
       } else if (msg.method === 'Runtime.exceptionThrown') {
         console.error('Page error:', msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
       }
     });
 
-    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-    const { sessionId: page } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-    await cdp.send('Runtime.enable', {}, page);
-    await cdp.send('Page.enable', {}, page);
+    // Opens the bench page with `q` in a new tab (of `browserContextId`, if given), waits for its
+    // result and closes the tab. `before` runs on the tab before it navigates.
+    async function runPage(q, { browserContextId, before, timeoutMs, quietStatus } = {}) {
+      const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', ...(browserContextId ? { browserContextId } : {}) });
+      const { sessionId: page } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+      let finish;
+      const done = new Promise((resolve, reject) => { finish = { resolve, reject }; });
+      waiting.set(page, finish);
+      await cdp.send('Runtime.enable', {}, page);
+      await cdp.send('Page.enable', {}, page);
+      if (before) await before(page);
+      await cdp.send('Page.navigate', { url: `${base}/bench/e2e?${q}` }, page);
 
-    await cdp.send('Page.navigate', { url: `${base}/bench/e2e?${query}` }, page);
-
-    // The page stops on its first error without logging a result: watch its status line too.
-    let lastStatus = '';
-    const poll = setInterval(async () => {
+      // The page stops on its first error without logging a result: watch its status line too.
+      let lastStatus = '';
+      const poll = setInterval(async () => {
+        try {
+          const { result } = await cdp.send('Runtime.evaluate', {
+            expression: "(() => { const e = document.querySelector('#progress'); return e ? JSON.stringify({ text: e.textContent, err: e.classList.contains('err') }) : null; })()",
+            returnByValue: true,
+          }, page);
+          const status = result.value && JSON.parse(result.value);
+          if (status?.text && status.text !== lastStatus) {
+            lastStatus = status.text;
+            if (!quietStatus) console.error(status.text);
+          }
+          if (status?.err) finish.reject(new Error(status.text));
+        } catch (_) { /* navigating */ }
+      }, 1000);
+      const timeout = setTimeout(() => finish.reject(new Error('Timed out')), timeoutMs);
       try {
-        const { result } = await cdp.send('Runtime.evaluate', {
-          expression: "(() => { const e = document.querySelector('#progress'); return e ? JSON.stringify({ text: e.textContent, err: e.classList.contains('err') }) : null; })()",
-          returnByValue: true,
-        }, page);
-        const status = result.value && JSON.parse(result.value);
-        if (status?.text && status.text !== lastStatus) {
-          lastStatus = status.text;
-          console.error(status.text);
-        }
-        if (status?.err) finish.reject(new Error(status.text));
-      } catch (_) { /* navigating */ }
-    }, 1000);
-    const timeout = setTimeout(() => finish.reject(new Error('Timed out')), runs * 200_000 + 120_000);
+        const result = await done;
+        // The mock passkey this page registered or used, for the next fresh context.
+        const { result: key } = await cdp.send('Runtime.evaluate', { expression: `localStorage.getItem(${JSON.stringify(MOCK_KEY)})`, returnByValue: true }, page).catch(() => ({ result: {} }));
+        return { result, mockKey: key?.value || null };
+      } finally {
+        clearInterval(poll);
+        clearTimeout(timeout);
+        waiting.delete(page);
+        await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
+      }
+    }
+
     let result;
-    try {
-      result = await done;
-    } finally {
-      clearInterval(poll);
-      clearTimeout(timeout);
+    if (flag('warm')) {
+      // One tab runs every check: the first downloads everything, the rest find it in the cache.
+      ({ result } = await runPage(query, { timeoutMs: runs * 200_000 + 120_000 }));
+    } else {
+      // A first visit per check: every run in a new browser context, i.e. an empty HTTP cache (and
+      // compiled-code cache) and no open connections, the same for both transports. The page runs
+      // one check there; the mock passkey of the first context is copied into the next ones.
+      let mockKey = null;
+      const runsDone = [];
+      let config = null;
+      for (let n = 1; n <= runs; n++) {
+        console.error(`Run ${n} of ${runs} (fresh browser context)…`);
+        const { browserContextId } = await cdp.send('Target.createBrowserContext', { disposeOnDetach: true });
+        try {
+          const q = new URLSearchParams(query);
+          q.set('runs', '1');
+          q.set('coldCache', '0'); // nothing is cached in a new context: no need to bypass the cache
+          const before = mockKey && ((page) => cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+            source: `try { if (!localStorage.getItem(${JSON.stringify(MOCK_KEY)})) localStorage.setItem(${JSON.stringify(MOCK_KEY)}, ${JSON.stringify(mockKey)}); } catch (_) {}`,
+          }, page));
+          const out = await runPage(q, { browserContextId, before, timeoutMs: 320_000, quietStatus: true });
+          mockKey = mockKey || out.mockKey;
+          config = config || out.result.config;
+          for (const r of out.result.runs) runsDone.push({ ...r, n, coldCache: true });
+          const last = runsDone[runsDone.length - 1];
+          console.error(last?.ok ? `  verified, tap to verified ${Math.round(last.tapToVerifiedMs)} ms` : `  failed: ${last?.error || 'no result'}`);
+        } finally {
+          await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+        }
+        if (n < runs) await new Promise((r) => setTimeout(r, Number(query.get('pauseMs')) || 0));
+      }
+      result = { config: { ...config, runs, coldCache: true, firstVisit: 'a new browser context per run' }, runs: runsDone };
     }
     cdp.close();
     return { result, browserName: browser.product || null };

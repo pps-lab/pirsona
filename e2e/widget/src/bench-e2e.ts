@@ -185,7 +185,7 @@ interface Transfer {
   serverTiming?: string | null;
 }
 
-interface Download { path: string; type: string; start: number; duration: number; transfer: number; body: number; opaque?: boolean }
+interface Download { path: string; type: string; start: number; duration: number; transfer: number; body: number; opaque?: boolean; newConnection?: boolean; protocol?: string }
 
 function serverMs(header: string | null | undefined): number | undefined {
   if (!header) return undefined;
@@ -252,7 +252,8 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
     if (params.get('prover')) q.set('prover', params.get('prover')!);
     if (params.get('proverThreads')) q.set('proverThreads', params.get('proverThreads')!);
     // The workers fetch their wasm past the HTTP cache (cache: 'reload'). Not Clear-Site-Data: Chrome
-    // can hold that response for minutes while it wipes a large cache.
+    // can hold that response for minutes while it wipes a large cache. Only the wasm is re-fetched;
+    // scripts/bench.js gives every run a new browser context instead (a whole first visit).
     if (opts.coldCache) q.set('coldWasm', '1');
     // ?pirsona_ohttp=1 on this page sends every request of the widget through the Oblivious HTTP relay.
     if (params.get('pirsona_ohttp') === '1') q.set('ohttp', '1');
@@ -272,7 +273,7 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
         encryptMs: r.encryptMs, decryptMs: r.decryptMs, status: r.status, serverMs: serverMs(r.serverTiming), serverTiming: r.serverTiming,
       });
     }
-    run.resources = (sent?.resources || []).map((r: any) => ({ path: r.path, type: r.type, start: since(r.startEpoch), duration: r.duration, transfer: r.transfer, body: r.body, opaque: r.opaque || undefined }));
+    run.resources = (sent?.resources || []).map((r: any) => ({ path: r.path, type: r.type, start: since(r.startEpoch), duration: r.duration, transfer: r.transfer, body: r.body, opaque: r.opaque || undefined, newConnection: r.newConnection, protocol: r.protocol }));
     run.ok = Boolean(data.ok);
     if (!run.ok) run.error = String(data.meta?.error || data.meta?.stage || 'failed');
     run.events = data.events || [];

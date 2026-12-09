@@ -2,9 +2,10 @@
 % the time on the link and the rest of the check.
 % Data: plots/data/e2e-constrained.csv (seconds, medians), written by scripts/e2e_to_csv.py from
 % e2e/results/rebuttal-{direct,relay}.json: 10 Mbit/s in each direction, 100 ms round trip,
-% 2^20 credentials. "transfer" is the parameter upload as measured plus, for the PIR requests
-% and the proof, their bytes over the link and half a round trip each way; "compute" is the
-% rest of tap to verified.
+% 2^20 credentials. "transfer" is the download of the PIR client on a first visit (tap until its
+% wasm has arrived) and the parameter upload as measured plus, for the PIR requests and the
+% proof, their bytes over the link and half a round trip each way; "compute" is the rest of tap
+% to verified.
 \pgfplotstableread[col sep=comma,
   columns/transport/.style={string type},
   columns/label/.style={string type}]%

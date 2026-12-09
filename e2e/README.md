@@ -55,9 +55,21 @@ summary (median per stage) followed by every run with its stages, requests and d
 
 Each run creates a session, loads a fresh widget, signs with a software P-256 key in place of the
 passkey prompt (a real WebAuthn assertion, without a person at the sensor), retrieves the key and
-path by PIR, proves and submits. By default the prover and PIR wasm are downloaded again on every
-run, like a first visit (`--warm` keeps them cached). `--prompt-ms` keeps the simulated passkey
-prompt open for that long, so that the parameter upload overlaps it as it does for a person.
+path by PIR, proves and submits. Every run is a first visit: bench.js opens it in a new browser
+context (an empty HTTP cache and no open connections), so the page, the widget, the prover and the
+PIR client are all downloaded again, the same way direct and through the relay. `--warm` runs all
+checks in one tab instead, so only the first downloads them. A page opened by hand (or on a phone,
+`--external`) cannot clear its cache: there the option *Re-download the prover and PIR wasm every
+run* fetches the two wasm files past the cache (`cache: 'reload'`) while the rest stays cached and
+the connections stay open between runs, which is close to a first visit but not the same.
+`--prompt-ms` keeps the simulated passkey prompt open for that long, so that the parameter upload
+overlaps it as it does for a person.
+
+Parameter generation (tap to the start of the upload) therefore starts with downloading the PIR
+client: the code chunk, its worker, the glue and the wasm (237 KB), alongside the prover's wasm
+(1.5 MB). `scripts/e2e_to_csv.py` reports that part separately (`setup_load_ms`, segment
+`net_pir_client`) and counts it as data transfer in `e2e-constrained.csv`; the rest is the key
+generation.
 
 To watch it, start the deployment and open the page yourself:
 
@@ -200,10 +212,19 @@ deployment now runs at heights 20 to 28 with the split proof, and a measured ser
 figure at its height (`system-latency-link.csv`, column `source`). Still to do: the phone series
 at 20, 22 and 24 (a laptop-sized server), 26 and 28 (a large instance, about 100 and 400 GB of
 memory), each on the phone over HTTPS as above; and the direct and relayed series at 2^28 with
-the runs alternating between the two. In the stored runs (`results/rebuttal-{direct,relay}.json`)
-the direct series has 0.45 s more computation than the relayed one (parameter generation 1.06
-against 0.75 s, proof submission 0.58 against 0.47 s), most likely because the two series ran
-with the machine in a different state.
+the runs alternating between the two.
+
+Direct and relayed computation now agree (2^20, 10 Mbit/s and 100 ms, laptop: 1.87 against
+1.84 s; parameter generation after the PIR client's download 0.23 s on both). The earlier gap
+(parameter generation 1.03 against 0.80 s) was network time, not computation: all runs shared one
+tab, so connections and the CORS preflight cache carried over between runs, and on the direct path
+the widget's API calls took the open HTTP/1.1 connections at the tap, so the PIR code chunk waited
+for a new connection (one more round trip) and the PIR wasm then shared the downlink with the
+prover's. With a new browser context per run that is the same on both paths. What remains is real
+for a first visit and counts as data transfer: the direct path is about 0.5 s slower because every
+PIR endpoint on the PIR service's origin needs its own CORS preflight (one round trip each for the
+parameters and both rounds; the relay has a single URL, preflighted with `/config` before the
+tap), and the proof submission opens a new connection after the upload.
 
 ## Raw metrics
 

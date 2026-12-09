@@ -993,6 +993,10 @@ function benchResources(): Record<string, unknown>[] {
       body: e.encodedBodySize || 0,
       // A cross-origin response without Timing-Allow-Origin reports no sizes at all.
       opaque: !sameOrigin && !e.transferSize && !e.encodedBodySize,
+      // Whether the request opened a connection (a reused one has connectStart = connectEnd), and
+      // the protocol: on HTTP/1.1, requests to one origin at once each need a connection of their own.
+      newConnection: e.connectEnd > e.connectStart,
+      protocol: e.nextHopProtocol || undefined,
     });
   }
   return rows;
