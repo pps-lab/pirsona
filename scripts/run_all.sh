@@ -23,7 +23,6 @@
 #   vega        native Vega proofs -> results/native_vega_results.json
 #   test        tests of the end-to-end deployment and its PIR service
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/  (Chrome, wasm-pack)
-#   user-study  recompute the constrained-link figures of the user study and compare
 #   tables      LaTeX tables and plot data (scripts/plots/data/). PIR and Zcash numbers come from
 #               this run if those parts ran (or with --fresh), otherwise from results/server/
 #   check       scripts/check_claims.py: every number the paper states, against the data
@@ -49,8 +48,8 @@
 
 set -euo pipefail
 
-ALL_PARTS="pir zcash vega test e2e user-study tables check figures"
-LAPTOP_PARTS="vega test e2e user-study tables check figures"
+ALL_PARTS="pir zcash vega test e2e tables check figures"
+LAPTOP_PARTS="vega test e2e tables check figures"
 
 parts="$ALL_PARTS"
 skip=""
@@ -214,12 +213,6 @@ if wanted e2e; then
     done
   done
   done_parts+=(e2e)
-fi
-
-if wanted user-study; then
-  section "user-study: constrained-link figures"
-  run node results/user-study/slow-network-latency.mjs --check
-  done_parts+=(user-study)
 fi
 
 # ---- tables, check, figures -------------------------------------------------------------

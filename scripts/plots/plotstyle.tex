@@ -65,6 +65,8 @@
   evalbar/.style={draw=white, line width=0.2pt},
   % Total annotation above each bar.
   evaltotal/.style={font=\scriptsize, inner sep=0pt, above=1.5pt},
+  % Time a message spends on the link (needs the tikz patterns library).
+  evalnet/.style={pattern=north east lines, pattern color=black!55},
   % Reference line for a measured baseline, plus its inline label.
   evalbaseline/.style={draw=black!75, dashed, line width=0.7pt},
   evalbaselinelabel/.style={font=\scriptsize, inner sep=0pt, anchor=south west,
@@ -86,3 +88,7 @@
   \pgfplotstablegetelem{#1}{#2}\of#3%
   \expandafter\edef\csname #4\endcsname{\pgfplotsretval}%
 }
+
+% Caption text of figures new in this revision; plain here, the paper can redefine it to
+% highlight them (e.g. \renewcommand{\evalnewcaption}[1]{\textcolor{blue}{#1}}).
+\providecommand{\evalnewcaption}[1]{#1}

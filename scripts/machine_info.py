@@ -120,7 +120,7 @@ def collect() -> dict:
 
 NEEDS = {
     "pir": ["cargo"], "zcash": ["cargo"], "vega": ["cargo"], "test": ["cargo", "node"],
-    "e2e": ["cargo", "node", "wasm-pack", "chrome"], "user-study": ["node"], "tables": [], "check": [], "figures": ["latexmk"],
+    "e2e": ["cargo", "node", "wasm-pack", "chrome"], "tables": [], "check": [], "figures": ["latexmk"],
 }
 
 

@@ -1,0 +1,173 @@
+% End-to-end authentication latency on a constrained link through the Oblivious HTTP relay,
+% broken down by protocol phase, with the phone's proving times.
+% Data: plots/data/system-latency-link.csv, regenerate with plots/gen_plot_data.py
+% (link: --link-mbit, --link-rtt-ms; phone: --link-device).
+\pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
+  {plots/data/system-latency-link.csv}\systemlatencylink
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    % Our protocol phases fit below the break.
+    \begin{axis}[
+      evalplot, name=linklatencybottom, width=0.88\linewidth, height=4.8cm,
+      xlabel={Enrolled credentials}, ylabel={},
+      xtick={0,1,2,3,4},
+      xticklabels from table={\systemlatencylink}{label},
+      xmin=-0.65, xmax=5.9, ymin=0, ymax=18, clip=false,
+      ytick={0,2,4,6,8,10,12,14,16,18},
+      enlarge x limits=false, enlarge y limits=false,
+    ]
+      \pgfplotstableforeachcolumnelement{h}\of\systemlatencylink\as\rowlabel{%
+        \evalcell{\pgfplotstablerow}{pubparams}{\systemlatencylink}{evalsetup}%
+        \evalcell{\pgfplotstablerow}{kpir}{\systemlatencylink}{evalkpir}%
+        \evalcell{\pgfplotstablerow}{treepir}{\systemlatencylink}{evaltree}%
+        \evalcell{\pgfplotstablerow}{sig_proof}{\systemlatencylink}{evalsig}%
+        \evalcell{\pgfplotstablerow}{acc_proof}{\systemlatencylink}{evalacc}%
+        \evalcell{\pgfplotstablerow}{verify}{\systemlatencylink}{evalver}%
+        \evalcell{\pgfplotstablerow}{upload}{\systemlatencylink}{evalupload}%
+        \evalcell{\pgfplotstablerow}{net_kpir_query}{\systemlatencylink}{evalnetkpirq}%
+        \evalcell{\pgfplotstablerow}{net_kpir_response}{\systemlatencylink}{evalnetkpirr}%
+        \evalcell{\pgfplotstablerow}{net_treepir_query}{\systemlatencylink}{evalnettreeq}%
+        \evalcell{\pgfplotstablerow}{net_treepir_response}{\systemlatencylink}{evalnettreer}%
+        \evalcell{\pgfplotstablerow}{net_proof}{\systemlatencylink}{evalnetproof}%
+        \pgfmathsetmacro{\xl}{\pgfplotstablerow-\evalbarhalfwidth}%
+        \pgfmathsetmacro{\xm}{\pgfplotstablerow}%
+        \pgfmathsetmacro{\xr}{\pgfplotstablerow+\evalbarhalfwidth}%
+        % Each PIR request: the query's transfer (hatched), the computation, the response's transfer.
+        \pgfmathsetmacro{\ysetup}{\evalsetup}%
+        \pgfmathsetmacro{\yupload}{\ysetup+\evalupload}%
+        \pgfmathsetmacro{\ynetkpir}{\yupload+\evalnetkpirq}%
+        \pgfmathsetmacro{\ykpirc}{\ynetkpir+\evalkpir}%
+        \pgfmathsetmacro{\ykpir}{\ykpirc+\evalnetkpirr}%
+        \pgfmathsetmacro{\ynettree}{\ykpir+\evalnettreeq}%
+        \pgfmathsetmacro{\ytreec}{\ynettree+\evaltree}%
+        \pgfmathsetmacro{\ytree}{\ytreec+\evalnettreer}%
+        \pgfmathsetmacro{\ysig}{\ykpir+\evalsig}%
+        \pgfmathsetmacro{\ypar}{max(\ytree,\ysig)}%
+        \pgfmathsetmacro{\yacc}{\ypar+\evalacc}%
+        \pgfmathsetmacro{\ynetproof}{\yacc+\evalnetproof}%
+        \pgfmathsetmacro{\yprotocol}{\ynetproof+\evalver}%
+        \edef\evalbody{%
+          \noexpand\draw[evalbar, fill=plotsetup] (axis cs:\xl,0) rectangle (axis cs:\xr,\ysetup);
+          \noexpand\draw[evalbar, fill=plotsetup!45] (axis cs:\xl,\ysetup) rectangle (axis cs:\xr,\yupload);
+          \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\yupload) rectangle (axis cs:\xr,\ynetkpir);
+          \noexpand\draw[evalbar, fill=plotkpir] (axis cs:\xl,\ynetkpir) rectangle (axis cs:\xr,\ykpirc);
+          \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\ykpirc) rectangle (axis cs:\xr,\ykpir);
+          \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\ykpir) rectangle (axis cs:\xm,\ynettree);
+          \noexpand\draw[evalbar, fill=plottree] (axis cs:\xl,\ynettree) rectangle (axis cs:\xm,\ytreec);
+          \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\ytreec) rectangle (axis cs:\xm,\ytree);
+          \noexpand\draw[evalbar, fill=plotsig] (axis cs:\xm,\ykpir) rectangle (axis cs:\xr,\ysig);
+          \noexpand\draw[evalbar, fill=plotacc] (axis cs:\xl,\ypar) rectangle (axis cs:\xr,\yacc);
+          \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\yacc) rectangle (axis cs:\xr,\ynetproof);
+          \noexpand\draw[evalbar, fill=plotver] (axis cs:\xl,\ynetproof) rectangle (axis cs:\xr,\yprotocol);
+          \noexpand\node[evaltotal, fill=white, inner sep=0.5pt] at
+            (axis cs:\xm,\yprotocol)
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}};
+        }%
+        \evalbody
+      }%
+      % Right of the bars, 2^28 with the user's interaction with the authenticator: the
+      % parameters are generated and uploaded during it (right half), and the rest of the
+      % check, which needs the credential, follows it. Row 4 is 2^28.
+      \draw[black!30, line width=0.4pt] (axis cs:4.625,0) -- (axis cs:4.625,18);
+      \evalcell{4}{pubparams}{\systemlatencylink}{iaSetup}%
+      \evalcell{4}{upload}{\systemlatencylink}{iaUpload}%
+      \evalcell{4}{net_kpir_query}{\systemlatencylink}{iaKq}%
+      \evalcell{4}{kpir}{\systemlatencylink}{iaK}%
+      \evalcell{4}{net_kpir_response}{\systemlatencylink}{iaKr}%
+      \evalcell{4}{net_treepir_query}{\systemlatencylink}{iaTq}%
+      \evalcell{4}{treepir}{\systemlatencylink}{iaT}%
+      \evalcell{4}{net_treepir_response}{\systemlatencylink}{iaTr}%
+      \evalcell{4}{sig_proof}{\systemlatencylink}{iaSig}%
+      \evalcell{4}{acc_proof}{\systemlatencylink}{iaAcc}%
+      \evalcell{4}{net_proof}{\systemlatencylink}{iaNp}%
+      \evalcell{4}{verify}{\systemlatencylink}{iaVer}%
+      \pgfmathsetmacro{\xl}{5.25-\evalbarhalfwidth}%
+      \pgfmathsetmacro{\xm}{5.25}%
+      \pgfmathsetmacro{\xr}{5.25+\evalbarhalfwidth}%
+      \pgfmathsetmacro{\ya}{\iaSetup}%
+      \pgfmathsetmacro{\yb}{\ya+\iaUpload}%
+      \pgfmathsetmacro{\ys}{max(\interactiontime,\yb)}%
+      \pgfmathsetmacro{\yc}{\ys+\iaKq}%
+      \pgfmathsetmacro{\yd}{\yc+\iaK}%
+      \pgfmathsetmacro{\ye}{\yd+\iaKr}%
+      \pgfmathsetmacro{\yf}{\ye+\iaTq}%
+      \pgfmathsetmacro{\yg}{\yf+\iaT}%
+      \pgfmathsetmacro{\yh}{\yg+\iaTr}%
+      \pgfmathsetmacro{\ysg}{\ye+\iaSig}%
+      \pgfmathsetmacro{\yp}{max(\yh,\ysg)}%
+      \pgfmathsetmacro{\yi}{\yp+\iaAcc}%
+      \pgfmathsetmacro{\yj}{\yi+\iaNp}%
+      \pgfmathsetmacro{\yend}{\yj+\iaVer}%
+      % The interaction (left half) next to the parameters (right half), like the proofs.
+      \draw[evalbar, fill=black!8] (axis cs:\xl,0) rectangle (axis cs:\xm,\interactiontime);
+      \node[font=\scriptsize, text=black!75, rotate=90] at (axis cs:{(\xl+\xm)/2},{\interactiontime/2}) {User interaction};
+      \draw[evalbar, fill=plotsetup] (axis cs:\xm,0) rectangle (axis cs:\xr,\ya);
+      \draw[evalbar, fill=plotsetup!45] (axis cs:\xm,\ya) rectangle (axis cs:\xr,\yb);
+      \draw[black!45, densely dotted, line width=0.6pt] (axis cs:{(\xm+\xr)/2},\yb) -- (axis cs:{(\xm+\xr)/2},\ys);
+      \draw[evalbar, evalnet] (axis cs:\xl,\ys) rectangle (axis cs:\xr,\yc);
+      \draw[evalbar, fill=plotkpir] (axis cs:\xl,\yc) rectangle (axis cs:\xr,\yd);
+      \draw[evalbar, evalnet] (axis cs:\xl,\yd) rectangle (axis cs:\xr,\ye);
+      \draw[evalbar, evalnet] (axis cs:\xl,\ye) rectangle (axis cs:\xm,\yf);
+      \draw[evalbar, fill=plottree] (axis cs:\xl,\yf) rectangle (axis cs:\xm,\yg);
+      \draw[evalbar, evalnet] (axis cs:\xl,\yg) rectangle (axis cs:\xm,\yh);
+      \draw[evalbar, fill=plotsig] (axis cs:\xm,\ye) rectangle (axis cs:\xr,\ysg);
+      \draw[evalbar, fill=plotacc] (axis cs:\xl,\yp) rectangle (axis cs:\xr,\yi);
+      \draw[evalbar, evalnet] (axis cs:\xl,\yi) rectangle (axis cs:\xr,\yj);
+      \draw[evalbar, fill=plotver] (axis cs:\xl,\yj) rectangle (axis cs:\xr,\yend);
+      \node[evaltotal, fill=white, inner sep=0.5pt] at (axis cs:\xm,\yend)
+        {\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yend}};
+      \node[font=\footnotesize, anchor=north, inner sep=0pt, yshift=-5pt, align=center] at (axis cs:5.25,0)
+        {$2^{28}$ with\\interaction};
+    \end{axis}
+
+    \begin{axis}[
+      evalplot, name=linklatencycaptcha,
+      at={(linklatencybottom.north west)}, anchor=south west, yshift=0.55cm,
+      width=0.88\linewidth, height=2.1cm,
+      xmin=-0.65, xmax=5.9, ymin=24.5, ymax=26.1,
+      xtick=\empty, ytick={24.5}, axis x line=none,
+      enlarge x limits=false, enlarge y limits=false, ylabel={},
+      legend style={font=\scriptsize, at={(0.5,1.18)}, anchor=south,
+                    legend columns=3},
+    ]
+      \draw[evalbaseline]
+        (axis cs:-0.5,\captchatime) -- (axis cs:5.75,\captchatime);
+      \node[evalbaselinelabel, fill=white, inner sep=1pt]
+        at (axis cs:-0.42,\captchatime)
+        {Average CAPTCHA Solve Time: \captchatime\,\si{\second}};
+
+      \evallegend{plotsetup}{Param.\ generation}
+      \evallegend{plotsetup!45}{Param.\ upload}
+      \addlegendimage{evalbar, evalnet}\addlegendentry{Data transfer}
+      \evallegend{plotkpir}{Keyword PIR}
+      \evallegend{plottree}{Merkle-path PIR}
+      \evallegend{plotsig}{Signature proof}
+      \evallegend{plotacc}{Accumulator proof}
+      \evallegend{plotver}{Verification}
+    \end{axis}
+
+    % Center the shared y-axis title across both broken-axis panels.
+    \node[font=\footnotesize, rotate=90] at
+      ($(linklatencybottom.south west)!0.5!(linklatencycaptcha.north west)
+        +(-1.05cm,0)$)
+      {Latency (\si{\second})};
+
+    % Continue the y axis across the 14--24.5 s gap and mark the single break.
+    \draw[black, line width=0.4pt]
+      (linklatencybottom.north west) -- (linklatencycaptcha.south west);
+    \coordinate (linklatencybreak) at
+      ($(linklatencybottom.north west)!0.5!(linklatencycaptcha.south west)$);
+    \draw[white, line width=2.8pt]
+      ($(linklatencybreak)+(-1.5pt,0)$) --
+      ($(linklatencybreak)+(1.5pt,0)$);
+    \draw[black, line width=0.45pt]
+      ($(linklatencybreak)+(-2.8pt,-1.7pt)$) --
+      ($(linklatencybreak)+(0.2pt,1.7pt)$)
+      ($(linklatencybreak)+(0.5pt,-1.7pt)$) --
+      ($(linklatencybreak)+(3.5pt,1.7pt)$);
+  \end{tikzpicture}
+  \caption{\evalnewcaption{End-to-end latency of a single \oursystem authentication on a constrained link through an Oblivious HTTP relay, using client times from the phone. The signature proof runs in parallel with the Merkle-path PIR. Detailed times for cryptographic operations are provided in \Cref{apx:latency-breakdown}.}}
+  \label{fig:system:latency:link}
+\end{figure}

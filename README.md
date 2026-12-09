@@ -32,11 +32,10 @@ Comparison to ZCash:
 
 End-to-end deployment:
 - [e2e](./e2e/) The deployment used for the end-to-end measurements: app server, browser widget, PIR service and Oblivious HTTP gateway, with a benchmark page and a headless runner for the end-to-end, constrained-link and Oblivious HTTP measurements. See [e2e/README.md](./e2e/README.md).
-- [results/user-study](./results/user-study/) The per-run measurements of the user study (App Clip presence checks on participants' phones) and the script that derives the constrained-link figures from them.
 
 Utilities: 
 - [scripts](./scripts/) contains methods for extracting data from the various other components of this repository and turning them into the tables and figures we use in our paper, [run_all.sh](./scripts/run_all.sh), which runs every benchmark below in order, and [check_claims.py](./scripts/check_claims.py), which checks the results against the paper
-- [results](./results/) Recorded results that the tables are built from: the server runs ([results/server](./results/server/README.md)), client-device proving times (Apple M5 Pro, iPhone 17 Pro), native Vega timings and the user study
+- [results](./results/) Recorded results that the tables are built from: the server runs ([results/server](./results/server/README.md)), client-device proving times (Apple M5 Pro, iPhone 17 Pro), native Vega timings and the end-to-end runs
 - [CLAIMS.md](./CLAIMS.md) Every number the paper states, where it comes from and how to check it
 
 ## Evaluating the artifact
@@ -87,8 +86,10 @@ make figures    # scripts/plots/build/figures.pdf
 
 | Paper | Source | Data |
 |---|---|---|
-| End-to-end latency figure | `scripts/plots/figure-system-latency.tex` | `system-latency.csv` ← server run, client-device Vega runs |
+| End-to-end latency figure, computation only (laptop proofs) | `scripts/plots/figure-system-latency.tex` | `system-latency.csv` ← server run, M5 Vega runs |
+| End-to-end latency figure on a 10 Mbit/s, 100 ms link through Oblivious HTTP (iPhone proofs) | `scripts/plots/figure-system-latency-link.tex` | `system-latency-link.csv` ← server run, iPhone Vega runs, message sizes, `e2e/results/rebuttal-*.json` (relay overhead) |
 | End-to-end deployment on a constrained link, direct and Oblivious HTTP | `scripts/plots/figure-e2e-constrained.tex` | `e2e-constrained.csv` ← `e2e/results/rebuttal-*.json` |
+| Timeline at 2^28 on the link through Oblivious HTTP, the parameter upload overlapping the user's interaction | `scripts/plots/figure-e2e-interaction.tex` | `system-latency-link.csv` |
 | End-to-end numbers in the text, including the unshaped link | macros in `e2e-numbers.tex` | `e2e/results/*.json` |
 | Proof overhead table (Vega) | `scripts/plots/table-zk.tex` | `zk-table.tex`, `zk-results.csv` |
 | Proof overhead table (Noir, appendix) | `scripts/plots/table-zk-noir.tex` | `zk-table-noir.tex`, `zk-results-noir.csv` |
@@ -96,7 +97,7 @@ make figures    # scripts/plots/build/figures.pdf
 | Database maintenance table | values in `database-maintenance.csv` | server runs |
 | Zcash insertion figure | `scripts/plots/figure-zcash-insertion.tex` | `zcash-insertion.csv` |
 
-All data files are in `scripts/plots/data/`. [scripts/plots/README.md](./scripts/plots/README.md) describes how each is derived.
+All data files are in `scripts/plots/data/`. [scripts/plots/README.md](./scripts/plots/README.md) describes how each is derived. `make paper PAPER=<path to the paper>` copies them into the paper's `plots/data/` (`FIGURES=--figures` also replaces the figure sources there).
 
 ### Environment
 
@@ -126,7 +127,7 @@ Mount a clone that has not been built on the host, since `node_modules` and `tar
 
 ### Hardware Requirements
 
-The paper's PIR and database numbers were measured on a machine with AVX512, and 2^28 users need 512GB of RAM. The benchmarks also build and run without AVX512 (for example on Apple Silicon), with timings that are not comparable. The end-to-end, Vega and user-study parts run on a laptop.
+The paper's PIR and database numbers were measured on a machine with AVX512, and 2^28 users need 512GB of RAM. The benchmarks also build and run without AVX512 (for example on Apple Silicon), with timings that are not comparable. The end-to-end and Vega parts run on a laptop.
 
 ### Setup
 
@@ -164,12 +165,12 @@ To run every benchmark, regenerate the tables and figures and check the claims w
 ./scripts/run_all.sh
 ```
 
-It runs the parts below in order: the PIR benchmarks, the Zcash comparison, the native Vega proofs, the tests, the end-to-end measurements, the user-study check, the tables, the claims check and the figures. Useful variants:
+It runs the parts below in order: the PIR benchmarks, the Zcash comparison, the native Vega proofs, the tests, the end-to-end measurements, the tables, the claims check and the figures. Useful variants:
 
 ```bash
 ./scripts/run_all.sh --heights "20 22" --threads 12   # smaller trees, for a machine with under 512GB of RAM
 ./scripts/run_all.sh --laptop                         # only the parts that need no AVX512 server
-./scripts/run_all.sh --only e2e,tables                # chosen parts: pir zcash vega e2e user-study tables
+./scripts/run_all.sh --only e2e,tables                # chosen parts: pir zcash vega test e2e tables check figures
 ./scripts/run_all.sh --dry-run                        # print the commands without running them
 ```
 
@@ -226,16 +227,8 @@ node scripts/bench.js --runs 10 --transport relay                      # through
 node scripts/bench.js --runs 10 --transport relay --profile rebuttal
 ```
 
-Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options. To turn the results into the CSV files for the plots (`scripts/plots/data/e2e-latency.csv`, `e2e-requests.csv` and `user-study.csv`), run
+Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options. To turn the results into the CSV files for the plots (`scripts/plots/data/e2e-latency.csv`, `e2e-constrained.csv`, `e2e-requests.csv` and `e2e-numbers.tex`), run
 
 ```bash
 python3 scripts/e2e_to_csv.py
 ```
-
-### User study
-
-```bash
-node results/user-study/slow-network-latency.mjs --check
-```
-
-recomputes the constrained-link figures from the 23 recorded runs and compares them with the stored file. [results/user-study/README.md](./results/user-study/README.md) describes the data.

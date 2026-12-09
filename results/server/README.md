@@ -22,8 +22,6 @@ Notes on what these runs do and do not cover:
 - **`tables/latency.tex` carries Noir proof times measured on the server** in its three
   zero-knowledge rows. The paper's latency figure replaces them with the client-device Vega
   runs in `results/` (see `scripts/plots/README.md`).
-- **`tables/zcash_pir_latency.tex`** (retrieval latency of the two designs) was measured on an
-  Apple M5 Pro with 15 threads, heights 19 to 24; its Criterion output is not stored here.
 - **`tables/network.tex`** holds message sizes, which do not depend on the machine:
   `cargo test find_server_network_costs -- --nocapture` prints them.
 

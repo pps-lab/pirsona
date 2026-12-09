@@ -78,7 +78,9 @@ automatically). Two producers are supported and auto-detected:
 | `browser-prover` | `merklePathLength` (top level) | inferred from `userAgent` |
 
 Every device found is reported in the table. The latency *figure* needs a single
-client, chosen with `--plot-device` (default `m5`); its `prover` column records
+client, chosen with `--plot-device` (default `m5-vega`, the laptop), and the figure on the
+constrained link another, chosen with `--link-device` (default `iphone-vega`, the iPhone 17
+Pro in Safari); the `prover` column of each records
 where each row's proving numbers came from:
 
 | Value | Meaning |
@@ -175,14 +177,16 @@ present.
 | `figures.tex` | Standalone document with every figure and table (`make figures`) |
 | `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
 | `data/e2e-constrained.csv` | Its data, in seconds |
+| `figure-e2e-interaction.tex` | `\label{fig:e2e:interaction}`: timeline at 2^28 on the link through Oblivious HTTP, the parameter generation and upload overlapping a `\interactiontime` s interaction; data in `data/system-latency-link.csv` |
 | `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
 | `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex`, values in `data/zk-results-noir.csv` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
-| `figure-zcash-insertion.tex`, `figure-zcash-latency.tex` | The Zcash comparison; data in `data/zcash-insertion.csv`, `data/zcash-latency.csv` |
+| `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
 | `data/system-latency.csv` | Per-phase authentication latency, seconds |
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
-| `figure-system-latency.tex` | `\label{fig:system:latency}` |
+| `figure-system-latency.tex` | `\label{fig:system:latency}`: computation only, laptop proofs |
+| `figure-system-latency-link.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, iPhone proofs; data in `data/system-latency-link.csv` |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
@@ -214,13 +218,17 @@ replays the axis body after computing the axis limits, so each rectangle is
 `\edef`-ed with its coordinates already expanded to numbers; using the loop
 macros directly would draw every bar with the last row's values.
 
-The latency axis deliberately starts at `\interactiontime` rather than at zero:
-the user interaction is a constant offset every bar pays, so it is the axis
-floor instead of a block filling the bottom third of the plot. The labelled
-totals above the bars are still end-to-end, and so is the CAPTCHA line, so the
-two remain directly comparable.
+`figure-system-latency-link.tex` (`data/system-latency-link.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
+round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
+costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
+overhead measured in `e2e/results/rebuttal-*.json`) over the link plus one round trip. The
+parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
+(`net_treepir`) and the proof (`net_proof`) are separate columns. `check_claims.py`
+(`K-link-model`) compares the model with the transfers measured through the relay at 2^20.
+The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
 Column meanings match the row labels of the source tables. The `total` column is
-recomputed from the components (for latency, `pubparams + kpir +
-max(treepir, sig_proof) + acc_proof + verify`) so that the bar height always
-equals the sum of the drawn segments.
+recomputed from the components (for latency, `pubparams + kpir + max(treepir, sig_proof) +
+acc_proof + verify`; on the link, `pubparams + upload + kpir + net_kpir + max(treepir +
+net_treepir, sig_proof) + acc_proof + net_proof + verify`, with `compute_total` the same
+without the transfers) so that the bar height always equals the sum of the drawn segments.

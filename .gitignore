@@ -8,6 +8,7 @@ node_modules/
 
 *.sh
 !/scripts/run_all.sh
+!/scripts/export_to_paper.sh
 *flamegraph*.svg
 *.svg
 *.out
@@ -31,3 +32,6 @@ profile.json.gz
 # Compiled Noir circuits and proofs: `nargo compile` (or scripts/full_protocol_to_latex.py) writes them
 /circuits/target
 /accumulator-circuit/target
+
+# Local measurements that are not part of the artifact.
+/results/user-study/
