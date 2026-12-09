@@ -129,7 +129,7 @@ pub fn unpack_standalone(params: &CuckooParams, bytes: &[u8]) -> KpirEntry {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::{PirConfig, PROD_HEIGHT, TEST_HEIGHT};
+  use crate::config::PirConfig;
   use crate::cuckoo::{digest, fingerprint};
 
   #[test]
@@ -146,7 +146,7 @@ mod tests {
 
   #[test]
   fn entries_roundtrip_at_every_position() {
-    for h in [TEST_HEIGHT, PROD_HEIGHT] {
+    for h in crate::config::HEIGHTS {
       let cfg = PirConfig::for_height(h).unwrap();
       let p = &cfg.cuckoo;
       let mut item = vec![0u8; cfg.item_bytes() + 8];

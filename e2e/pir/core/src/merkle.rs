@@ -92,6 +92,38 @@ impl DenseMerkleTree {
     tree
   }
 
+  /// Builds the full tree from a function giving every leaf, hashing every level in parallel
+  /// (for dense fills; subtrees that are entirely empty reuse the zero hashes).
+  pub fn from_leaf_fn<F>(height: u8, leaf: F) -> Self
+  where
+    F: Fn(u32) -> Hash + Sync,
+  {
+    let h = height as usize;
+    let zeros = zero_hashes(height);
+    let mut nodes = vec![EMPTY_LEAF; 1usize << (h + 1)];
+    nodes[1usize << h..].par_chunks_mut(4096).enumerate().for_each(|(c, chunk)| {
+      for (i, n) in chunk.iter_mut().enumerate() {
+        *n = leaf((c * 4096 + i) as u32);
+      }
+    });
+    for level in (0..h).rev() {
+      let depth = h - level; // height of the subtrees rooted at this level
+      let below = zeros[depth - 1];
+      let empty = zeros[depth];
+      let (lower, upper) = nodes.split_at_mut(1usize << (level + 1));
+      let parents = &mut lower[1usize << level..];
+      let children = &upper[..1usize << (level + 1)];
+      parents.par_chunks_mut(1024).enumerate().for_each(|(c, chunk)| {
+        for (i, p) in chunk.iter_mut().enumerate() {
+          let k = c * 1024 + i;
+          let (l, r) = (&children[2 * k], &children[2 * k + 1]);
+          *p = if *l == below && *r == below { empty } else { node_hash(l, r) };
+        }
+      });
+    }
+    DenseMerkleTree { height, nodes }
+  }
+
   pub fn height(&self) -> u8 {
     self.height
   }
@@ -151,6 +183,84 @@ impl DenseMerkleTree {
   }
 }
 
+/// A Merkle tree that stores only its non-empty nodes: the root over the real credentials alone
+/// (what the Node app computes) while the served tree also holds a synthetic fill.
+pub struct SparseMerkleTree {
+  height: u8,
+  zeros: Vec<Hash>,
+  nodes: std::collections::HashMap<usize, Hash>,
+}
+
+impl SparseMerkleTree {
+  pub fn new(height: u8) -> Self {
+    SparseMerkleTree { height, zeros: zero_hashes(height), nodes: Default::default() }
+  }
+
+  /// Builds the tree from leaves (distinct indices), hashing each level's populated nodes in
+  /// parallel.
+  pub fn from_leaves(height: u8, leaves: &[(u32, Hash)]) -> Self {
+    let mut t = Self::new(height);
+    let mut dirty: Vec<usize> = Vec::with_capacity(leaves.len());
+    for &(leaf, hash) in leaves {
+      let n = node_of_leaf(leaf, height);
+      if hash != EMPTY_LEAF {
+        t.nodes.insert(n, hash);
+      }
+      dirty.push(n >> 1);
+    }
+    dirty.par_sort_unstable();
+    dirty.dedup();
+    let mut depth = 1;
+    while !dirty.is_empty() {
+      let tr = &t;
+      let hashed: Vec<(usize, Hash)> = dirty.par_iter().map(|&n| (n, node_hash(&tr.get(2 * n), &tr.get(2 * n + 1)))).collect();
+      for (n, h) in hashed {
+        if h == t.zeros[depth] {
+          t.nodes.remove(&n);
+        } else {
+          t.nodes.insert(n, h);
+        }
+      }
+      if dirty[0] == 1 {
+        break;
+      }
+      let mut parents: Vec<usize> = dirty.iter().map(|n| n >> 1).collect();
+      parents.dedup();
+      dirty = parents;
+      depth += 1;
+    }
+    t
+  }
+
+  fn get(&self, node: usize) -> Hash {
+    let level = usize::BITS as usize - 1 - node.leading_zeros() as usize;
+    self.nodes.get(&node).copied().unwrap_or(self.zeros[self.height as usize - level])
+  }
+
+  pub fn root(&self) -> Hash {
+    self.get(1)
+  }
+
+  pub fn set_leaf(&mut self, leaf: u32, hash: Hash) {
+    let mut n = node_of_leaf(leaf, self.height);
+    let mut new = hash;
+    let mut depth = 0;
+    loop {
+      if new == self.zeros[depth] {
+        self.nodes.remove(&n);
+      } else {
+        self.nodes.insert(n, new);
+      }
+      if n == 1 {
+        break;
+      }
+      n >>= 1;
+      depth += 1;
+      new = node_hash(&self.get(2 * n), &self.get(2 * n + 1));
+    }
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -175,6 +285,36 @@ mod tests {
     cleared.set_leaf(leaves[0].0, EMPTY_LEAF);
     assert_eq!(cleared.nodes, empty.nodes);
     assert!(cleared.set_leaf(5, EMPTY_LEAF).is_empty());
+  }
+
+  #[test]
+  fn dense_and_sparse_builds_agree() {
+    let h = 7u8;
+    let leaves: Vec<(u32, Hash)> = [0u32, 5, 64, 127].iter().map(|&l| (l, { let mut x = [0u8; 32]; x[31] = l as u8 + 1; x })).collect();
+    let sparse = DenseMerkleTree::from_leaves(h, &leaves);
+    let dense = DenseMerkleTree::from_leaf_fn(h, |l| leaves.iter().find(|(i, _)| *i == l).map_or(EMPTY_LEAF, |(_, x)| *x));
+    assert_eq!(sparse.nodes, dense.nodes);
+    let full = DenseMerkleTree::from_leaf_fn(h, |l| { let mut x = [0u8; 32]; x[30] = 1; x[31] = l as u8; x });
+    let mut inc = DenseMerkleTree::new(h);
+    for l in 0..128u32 {
+      inc.set_leaf(l, full.leaf(l));
+    }
+    assert_eq!(inc.nodes, full.nodes);
+    let mut sm = SparseMerkleTree::new(h);
+    assert_eq!(sm.root(), DenseMerkleTree::new(h).root());
+    for &(l, x) in &leaves {
+      sm.set_leaf(l, x);
+    }
+    assert_eq!(sm.root(), sparse.root());
+    assert_eq!(SparseMerkleTree::from_leaves(h, &leaves).root(), sparse.root());
+    sm.set_leaf(5, EMPTY_LEAF);
+    let mut s2 = DenseMerkleTree::from_leaves(h, &leaves);
+    s2.set_leaf(5, EMPTY_LEAF);
+    assert_eq!(sm.root(), s2.root());
+    for &(l, _) in &leaves {
+      sm.set_leaf(l, EMPTY_LEAF);
+    }
+    assert!(sm.nodes.is_empty());
   }
 
   #[test]

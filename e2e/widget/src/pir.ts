@@ -189,6 +189,8 @@ export class PirRetriever {
   async retrieve(
     input: { credentialId: Uint8Array; signedMessage: Uint8Array; signature: Uint8Array },
     onProgress?: (status: string) => void,
+    /** Called with the public key as soon as round 1 has it, before round 2 (the signature proof can start). */
+    onKey?: (key: { pubKeyX: Uint8Array; pubKeyY: Uint8Array; leafIndex: number }) => void,
   ): Promise<PirKeyData> {
     await this.warm();
     onProgress?.('Looking up your key privately');
@@ -221,6 +223,7 @@ export class PirRetriever {
     this.timings.lookupMs = Math.round(performance.now() - t0);
     this.timings.lookup.ms = this.timings.lookupMs;
 
+    onKey?.({ pubKeyX: found.x, pubKeyY: found.y, leafIndex: found.leafIndex });
     onProgress?.('Fetching your inclusion path');
     const t1 = performance.now();
     let req2: Uint8Array = await this.call({ type: 'pathRequest', leafIndex: found.leafIndex, includePubParams: false });

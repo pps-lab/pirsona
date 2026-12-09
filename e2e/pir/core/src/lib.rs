@@ -11,6 +11,7 @@ pub mod config;
 pub mod cuckoo;
 pub mod error;
 pub mod kpir;
+pub mod synthetic;
 pub mod wire;
 
 #[cfg(feature = "server")]
@@ -24,5 +25,5 @@ pub mod spiral_db;
 #[cfg(feature = "server")]
 pub mod tree_pir;
 
-pub use config::{PirConfig, PROD_HEIGHT, TEST_HEIGHT};
+pub use config::{PirConfig, PROD_HEIGHT, TEST_HEIGHT, TEST_HEIGHT_N2};
 pub use error::PirError;

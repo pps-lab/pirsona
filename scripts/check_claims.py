@@ -60,7 +60,8 @@ def table(name: str, key: str = "h") -> dict:
             _cache[name] = list(csv.DictReader(f))
     rows = _cache[name]
     if key == "e2e":
-        return {(r["profile"], r["transport"]): r for r in rows}
+        # (device, height, profile, transport); e2e(profile, transport) is the laptop at height 20.
+        return {(r["device"], int(r["height"]), r["profile"], r["transport"]): r for r in rows}
     return {int(r[key]): r for r in rows}
 
 
@@ -80,7 +81,7 @@ def link(h, col): return cell("system-latency-link.csv", h, col)
 def zk(h, col): return cell("zk-results.csv", h, col)
 def db(h, col): return cell("database-maintenance.csv", h, col)
 def zcash(h, col): return cell("zcash-insertion.csv", h, col)
-def e2e(profile, transport, col): return cell("e2e-latency.csv", (profile, transport), col, key="e2e")
+def e2e(profile, transport, col, device="laptop-chrome", h=20): return cell("e2e-latency.csv", (device, h, profile, transport), col, key="e2e")
 
 
 def series(fn, col, heights=(20, 22, 24, 26, 28)) -> list[float]:

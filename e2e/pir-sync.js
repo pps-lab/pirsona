@@ -26,7 +26,7 @@ const BASE = (process.env.PIR_INTERNAL_URL || '').replace(/\/+$/, '');
 const TOKEN = process.env.PIR_ADMIN_TOKEN || '';
 const enabled = !!(BASE && TOKEN);
 
-const HEIGHT = 20;
+const HEIGHT = require('./merkle').TREE_DEPTH;
 const RECONCILE_MS = Number(process.env.PIR_RECONCILE_MS) || 60000;
 const RETRY_MIN_MS = Number(process.env.PIR_RETRY_MIN_MS) || 1000;
 const RETRY_MAX_MS = 30000;
@@ -50,7 +50,11 @@ let reconcileTimer = null;
 let reconcileRequested = false;
 let consecutiveFailures = 0;
 
-const state = { lastOk: false, lastError: null, lastRoot: null, lastEpoch: null };
+// With the PIR service's synthetic fill (benchmarks at large heights), its tree holds generated leaves
+// besides ours: it then reports `realRoot` (our credentials alone, what we compare) and `root` (the
+// filled tree, the root proofs are made against: `serviceRoot`, which the app accepts).
+const state = { lastOk: false, lastError: null, lastRoot: null, lastEpoch: null, serviceRoot: null, synthetic: 0 };
+const ourRoot = (res) => (res && typeof res.realRoot === 'string' ? res.realRoot : res && res.root);
 
 function status() {
   return {
@@ -60,6 +64,8 @@ function status() {
     lastError: state.lastError,
     lastRoot: state.lastRoot,
     lastEpoch: state.lastEpoch,
+    serviceRoot: state.serviceRoot,
+    synthetic: state.synthetic,
   };
 }
 
@@ -91,7 +97,9 @@ async function request(method, path, { json, stream, timeoutMs = REQUEST_TIMEOUT
 function markOk(res) {
   state.lastOk = true;
   state.lastError = null;
-  if (res && typeof res.root === 'string') state.lastRoot = res.root;
+  if (res && typeof ourRoot(res) === 'string') state.lastRoot = ourRoot(res);
+  if (res && typeof res.root === 'string') state.serviceRoot = res.root;
+  if (res && res.synthetic !== undefined) state.synthetic = res.synthetic;
   if (res && res.epoch !== undefined) state.lastEpoch = res.epoch;
   consecutiveFailures = 0;
 }
@@ -239,12 +247,12 @@ async function runReconcile(reason) {
   let needSnapshot = !remote.ready;
   if (!needSnapshot) {
     let root = hooks.cachedRoot();
-    if (root == null || root !== remote.root || queue.length > 0) {
+    if (root == null || root !== ourRoot(remote) || queue.length > 0) {
       seqAtBuild = nextSeq;
       tree = await hooks.buildTree();
       root = tree.root;
     }
-    needSnapshot = root !== remote.root;
+    needSnapshot = root !== ourRoot(remote);
     if (!needSnapshot) {
       markOk(remote);
       if (tree) dropQueuedBefore(seqAtBuild);
@@ -257,7 +265,7 @@ async function runReconcile(reason) {
     tree = await hooks.buildTree();
   }
   const count = tree.keys.reduce((n, k) => n + (k ? 1 : 0), 0);
-  log(`${reason}: ${remote.ready ? `service root ${remote.root} ≠ ours ${tree.root}` : 'service not ready'}; sending snapshot of ${count} credentials`);
+  log(`${reason}: ${remote.ready ? `service root ${ourRoot(remote)} ≠ ours ${tree.root}` : 'service not ready'}; sending snapshot of ${count} credentials`);
   try {
     const res = await request('PUT', '/internal/snapshot', { stream: snapshotLines(tree), timeoutMs: SNAPSHOT_TIMEOUT_MS });
     markOk(res);

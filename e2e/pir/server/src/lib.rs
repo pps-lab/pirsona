@@ -6,6 +6,7 @@
 //! `DELETE /internal/credentials/{leafIndex}`, `GET /internal/status`.
 
 pub mod cache;
+pub mod mem;
 pub mod routes;
 pub mod state;
 

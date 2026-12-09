@@ -22,7 +22,7 @@
 #   zcash       cargo bench in zcash-pir                                (AVX512)
 #   vega        native Vega proofs -> results/native_vega_results.json
 #   test        tests of the end-to-end deployment and its PIR service
-#   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/  (Chrome, wasm-pack)
+#   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (Chrome, wasm-pack)
 #   tables      LaTeX tables and plot data (scripts/plots/data/). PIR and Zcash numbers come from
 #               this run if those parts ran (or with --fresh), otherwise from results/server/
 #   check       scripts/check_claims.py: every number the paper states, against the data
@@ -43,7 +43,7 @@
 #
 # Before anything runs, scripts/machine_info.py checks the tools and the machine and writes
 # results/machine-info.json. The parts overwrite the result files that are checked in
-# (results/native_vega_results.json, e2e/results/*.json, scripts/plots/data/*); `git diff`
+# (results/native_vega_results.json, e2e/results/laptop-chrome/*.json, scripts/plots/data/*); `git diff`
 # then shows how a run differs.
 
 set -euo pipefail
@@ -207,9 +207,12 @@ fi
 if wanted e2e; then
   section "e2e: end to end, constrained link, Oblivious HTTP"
   build_e2e
-  for transport in direct relay; do
-    for profile in unshaped rebuttal; do
-      run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --transport "$transport" --profile "$profile"
+  # E2E_HEIGHTS="20 22 24" adds larger credential trees (2^24 needs about 20 GB of memory).
+  for height in ${E2E_HEIGHTS:-20}; do
+    for transport in direct relay; do
+      for profile in unshaped rebuttal; do
+        run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --height "$height" --transport "$transport" --profile "$profile"
+      done
     done
   done
   done_parts+=(e2e)

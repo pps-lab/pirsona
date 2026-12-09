@@ -33,6 +33,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 mimalloc = "0.1"
 bytes = "1"
+libc = "0.2"
 http-body-util = "0.1"
 
 [dev-dependencies]

@@ -36,6 +36,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --de
 WORKDIR /setup
 COPY rust-toolchain.toml .
 RUN rustup show active-toolchain || rustup toolchain install
+# The multithreaded prover (e2e, npm run build:vega-mt) rebuilds the standard library with atomics.
+RUN rustup toolchain install nightly-2026-10-01 --profile minimal --component rust-src --target wasm32-unknown-unknown
 RUN cargo install wasm-pack --version "${WASM_PACK_VERSION}" --locked
 
 # Noir, with the fix its sha256 library needs at this version (README, "Setup"). The library is

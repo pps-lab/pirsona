@@ -57,7 +57,7 @@ There are three ways to evaluate the artifact, from a quick check on a laptop to
 3. **The claims check.** One line per number the paper states: `PASS`, `FAIL` or `PENDING` (no data), then a summary such as `63 passed, 0 failed, 2 pending`. A run exits with a non-zero status if a claim fails.
 4. **The figures**, in `scripts/plots/build/figures.pdf` (needs `latexmk`; skipped without it).
 
-A run overwrites the result files that are checked in (`results/native_vega_results.json`, `e2e/results/*.json`, `scripts/plots/data/*`), so `git diff` shows how your numbers differ from ours.
+A run overwrites the result files that are checked in (`results/native_vega_results.json`, `e2e/results/laptop-chrome/*.json`, `scripts/plots/data/*`), so `git diff` shows how your numbers differ from ours.
 
 ### Claims
 
@@ -87,7 +87,7 @@ make figures    # scripts/plots/build/figures.pdf
 | Paper | Source | Data |
 |---|---|---|
 | End-to-end latency figure, computation only (laptop proofs) | `scripts/plots/figure-system-latency.tex` | `system-latency.csv` ← server run, M5 Vega runs |
-| End-to-end latency figure on a 10 Mbit/s, 100 ms link through Oblivious HTTP (iPhone proofs) | `scripts/plots/figure-system-latency-link.tex` | `system-latency-link.csv` ← server run, iPhone Vega runs, message sizes, `e2e/results/rebuttal-*.json` (relay overhead) |
+| End-to-end latency figure on a 10 Mbit/s, 100 ms link through Oblivious HTTP (iPhone proofs) | `scripts/plots/figure-system-latency-link.tex` | `system-latency-link.csv` ← server run, iPhone Vega runs, message sizes, `e2e/results/rebuttal-*.json` (relay overhead); measured `e2e/results/iphone17pro-safari/h<H>-rebuttal-relay.json` replace the model at their heights |
 | End-to-end deployment on a constrained link, direct and Oblivious HTTP | `scripts/plots/figure-e2e-constrained.tex` | `e2e-constrained.csv` ← `e2e/results/rebuttal-*.json` |
 | Timeline at 2^28 on the link through Oblivious HTTP, the parameter upload overlapping the user's interaction | `scripts/plots/figure-e2e-interaction.tex` | `system-latency-link.csv` |
 | End-to-end numbers in the text, including the unshaped link | macros in `e2e-numbers.tex` | `e2e/results/*.json` |
@@ -227,7 +227,7 @@ node scripts/bench.js --runs 10 --transport relay                      # through
 node scripts/bench.js --runs 10 --transport relay --profile rebuttal
 ```
 
-Each command writes a JSON file to `e2e/results/` with the median of every stage and the full record of every run. [e2e/README.md](./e2e/README.md) lists the link profiles and options. To turn the results into the CSV files for the plots (`scripts/plots/data/e2e-latency.csv`, `e2e-constrained.csv`, `e2e-requests.csv` and `e2e-numbers.tex`), run
+Each command writes a JSON file to `e2e/results/laptop-chrome/h20-<profile>-<transport>.json` with the median of every stage and the full record of every run. `--height 22` (up to 28, memory permitting) runs the whole deployment on a larger credential tree. To try it with your own passkey or security key, run `make local` and open `http://localhost:3400/bench/e2e`; to measure on a phone, see [e2e/README.md](./e2e/README.md#on-a-phone-https). [e2e/README.md](./e2e/README.md) lists the link profiles and options. To turn the results into the CSV files for the plots (`scripts/plots/data/e2e-latency.csv`, `e2e-constrained.csv`, `e2e-requests.csv` and `e2e-numbers.tex`), run
 
 ```bash
 python3 scripts/e2e_to_csv.py

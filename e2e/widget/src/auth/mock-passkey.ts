@@ -2,7 +2,7 @@
  * A software stand-in for a platform passkey, for the end-to-end benchmark (public/bench-e2e.html).
  *
  * A P-256 key made with WebCrypto and kept in this origin's localStorage, registered once through
- * /widget/:id/register/dev (ALLOW_UNATTESTED_REGISTRATION=1, or the BENCH_TOKEN secret). It signs real
+ * /widget/:id/register/dev (ALLOW_UNATTESTED_REGISTRATION=1). It signs real
  * WebAuthn assertions (authenticatorData with UP|UV, clientDataJSON in the spec's member order, a
  * DER signature), so everything after the prompt (PIR, proving, server verification) runs unchanged.
  * The widget only uses it with `?mockPasskey=1`.

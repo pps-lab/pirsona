@@ -260,3 +260,96 @@ async fn params_ahead_of_lookup() {
   let (s, _) = send(&app, Request::options("/v1/pir/params").header(header::ORIGIN, "https://site.example").header("access-control-request-method", "POST").header("access-control-request-headers", "content-type").body(Body::empty()).unwrap()).await;
   assert_eq!(s, StatusCode::OK);
 }
+
+/// A synthetic fill at the n = 2 test height: the service builds the filled tree at start,
+/// reports both roots, checks a snapshot's header root against the real entries, applies it in
+/// place over the fill, and serves real lookups and paths that verify against the filled root.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn synthetic_fill_n2() {
+  use pop_pir::TEST_HEIGHT_N2 as H;
+  let mut settings = Settings::for_tests(H);
+  settings.synthetic_fill = Some(u64::MAX);
+  settings.synthetic_seed = 5;
+  let state = AppState::new(settings).unwrap();
+  let app = pir_server::app(state.clone());
+  let cfg = state.cfg;
+  assert_eq!(cfg.n(), 2);
+  state.spawn_initial_fill();
+  let info = loop {
+    let (_, b) = send(&app, Request::get("/v1/pir/info").body(Body::empty()).unwrap()).await;
+    let v = json(&b);
+    if v["ready"] == true {
+      break v;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+  };
+  let leaves = cfg.leaves() as u64;
+  assert_eq!(info["synthetic"], leaves);
+  assert_eq!(info["leafCount"], leaves);
+  assert_eq!(info["shape"]["n"], 2);
+  assert_eq!(info["shape"]["itemBytes"], 8192);
+  assert_eq!(info["shape"]["responseBytes"], 20480);
+  assert_eq!(info["shape"]["stashSize"], 0);
+  let empty_root = format!("0x{}", hex::encode(DenseMerkleTree::new(H).root()));
+  assert_eq!(info["realRoot"], empty_root.as_str());
+  assert_ne!(info["root"], info["realRoot"]);
+
+  // Snapshot: the header root is Node's root over the real entries; a wrong one is refused.
+  let creds: Vec<Cred> = (0..12).map(cred).collect();
+  let lines: Vec<String> = creds.iter().enumerate().map(|(i, c)| entry_line(i as u32, c)).collect();
+  let real: Vec<pop_pir::database::Entry> = lines.iter().map(|l| parse_entry(l)).collect();
+  let node_root = format!("0x{}", hex::encode(pop_pir::database::PirDatabase::from_entries(cfg, real).unwrap().root()));
+  let body = format!("{{\"height\":{H},\"count\":12,\"root\":\"0x{}\"}}\n{}\n", "11".repeat(32), lines.join("\n"));
+  let (s, _) = send(&app, internal("PUT", "/internal/snapshot", body)).await;
+  assert_eq!(s, StatusCode::CONFLICT);
+  let body = format!("{{\"height\":{H},\"count\":12,\"root\":\"{node_root}\"}}\n{}\n", lines.join("\n"));
+  let (s, b) = send(&app, internal("PUT", "/internal/snapshot", body)).await;
+  assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+  let m = json(&b);
+  assert_eq!(m["realRoot"], node_root.as_str());
+  assert_eq!(m["synthetic"], leaves - 12);
+  assert_eq!(m["leafCount"], leaves);
+  let (_, b) = send(&app, internal("GET", "/internal/status", Body::empty())).await;
+  let st = json(&b);
+  assert_eq!(st["realRoot"], node_root.as_str());
+  assert_eq!(st["root"], m["root"]);
+  assert_eq!(st["synthetic"], leaves - 12);
+  let (_, b) = send(&app, Request::get("/v1/pir/info").body(Body::empty()).unwrap()).await;
+  let info = json(&b);
+  assert_eq!(info["root"], m["root"]);
+
+  // Both rounds for a real credential; message sizes match the advertised shape.
+  let c = &creds[7];
+  let mut client = Client::new(H).unwrap();
+  let req = client.lookup_request(&c.id, true);
+  assert_eq!(req.len() as u64, info["shape"]["lookupRequestBytes"].as_u64().unwrap());
+  let (s, b) = send(&app, public("/v1/pir/lookup", req)).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(b.len() as u64, info["shape"]["lookupResponseBytes"].as_u64().unwrap());
+  let cands = client.finish_lookup(&b).unwrap();
+  let msg = b"authData||clientDataHash";
+  let sig: Signature = c.sk.sign(msg);
+  assert_eq!(Client::select_candidate(&cands, msg, sig.to_der().as_bytes()).unwrap().leaf, 7);
+  let req = client.path_request(7, false).unwrap();
+  assert_eq!(req.len() as u64, info["shape"]["pathRequestBytesWithoutParams"].as_u64().unwrap());
+  let (s, b) = send(&app, public("/v1/pir/path", req)).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(b.len() as u64, info["shape"]["pathResponseBytes"].as_u64().unwrap());
+  let path = client.finish_path(&b).unwrap();
+  assert_eq!(format!("0x{}", hex::encode(path.root)), info["root"].as_str().unwrap());
+  let leaf = leaf_hash(&c.x, &c.y).unwrap();
+  assert_eq!(DenseMerkleTree::root_from_path(H, 7, &leaf, &path.elements), path.root);
+
+  // A new credential at the next index overwrites the synthetic leaf there.
+  let c12 = cred(12);
+  let (s, b) = send(&app, internal("POST", "/internal/credentials", entry_line(12, &c12))).await;
+  assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+  let m2 = json(&b);
+  assert_eq!(m2["synthetic"], leaves - 13);
+  assert_eq!(m2["leafCount"], leaves);
+  assert_ne!(m2["realRoot"], node_root.as_str());
+  let (s, b) = send(&app, internal("DELETE", "/internal/credentials/12", Body::empty())).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(json(&b)["realRoot"], node_root.as_str());
+  assert_eq!(json(&b)["leafCount"], leaves - 1);
+}

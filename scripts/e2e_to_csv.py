@@ -1,21 +1,39 @@
 #!/usr/bin/env python3
 """Turn the end-to-end results into the CSV files the paper's plots read.
 
-Inputs:
-  e2e/results/<profile>-<transport>.json     written by e2e/scripts/bench.js
+Inputs, written by e2e/scripts/bench.js:
+  e2e/results/<device>/h<height>-<profile>-<transport>.json
+      one series of presence checks on one device (e.g. laptop-chrome, iphone17pro-safari), at
+      one tree height (20 ... 28), over one link profile (unshaped, rebuttal = 10 Mbit/s and
+      100 ms), sent directly or through the Oblivious HTTP relay
+  e2e/results/<profile>-<transport>.json
+      earlier series at height 20 on the laptop, with the combined proof after both PIR rounds
+      (read as device laptop-chrome, form "combined"; superseded by the layout above)
 
 Outputs (in scripts/plots/data/):
-  e2e-latency.csv    one row per link profile and transport: the median of every stage (ms),
-                     the bytes a presence check sends and receives, and the time left after
-                     the user's interaction with the authenticator (see below)
-  e2e-constrained.csv  the rows of the constrained link the paper's figure shows, in seconds
+  e2e-latency.csv    one row per device, height, profile and transport: the median of every
+                     stage (ms), the server's share of each request, bytes per request, and
+                     the time left after the user's interaction with the authenticator
+  e2e-segments.csv   the same rows split into the segments the latency figures stack, in
+                     seconds: parameter generation and upload, each PIR round as query
+                     transfer / server / response transfer, the two proof halves, the proof
+                     transfer and verification
+  e2e-constrained.csv  the constrained-link rows of one device and height (the largest
+                     measured, --figure-height to pick), direct and relayed, as computation
+                     and data transfer: the data of figure-e2e-constrained.tex
+  e2e-requests.csv   one row per series and request: median time, server time and bytes
   e2e-numbers.tex    one LaTeX macro per reported number, for the text
-  e2e-requests.csv   one row per profile, transport and request: median time and bytes
+
+Time on the link. A request's time on the link is its round trip minus the server's own time
+(Server-Timing): that is the query going out, the answer coming back, and the client's small
+share (building the query, decoding). It is divided between the two directions in proportion
+to their modelled transfer times (bytes over the link plus half a round trip each), so the
+figure can draw the query before the server's work and the answer after it. Series without
+the server's time (the earlier direct runs) take both directions from that model instead.
 
 Interaction. The benchmark's software passkey answers at once, so the measured runs do the
-whole check after the tap: generate the Spiral parameters, upload them, two PIR rounds, the
-proof, verification. The parameters do not depend on the query, so a deployment prepares and
-uploads them while the user is busy with the authenticator. That overlap is added here, not
+whole check after the tap. The parameters do not depend on the query, so a deployment prepares
+and uploads them while the user is busy with the authenticator. That overlap is added here, not
 measured: with an interaction of INTERACTION_MS, the time that remains after the user confirms
 is  tapToVerified - min(INTERACTION_MS, time from the tap to the end of the upload),  taken per
 run before the median. --interaction-ms changes the interaction time.
@@ -30,6 +48,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,8 +57,20 @@ ROOT = Path(__file__).resolve().parent.parent
 # (SOUPS 2022), the paper's \interactiontime.
 INTERACTION_MS = 10600.0
 
-# bench.js stage keys, in the order of a presence check.
-STAGES = ["total", "tapToVerified", "passkey", "upload", "uploadWait", "round1", "round2", "pir", "proverWait", "prove", "submit"]
+# bench.js stage keys, in the order of a presence check ("prove" is the accumulator half of a
+# split proof, or the whole proof in the earlier combined series).
+STAGES = ["total", "tapToVerified", "passkey", "upload", "uploadWait", "round1", "round2", "pir",
+          "proverWait", "proveSignature", "prove", "submit"]
+
+ROUTES = {"params": "/v1/pir/params", "lookup": "/v1/pir/lookup", "path": "/v1/pir/path", "proof": "/widget/:id/verify/proof"}
+
+NEW_LAYOUT = re.compile(r"h(\d+)-(.+)-(direct|relay)\.json$")
+SEG_COLS = ["pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_response", "net_treepir_query", "treepir",
+            "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify"]
+
+
+def shown(path: Path) -> str:
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
 
 
 def write(path: Path, header: list[str], rows: list[list]) -> None:
@@ -48,7 +79,7 @@ def write(path: Path, header: list[str], rows: list[list]) -> None:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
-    print(f"wrote {path.relative_to(ROOT)} ({len(rows)} rows)")
+    print(f"wrote {shown(path)} ({len(rows)} rows)")
 
 
 def median(xs: list[float]) -> float:
@@ -59,7 +90,8 @@ def median(xs: list[float]) -> float:
 
 def interaction_model(runs: list[dict], interaction_ms: float) -> dict[str, float]:
     """Medians over the verified runs of: the preparation that can overlap the interaction
-    (tap to end of parameter upload), its two parts, and the time left after the interaction."""
+    (tap to end of parameter upload), its first part (tap to upload start: parameter generation),
+    and the time left after the interaction."""
     prepare, setup, after = [], [], []
     for r in runs:
         if not r.get("ok"):
@@ -76,108 +108,150 @@ def interaction_model(runs: list[dict], interaction_ms: float) -> dict[str, floa
     return {"prepare": median(prepare), "setup": median(setup), "after": median(after)}
 
 
-def transfers(summary: dict, link: dict) -> dict[str, float]:
-    """Time on the link of each direction of the PIR requests and of the proof, in ms: its bytes
-    over the link plus half a round trip (the model of the latency figure on the link, which
-    matches the relay's measured transfers within a few percent). Direct runs record no server
-    compute time per request, so the figure splits every round with this model."""
-    requests = summary.get("requests", {})
-    up, down, rtt = link.get("up"), link.get("down"), link.get("rtt")
-    if not (up and down and rtt is not None):
-        return {}
+def load(results: Path) -> list[dict]:
+    """Every series, as {device, height, profile, transport, form, data}."""
+    series = []
+    for file in sorted(results.glob("*/h*-*.json")):
+        m = NEW_LAYOUT.search(file.name)
+        if not m:
+            continue
+        d = json.loads(file.read_text())
+        series.append({"device": d.get("device") or file.parent.name, "height": int(d.get("height") or m.group(1)),
+                       "profile": d.get("profile") or m.group(2), "transport": d.get("transport") or m.group(3),
+                       "form": "split" if "proveSignature" in d["summary"]["medianMs"] else "combined", "data": d})
+    seen = {(s["device"], s["height"], s["profile"], s["transport"]) for s in series}
+    for file in sorted(results.glob("*.json")):
+        d = json.loads(file.read_text())
+        key = ("laptop-chrome", 20, d["profile"], d["transport"])
+        if key in seen:
+            continue  # superseded by a series in the new layout
+        series.append({"device": key[0], "height": 20, "profile": key[2], "transport": key[3], "form": "combined", "data": d})
+    return series
 
-    def ms(nbytes: float, mbit: float) -> float:
+
+def segments(s: dict, m: dict) -> dict[str, float] | None:
+    """The stacked segments of one series, in ms (see the module docstring)."""
+    d = s["data"]
+    ms, req, link = d["summary"]["medianMs"], d["summary"].get("requests", {}), d.get("link") or {}
+    up, down, rtt = link.get("up"), link.get("down"), link.get("rtt")
+
+    def model(nbytes: float, mbit: float | None) -> float:
+        if not mbit or rtt is None:
+            return 0.0
         return nbytes * 8 / (mbit * 1e6) * 1000 + rtt / 2
 
-    out = {}
-    for name, route in (("round1", "/v1/pir/lookup"), ("round2", "/v1/pir/path")):
-        r = requests.get(route)
-        if r:
-            out[f"{name}_query"] = ms(r["bytesUp"], up)
-            out[f"{name}_response"] = ms(r["bytesDown"], down)
-    r = requests.get("/widget/:id/verify/proof")
-    if r:
-        out["submit_transfer"] = ms(r["bytesUp"], up) + ms(r["bytesDown"], down)
-    return out
+    def split(route: str, total: float) -> tuple[float, float, float]:
+        """(query transfer, server, response transfer) of a request taking `total` ms."""
+        r = req.get(route) or {}
+        q, a = model(r.get("bytesUp", 0), up), model(r.get("bytesDown", 0), down)
+        server = r.get("serverMs")
+        if server is None:
+            if not (q + a):
+                return 0.0, total, 0.0
+            return q, max(0.0, total - q - a), a
+        wire = max(0.0, total - server)
+        share = q / (q + a) if q + a else 0.5
+        return wire * share, server, wire * (1 - share)
+
+    if "round1" not in ms or "round2" not in ms:
+        return None
+    kq, k, kr = split(ROUTES["lookup"], ms["round1"])
+    tq, t, tr = split(ROUTES["path"], ms["round2"])
+    pq, verify, pr = split(ROUTES["proof"], ms.get("submit", 0))
+    return {
+        "pubparams": m.get("setup", 0), "upload": ms.get("upload", 0),
+        "net_kpir_query": kq, "kpir": k, "net_kpir_response": kr,
+        "net_treepir_query": tq, "treepir": t, "net_treepir_response": tr,
+        # Split series: the signature half runs alongside round 2, the accumulator half after it.
+        # Combined series: one proof after round 2, drawn as the accumulator part.
+        "sig_proof": ms.get("proveSignature", 0), "acc_proof": ms.get("prove", 0),
+        "net_proof": pq + pr, "verify": verify,
+    }
 
 
 def camel(*words: str) -> str:
     return "".join(w[:1].upper() + w[1:] for w in words)
 
 
-def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str) -> None:
-    latency, requests, figure, macros = [], [], [], []
-    for file in sorted(results.glob("*.json")):
-        d = json.loads(file.read_text())
-        s, link = d["summary"], d.get("link") or {}
+def tex_name(*words: str) -> str:
+    """A macro name (letters only): digits are spelled out."""
+    digits = dict(zip("0123456789", ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]))
+    return "ee" + camel(*("".join(digits.get(c, c) for c in w if c.isalnum()) for w in words))
+
+
+def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, figure_device: str, figure_height: int | None) -> None:
+    series = load(results)
+    if not series:
+        print(f"no results in {shown(results)}: run e2e/scripts/bench.js first; skipping the end-to-end tables")
+        return
+    if not any(s["device"] == figure_device for s in series):
+        figure_device = "laptop-chrome"
+    latency, seg_rows, requests, macros, figure = [], [], [], [], []
+    for s in sorted(series, key=lambda s: (s["device"], s["height"], s["profile"], s["transport"])):
+        d = s["data"]
+        summ, link = d["summary"], d.get("link") or {}
+        ms, req = summ["medianMs"], summ.get("requests", {})
         m = interaction_model(d["runs"], interaction_ms)
-        ms = s["medianMs"]
+        key = [s["device"], s["height"], s["profile"], s["transport"]]
+        per_route = []
+        for route in ROUTES.values():
+            r = req.get(route) or {}
+            per_route += [r.get("serverMs", ""), r.get("bytesUp", ""), r.get("bytesDown", "")]
         latency.append(
-            [d["profile"], d["transport"], link.get("up", ""), link.get("down", ""), link.get("rtt", ""), s["runs"], s["verified"]]
+            key + [s["form"], link.get("up", ""), link.get("down", ""), link.get("rtt", ""), summ["runs"], summ["verified"]]
             + [ms.get(k, "") for k in STAGES]
-            + [s["medianBytes"]["requestsUp"], s["medianBytes"]["requestsDown"], s["medianBytes"]["pageDownloads"]]
+            + [summ["medianBytes"]["requestsUp"], summ["medianBytes"]["requestsDown"], summ["medianBytes"]["pageDownloads"]]
+            + per_route
             + [round(m.get("setup", 0), 1), round(m.get("prepare", 0), 1), interaction_ms, round(m.get("after", 0), 1)]
         )
-        # What is left of tap-to-verified once the named stages are taken out: session and
-        # challenge requests, witness assembly, scheduling.
-        named = m.get("prepare", 0) + ms["round1"] + ms["round2"] + ms["prove"] + ms["submit"]
-        other = max(0.0, ms["tapToVerified"] - named)
-        if d["profile"] == figure_profile:
-            # Each round and the submission split into the time on the link and the rest
-            # (computation on the client and the server, verification).
-            x = transfers(s, link)
-            split = [
-                x.get("round1_query", 0), ms["round1"] - x.get("round1_query", 0) - x.get("round1_response", 0), x.get("round1_response", 0),
-                x.get("round2_query", 0), ms["round2"] - x.get("round2_query", 0) - x.get("round2_response", 0), x.get("round2_response", 0),
-                x.get("submit_transfer", 0), ms["submit"] - x.get("submit_transfer", 0),
-            ]
-            figure.append(
-                [d["transport"], "Direct" if d["transport"] == "direct" else "Oblivious HTTP"]
-                + [round(v / 1000, 3) for v in (m.get("setup", 0), ms["upload"], ms["round1"], ms["round2"], ms["prove"], ms["submit"], other,
-                                                ms["tapToVerified"], m.get("after", 0))]
-                + [round(v / 1000, 3) for v in split]
-                # The whole check split into time on the link (parameter upload included) and the rest.
-                + [round(v / 1000, 3) for v in (ms["upload"] + split[0] + split[2] + split[3] + split[5] + split[6],
-                                                ms["tapToVerified"] - (ms["upload"] + split[0] + split[2] + split[3] + split[5] + split[6]))]
-            )
-        # TeX macro names hold letters only.
-        name = "ee" + camel(*("".join(c for c in w if c.isalpha()) for w in (d["profile"], d["transport"])))
-        for key, value in (
-            ("Total", ms["tapToVerified"]), ("AfterInteraction", m.get("after", 0)), ("Setup", m.get("setup", 0)), ("Upload", ms["upload"]),
-            ("RoundOne", ms["round1"]), ("RoundTwo", ms["round2"]), ("Prove", ms["prove"]), ("Submit", ms["submit"]),
+        seg = segments(s, m)
+        if seg:
+            seg_rows.append(key + [s["form"]] + [round(seg[c] / 1000, 4) for c in SEG_COLS] + [round(ms["tapToVerified"] / 1000, 4)])
+            if s["device"] == figure_device and s["profile"] == figure_profile:
+                transfer = sum(seg[c] for c in ("upload", "net_kpir_query", "net_kpir_response", "net_treepir_query", "net_treepir_response", "net_proof"))
+                figure.append((s["height"], s["transport"], [round(ms["tapToVerified"] / 1000, 3), round(transfer / 1000, 3),
+                                                            round((ms["tapToVerified"] - transfer) / 1000, 3), round(m.get("after", 0) / 1000, 3)]))
+        for path, r in req.items():
+            requests.append(key + [path, r["perRun"], r["ms"], r.get("serverMs", ""), r["bytesUp"], r["bytesDown"]])
+        # The laptop at height 20 keeps the earlier names (no device or height).
+        words = [s["profile"], s["transport"]] if (s["device"], s["height"]) == ("laptop-chrome", 20) \
+            else [s["device"], f"h{s['height']}", s["profile"], s["transport"]]
+        name = tex_name(*words)
+        for k, value in (
+            ("Total", ms["tapToVerified"]), ("AfterInteraction", m.get("after", 0)), ("Setup", m.get("setup", 0)), ("Upload", ms.get("upload", 0)),
+            ("RoundOne", ms.get("round1", 0)), ("RoundTwo", ms.get("round2", 0)), ("Prove", ms.get("prove", 0)), ("Submit", ms.get("submit", 0)),
         ):
-            macros.append(f"\\newcommand{{\\{name}{key}}}{{{value / 1000:.2f}}}  % s")
-        for key, value in (("MBUp", s["medianBytes"]["requestsUp"]), ("MBDown", s["medianBytes"]["requestsDown"])):
-            macros.append(f"\\newcommand{{\\{name}{key}}}{{{value / 1e6:.2f}}}  % MB")
-        for path, r in s["requests"].items():
-            requests.append([d["profile"], d["transport"], path, r["perRun"], r["ms"], r["bytesUp"], r["bytesDown"]])
-    if not latency:
-        print(f"no results in {results.relative_to(ROOT)}: run e2e/scripts/bench.js first; skipping the end-to-end tables")
-        return
+            macros.append(f"\\newcommand{{\\{name}{k}}}{{{value / 1000:.2f}}}  % s")
+        for k, value in (("MBUp", summ["medianBytes"]["requestsUp"]), ("MBDown", summ["medianBytes"]["requestsDown"])):
+            macros.append(f"\\newcommand{{\\{name}{k}}}{{{value / 1e6:.2f}}}  % MB")
+    key_cols = ["device", "height", "profile", "transport"]
     write(
         out / "e2e-latency.csv",
-        ["profile", "transport", "up_mbit", "down_mbit", "rtt_ms", "runs", "verified"] + [f"{k}_ms" for k in STAGES] + ["bytes_up", "bytes_down", "bytes_page"]
+        key_cols + ["form", "up_mbit", "down_mbit", "rtt_ms", "runs", "verified"] + [f"{k}_ms" for k in STAGES] + ["bytes_up", "bytes_down", "bytes_page"]
+        + [f"{name}_{col}" for name in ROUTES for col in ("server_ms", "bytes_up", "bytes_down")]
         + ["setup_ms", "prepare_ms", "interaction_ms", "after_interaction_ms"],
         latency,
     )
+    write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total"], seg_rows)
+    write(out / "e2e-requests.csv", key_cols + ["request", "per_run", "ms", "server_ms", "bytes_up", "bytes_down"], requests)
     if figure:
-        write(
-            out / "e2e-constrained.csv",
-            ["transport", "label", "setup", "upload", "round1", "round2", "prove", "submit", "other", "total", "after_interaction",
-             "round1_query", "round1_compute", "round1_response", "round2_query", "round2_compute", "round2_response",
-             "submit_transfer", "submit_verify", "transfer", "compute"],
-            figure,
-        )
+        both = sorted({h for h, _, _ in figure if sum(1 for g, _, _ in figure if g == h) == 2})
+        height = figure_height if figure_height is not None else (both[-1] if both else None)
+        rows = [[t, "Direct" if t == "direct" else "Oblivious HTTP", h] + v for h, t, v in figure if h == height]
+        if rows:
+            print(f"e2e-constrained.csv: {figure_device}, height {height}, {figure_profile}")
+            write(out / "e2e-constrained.csv", ["transport", "label", "height", "total", "transfer", "compute", "after_interaction"],
+                  sorted(rows, key=lambda r: r[0]))
     numbers = out / "e2e-numbers.tex"
     numbers.write_text(
-        "% GENERATED by scripts/e2e_to_csv.py from e2e/results/*.json -- do not edit.\n"
-        "% \\ee<Profile><Transport><Quantity>: medians over the verified runs, tree height 20.\n"
-        "% Total is tap to verified with no interaction delay; AfterInteraction is what remains\n"
-        f"% once the preparation overlaps an interaction of {interaction_ms / 1000:g} s.\n"
+        "% GENERATED by scripts/e2e_to_csv.py from e2e/results -- do not edit.\n"
+        "% \\ee<Profile><Transport><Quantity>: the laptop at height 20; \\ee<Device><Height><Profile>\n"
+        "% <Transport><Quantity> for the other series. Medians over the verified runs. Total is tap to\n"
+        "% verified with no interaction delay; AfterInteraction is what remains once the preparation\n"
+        f"% overlaps an interaction of {interaction_ms / 1000:g} s.\n"
         f"\\newcommand{{\\eeInteraction}}{{{interaction_ms / 1000:g}}}  % s\n" + "\n".join(macros) + "\n"
     )
-    print(f"wrote {numbers.relative_to(ROOT)} ({len(macros) + 1} macros)")
-    write(out / "e2e-requests.csv", ["profile", "transport", "request", "per_run", "ms", "bytes_up", "bytes_down"], requests)
+    print(f"wrote {shown(numbers)} ({len(macros) + 1} macros)")
 
 
 def main() -> None:
@@ -187,8 +261,11 @@ def main() -> None:
     p.add_argument("--interaction-ms", type=float, default=INTERACTION_MS,
                    help="authenticator interaction the preparation overlaps (default: %(default)s, Whalen et al.'s mean)")
     p.add_argument("--figure-profile", default="rebuttal", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
+    p.add_argument("--figure-device", default="iphone17pro-safari",
+                   help="device of e2e-constrained.csv (default: %(default)s; laptop-chrome if it has no series)")
+    p.add_argument("--figure-height", type=int, default=None, help="height of e2e-constrained.csv (default: the largest with both transports)")
     a = p.parse_args()
-    e2e(a.e2e_results, a.out, a.interaction_ms, a.figure_profile)
+    e2e(a.e2e_results, a.out, a.interaction_ms, a.figure_profile, a.figure_device, a.figure_height)
 
 
 if __name__ == "__main__":

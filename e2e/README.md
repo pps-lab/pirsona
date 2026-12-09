@@ -18,13 +18,24 @@ runner that repeats those measurements on one machine.
 | `scripts/link-shaper.js` | The constrained link: a rate-limiting, delaying proxy in front of the services. |
 | `vega` | Link to the `../vega` submodule (prover and verifier). |
 
-The credential tree has height 20 (2^20 leaves), as in the deployment. The larger trees of the
-paper's scaling figures are measured by the benchmarks in the repository root.
+The credential tree has height 20 (2^20 leaves) by default, as in the deployment; `--height` runs
+the whole deployment at 22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR
+service, app server and prover alike, see `pir/README.md`). The PIR service fills the tree with
+generated credentials up to 2^height leaves, so a check runs against a full credential set;
+`--no-fill` keeps only the registered ones. Memory of the PIR service: about 2 GB at 2^20, 6 at
+2^22, 20 at 2^24, 82 at 2^26 and 342 GiB at 2^28.
+
+The proof is split, as in the paper: the signature half starts as soon as the first PIR round has
+returned the key, while the second round fetches the Merkle path, and the accumulator half
+follows the path. The prover runs on 4 threads (the multithreaded build; the pages are served
+cross-origin isolated for it), like the paper's phone measurements; `--prover-threads` changes it.
 
 ## Build
 
 Needs Rust with the `wasm32-unknown-unknown` target, `wasm-pack`, Node 22 or later, and Chrome or
-Chromium for the runner.
+Chromium for the runner. The multithreaded prover rebuilds Rust's standard library with atomics,
+which needs a nightly toolchain:
+`rustup toolchain install nightly-2026-10-01 --component rust-src --target wasm32-unknown-unknown`.
 
 ```bash
 cd e2e
@@ -53,6 +64,47 @@ To watch it, start the deployment and open the page yourself:
 ```bash
 node scripts/run-local.js      # then http://localhost:3400/bench/e2e
 ```
+
+### With your own passkey or security key, on this machine
+
+`localhost` is a secure context, so a real authenticator works without HTTPS. Start the
+deployment at 2^20 (it fits a laptop) and open the page in Chrome or Safari:
+
+```bash
+make local                     # in the repository root (builds e2e/ the first time); then http://localhost:3400/bench/e2e
+```
+
+Under *Authenticator* pick *Passkey on this device* (Touch ID, Windows Hello, or a phone through
+the browser's QR code) or *Security key (hardware)*, press *Register* and confirm, then *Start*.
+Every run waits for you: tap *Use existing* in the widget and confirm with the same
+authenticator. The run's time then includes your own interaction, which the software key leaves
+out. The server asks for an attestation; an authenticator that gives none (synced passkeys such
+as iCloud Keychain or Google Password Manager send format "none") is stored anyway on this
+benchmark server, and the page says so: a deployment that requires hardware-backed keys would
+refuse it (code `no_attestation`). The registration's attestation format is kept in the results
+(`config.realKey`).
+
+### On a phone (HTTPS)
+
+Safari on a phone needs HTTPS for WebCrypto and passkeys. On a machine the phone can reach (for
+2^26 and 2^28 a large instance: about 100 and 400 GB of memory), with ports 80 and 443 open and
+[Caddy](https://caddyserver.com) installed, use a hostname that points at it; without DNS,
+`<ip with dashes>.sslip.io` does (e.g. `203-0-113-7.sslip.io`):
+
+```bash
+node scripts/bench.js --external --device iphone17pro-safari --height 28 \
+  --profile rebuttal --transport relay --runs 10 --public-host 203-0-113-7.sslip.io
+caddy run --config Caddyfile.local          # in e2e/, in a second terminal
+```
+
+`bench.js --external` starts the deployment, writes `Caddyfile.local` (HTTPS for the host,
+`pir.` and `relay.` subdomains, in front of the shaped link) and prints the page's address. Open
+it on the phone: the runs start by themselves, and the page sends its results to the server,
+where `bench.js` writes them to `results/iphone17pro-safari/h28-rebuttal-relay.json`. Name the
+device with `--device` (model and browser). `--authenticator platform` uses the phone's own
+passkey instead of the software key (register it on the page first; every run then waits for
+your Face ID). The link profile shapes the server's side; the phone's own network adds its round
+trip, so use a Wi-Fi network close to the server's region and keep it the same across series.
 
 ### Constrained link
 
@@ -105,6 +157,14 @@ but no network distance. To measure through a relay elsewhere, put this machine'
 (`/ohttp/gateway`) behind it and pass `--relay-url`; `run-local.js` prints the secret the relay
 must send in `X-Relay-Secret`.
 
+### Results
+
+`bench.js` writes `results/<device>/h<height>-<profile>-<transport>.json`, by default with device
+`laptop-chrome`. Each file has the summary (median per stage, per request: time, the server's own
+time from Server-Timing, bytes), the configuration, and every run with its stages, requests and
+metric rows. `results/<profile>-<transport>.json` are earlier series at 2^20 on the laptop, with
+the whole proof after both PIR rounds; a series in the new layout supersedes them.
+
 ### All four configurations, the figure and the numbers for the text
 
 From the repository root, `scripts/run_all.sh --only e2e,tables,figures` builds, runs the
@@ -113,9 +173,10 @@ results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
 
 | File | Content |
 |---|---|
-| `e2e-latency.csv` | One row per profile and transport: the median of every stage, bytes sent and received |
-| `e2e-requests.csv` | One row per profile, transport and request: median time and bytes |
-| `e2e-constrained.csv` | The constrained link (10 Mbit/s, 100 ms), in seconds: the data of `scripts/plots/figure-e2e-constrained.tex` |
+| `e2e-latency.csv` | One row per device, height, profile and transport: the median of every stage, the server's time and bytes per request |
+| `e2e-segments.csv` | The same rows as the segments the latency figures stack: parameter generation and upload, each PIR round as query transfer / server / response transfer, the two proof halves, proof transfer and verification (seconds) |
+| `e2e-requests.csv` | One row per series and request: median time, server time and bytes |
+| `e2e-constrained.csv` | The constrained link (10 Mbit/s, 100 ms) for one device and height, direct and relayed, as computation and data transfer (seconds): the data of `scripts/plots/figure-e2e-constrained.tex` |
 | `e2e-numbers.tex` | One LaTeX macro per reported number (`\eeUnshapedRelayTotal`, …), for the text; the unshaped runs are reported this way and have no figure |
 
 **User interaction.** The benchmark's software passkey answers at once, so a measured run does
@@ -133,17 +194,16 @@ measure the overlap instead, give the software passkey a delay with `--prompt-ms
 Every result file records where it was measured in `environment`: date, commit, browser and
 Node versions, operating system, CPU, cores and memory.
 
-**TODO: rerun the constrained-link series interleaved, and at 2^28.** In the stored runs
-(`results/rebuttal-{direct,relay}.json`) the direct series has 0.45 s more computation than the
-relay series: parameter generation (tap to upload start) takes 1.06 s against 0.75 s, and the proof
-submission 0.58 s against 0.47 s, consistently over all runs, while the PIR rounds and the proof agree
-within 20 ms. Both stages do the same work on either path, and parameter generation happens before
-anything is sent, so the relay cannot explain it; the two series most likely ran with the machine
-in a different state. Rerun both with the runs alternating between direct and relay (or several
-short series of each, alternating) and regenerate `e2e-constrained.csv`.
-Run them at 2^28 credentials as well as 2^20: the paper's link latency figure is at 2^28,
-and this comparison so far only exists for the deployment's tree of height 20. That needs the
-services built for a height-28 tree and a machine with the memory of the benchmark box.
+**TODO: measure the phone series at every height, and the link series interleaved.** The
+deployment now runs at heights 20 to 28 with the split proof, and a measured series
+`results/iphone17pro-safari/h<H>-rebuttal-relay.json` replaces the model in the link latency
+figure at its height (`system-latency-link.csv`, column `source`). Still to do: the phone series
+at 20, 22 and 24 (a laptop-sized server), 26 and 28 (a large instance, about 100 and 400 GB of
+memory), each on the phone over HTTPS as above; and the direct and relayed series at 2^28 with
+the runs alternating between the two. In the stored runs (`results/rebuttal-{direct,relay}.json`)
+the direct series has 0.45 s more computation than the relayed one (parameter generation 1.06
+against 0.75 s, proof submission 0.58 against 0.47 s), most likely because the two series ran
+with the machine in a different state.
 
 ## Raw metrics
 

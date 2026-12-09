@@ -1,13 +1,14 @@
-//! End to end at the test height: build a database, mutate it, run both rounds through the
-//! wire codec, and check the path against the root with Poseidon.
+//! End to end at the test heights (n = 1 and n = 2): build a database, mutate it, run both
+//! rounds through the wire codec, and check the path against the root with Poseidon; then the
+//! same with a synthetic fill.
 
 use pop_pir::client::Client;
-use pop_pir::config::{PirConfig, TEST_HEIGHT};
+use pop_pir::config::{PirConfig, TEST_HEIGHT, TEST_HEIGHT_N2};
+use pop_pir::database::SyntheticFill;
 use pop_pir::database::{Entry, PirDatabase};
 use pop_pir::merkle::{DenseMerkleTree, leaf_hash};
 use pop_pir::wire;
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
 
 struct Cred {
   id: Vec<u8>,
@@ -65,7 +66,14 @@ fn retrieve(cfg: &'static PirConfig, db: &PirDatabase, c: &Cred, expect_leaf: u3
 
 #[test]
 fn lookup_then_path() {
-  let cfg = PirConfig::for_height(TEST_HEIGHT).unwrap();
+  for h in [TEST_HEIGHT, TEST_HEIGHT_N2] {
+    lookup_then_path_at(h);
+  }
+}
+
+fn lookup_then_path_at(height: u8) {
+  let cfg = PirConfig::for_height(height).unwrap();
+  let last = cfg.leaves() - 1;
   let creds: Vec<Cred> = (0..64).map(cred).collect();
   // Leaves with holes, one non-P-256 credential and the last leaf of the tree.
   let mut entries: Vec<Entry> = creds.iter().enumerate().map(|(i, c)| entry((i as u32) * 13 % cfg.leaves(), c)).collect();
@@ -79,7 +87,7 @@ fn lookup_then_path() {
 
   // Mutations: a new credential, a removal, a re-key at an existing index.
   let newc = cred(1000);
-  db.upsert(entry(1023, &newc)).unwrap();
+  db.upsert(entry(last, &newc)).unwrap();
   assert!(db.remove(3 * 13).unwrap());
   assert!(!db.remove(3 * 13).unwrap());
   let rekey = cred(2000);
@@ -87,7 +95,7 @@ fn lookup_then_path() {
   assert_eq!(db.epoch(), 3);
   assert_eq!(db.leaf_count(), 65);
 
-  let root1 = retrieve(cfg, &db, &newc, 1023);
+  let root1 = retrieve(cfg, &db, &newc, last);
   assert_ne!(root0, root1);
   retrieve(cfg, &db, &rekey, 7 * 13);
   retrieve(cfg, &db, &creds[9], 9 * 13);
@@ -107,11 +115,73 @@ fn lookup_then_path() {
 
   // The database equals one rebuilt from the same final entries.
   let mut final_entries: Vec<Entry> = entries.iter().filter(|e| e.leaf_index != 3 * 13 && e.leaf_index != 7 * 13).cloned().collect();
-  final_entries.push(entry(1023, &newc));
+  final_entries.push(entry(last, &newc));
   final_entries.push(entry(7 * 13, &rekey));
   let rebuilt = PirDatabase::from_entries(cfg, final_entries).unwrap();
   assert_eq!(rebuilt.root(), db.root());
   assert_eq!(rebuilt.leaf_count(), db.leaf_count());
+}
+
+/// A filled tree: real credentials stay findable at their indices, synthetic leaves have paths
+/// that hash to the served root, `real_root` is the root without the fill, and upserts/removes
+/// over synthetic leaves work.
+#[test]
+fn synthetic_fill() {
+  for h in [TEST_HEIGHT, TEST_HEIGHT_N2] {
+    let cfg = PirConfig::for_height(h).unwrap();
+    let n = cfg.leaves();
+    let creds: Vec<Cred> = (0..20).map(cred).collect();
+    let entries: Vec<Entry> = creds.iter().enumerate().map(|(i, c)| entry(i as u32 * 3, c)).collect();
+    let plain = PirDatabase::from_entries(cfg, entries.clone()).unwrap();
+    let seed = 99;
+    let mut db = PirDatabase::from_entries_with_fill(cfg, entries.clone(), Some(SyntheticFill { target: n as u64, seed })).unwrap();
+    assert_eq!(db.leaf_count(), n as usize);
+    assert_eq!(db.synthetic_count(), n as usize - 20);
+    assert_eq!(db.stash_len(), 0);
+    assert_eq!(db.real_root(), plain.root());
+    assert_ne!(db.root(), plain.root());
+    // Real credentials at their indices, through real Spiral encryption.
+    retrieve(cfg, &db, &creds[4], 12);
+    retrieve(cfg, &db, &creds[19], 57);
+    // A synthetic leaf's path verifies against the filled root.
+    check_synthetic_path(cfg, &db, seed, n - 1);
+    check_synthetic_path(cfg, &db, seed, 1);
+    // An upsert over a synthetic leaf replaces it; removing a synthetic leaf empties it.
+    let newc = cred(500);
+    let before = db.leaf_count();
+    db.upsert(entry(60, &newc)).unwrap();
+    assert_eq!(db.leaf_count(), before);
+    assert_eq!(db.synthetic_count(), n as usize - 21);
+    retrieve(cfg, &db, &newc, 60);
+    assert!(db.remove(n - 2).unwrap());
+    assert!(!db.remove(n - 2).unwrap());
+    assert_eq!(db.leaf_count(), before - 1);
+    check_synthetic_path(cfg, &db, seed, n - 1);
+    let mut with_new = entries.clone();
+    with_new.push(entry(60, &newc));
+    assert_eq!(db.real_root(), PirDatabase::from_entries(cfg, with_new).unwrap().root());
+    assert!(db.remove(0).unwrap());
+    assert_eq!(db.diff(&entries).removals, vec![60]);
+
+    // A partial fill takes the highest free leaves.
+    let part = PirDatabase::from_entries_with_fill(cfg, entries.clone(), Some(SyntheticFill { target: 100, seed })).unwrap();
+    assert_eq!(part.leaf_count(), 100);
+    assert_eq!(part.synthetic_count(), 80);
+    assert_eq!(part.tree().leaf(n - 80), pop_pir::synthetic::leaf_hash(seed, n - 80));
+    assert_eq!(part.tree().leaf(n - 81), pop_pir::merkle::EMPTY_LEAF);
+    check_synthetic_path(cfg, &part, seed, n - 1);
+  }
+}
+
+fn check_synthetic_path(cfg: &'static PirConfig, db: &PirDatabase, seed: u64, leaf: u32) {
+  let mut client = Client::new(cfg.height).unwrap();
+  let req = client.path_request(leaf, true).unwrap();
+  let pr = wire::decode_path_request(cfg, &req).unwrap();
+  let pp = db.deserialize_pub_params(pr.pub_params.as_ref().unwrap());
+  let path = client.finish_path(&wire::encode_path_response(cfg.height, &db.path(&pp, &pr))).unwrap();
+  assert_eq!(path.root, db.root());
+  let lh = pop_pir::synthetic::leaf_hash(seed, leaf);
+  assert_eq!(DenseMerkleTree::root_from_path(cfg.height, leaf, &lh, &path.elements), db.root(), "synthetic leaf {leaf}");
 }
 
 #[test]
