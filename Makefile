@@ -9,9 +9,12 @@ ZCASH_TABLES ?= results/server/tables
 DATABASE ?=
 TOLERANCE ?= 0
 
-.PHONY: help quick reduced full laptop data claims claims-table figures paper docker docker-quick clean
+HEIGHT ?= 20
+
+.PHONY: help local quick reduced full laptop data claims claims-table figures paper docker docker-quick clean
 
 help:
+	@echo "make local      start the deployment on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
 	@echo "make quick      ~15 min, laptop: build, tests, short end-to-end and Vega runs, tables, claims, figures"
 	@echo "make reduced    a few hours, AVX512 machine: everything at tree heights 20 and 22"
 	@echo "make full       ~8 hours, c8i.96xlarge: everything"
@@ -22,6 +25,13 @@ help:
 	@echo "make paper      copy the plot data into the paper (PAPER=../proof-of-person-paper)"
 	@echo "make docker     build the container image with the pinned toolchain"
 	@echo "make docker-quick   run the quick tier inside it"
+
+# The deployment on localhost, to try it with the software key or your own passkey or security key
+# (see e2e/README.md). Builds e2e/ the first time.
+local:
+	@test -x e2e/pir/target/release/pir-server -a -d e2e/vega/pkg/web-mt -a -d e2e/pir/pkg/web -a -f e2e/widget/dist/bench-e2e.min.js \
+	  || (cd e2e && npm install && npm run build)
+	cd e2e && node scripts/run-local.js --height $(HEIGHT)
 
 quick:
 	scripts/run_all.sh --quick

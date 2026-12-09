@@ -8,6 +8,7 @@ use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use pop_pir::PirError;
+use pop_pir::config::PirConfig;
 use pop_pir::database::PirDatabase;
 use pop_pir::wire::{self, ErrorCode};
 use serde::Serialize;
@@ -15,14 +16,96 @@ use std::sync::Arc;
 use std::time::Instant;
 use tracing::{info, warn};
 
+/// `GET /v1/pir/info`: readiness, the served root (synthetic leaves included), and the
+/// parameter shape so clients and logs can record what they ran against.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
   height: u8,
   ready: bool,
+  /// Root of the served tree, the one paths verify against (with a fill: the filled tree).
   root: Option<String>,
+  /// Root over the real credentials alone (Node's root); equals `root` without a fill.
+  real_root: Option<String>,
+  /// Leaves holding synthetic entries (0 without a fill).
+  synthetic: usize,
   leaf_count: usize,
   epoch: u64,
+  shape: Shape,
+}
+
+/// Spiral and cuckoo parameters and the resulting message sizes, in bytes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shape {
+  n: usize,
+  nu_1: usize,
+  nu_2: usize,
+  poly_len: usize,
+  item_bytes: usize,
+  hashes_per_item: usize,
+  num_items: usize,
+  query_bytes: usize,
+  setup_bytes: usize,
+  response_bytes: usize,
+  num_tables: u8,
+  table_size: u32,
+  bucket_size: u16,
+  stash_size: u16,
+  fingerprint_bits: u8,
+  entry_bits: usize,
+  buckets_per_item: usize,
+  kpir_items: usize,
+  tree_items: usize,
+  sub_databases: usize,
+  spiral_bytes: usize,
+  /// Whole round 1 / round 2 request bodies with inline public parameters, and replies with an
+  /// empty stash.
+  lookup_request_bytes: usize,
+  lookup_request_bytes_without_params: usize,
+  path_request_bytes: usize,
+  path_request_bytes_without_params: usize,
+  lookup_response_bytes: usize,
+  path_response_bytes: usize,
+  params_request_bytes: usize,
+}
+
+pub fn shape(cfg: &PirConfig) -> Shape {
+  let p = &cfg.spiral;
+  let blobs = |count: usize, each: usize| 1 + count * (4 + each);
+  let params = 4 + cfg.setup_bytes();
+  let tables = cfg.cuckoo.num_tables as usize;
+  let h = cfg.height as usize;
+  Shape {
+    n: p.n,
+    nu_1: p.db_dim_1,
+    nu_2: p.db_dim_2,
+    poly_len: p.poly_len,
+    item_bytes: cfg.item_bytes(),
+    hashes_per_item: cfg.hashes_per_item(),
+    num_items: cfg.num_items(),
+    query_bytes: cfg.query_bytes(),
+    setup_bytes: cfg.setup_bytes(),
+    response_bytes: cfg.response_bytes(),
+    num_tables: cfg.cuckoo.num_tables,
+    table_size: cfg.cuckoo.table_size,
+    bucket_size: cfg.cuckoo.bucket_size,
+    stash_size: cfg.cuckoo.stash_size,
+    fingerprint_bits: cfg.cuckoo.fingerprint_bits,
+    entry_bits: cfg.cuckoo.entry_bits(),
+    buckets_per_item: cfg.buckets_per_item(),
+    kpir_items: cfg.kpir_items(),
+    tree_items: cfg.tree_items(),
+    sub_databases: cfg.sub_dbs(),
+    spiral_bytes: cfg.spiral_bytes(),
+    lookup_request_bytes: wire::HEADER_LEN + params + blobs(tables, cfg.query_bytes()),
+    lookup_request_bytes_without_params: wire::HEADER_LEN + blobs(tables, cfg.query_bytes()),
+    path_request_bytes: wire::HEADER_LEN + params + blobs(h, cfg.query_bytes()),
+    path_request_bytes_without_params: wire::HEADER_LEN + blobs(h, cfg.query_bytes()),
+    lookup_response_bytes: wire::HEADER_LEN + blobs(tables, cfg.response_bytes()) + 2,
+    path_response_bytes: wire::HEADER_LEN + 32 + blobs(h, cfg.response_bytes()),
+    params_request_bytes: wire::HEADER_LEN + params,
+  }
 }
 
 pub async fn info(State(st): State<AppState>) -> axum::Json<Info> {
@@ -31,8 +114,11 @@ pub async fn info(State(st): State<AppState>) -> axum::Json<Info> {
     height: st.cfg.height,
     ready: db.is_some(),
     root: db.as_ref().map(|d| hex_root(&d.root())),
+    real_root: db.as_ref().map(|d| hex_root(&d.real_root())),
+    synthetic: db.as_ref().map_or(0, |d| d.synthetic_count()),
     leaf_count: db.as_ref().map_or(0, |d| d.leaf_count()),
     epoch: db.as_ref().map_or(0, |d| d.epoch()),
+    shape: shape(st.cfg),
   })
 }
 

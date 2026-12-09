@@ -21,8 +21,9 @@ pub const MAGIC: &[u8; 4] = b"VPIR";
 pub const VERSION: u8 = 1;
 pub const HEADER_LEN: usize = 48;
 pub const FLAG_PUBPARAMS: u8 = 1;
-/// Largest message either side accepts (round 1 at height 20 is ~6.9 MB).
-pub const MAX_MESSAGE: usize = 8 << 20;
+/// Largest message either side accepts. Round 1 with inline public parameters is the largest:
+/// ~6.9 MB at height 20, ~8.4 MB at height 28 (504-polynomial public parameters at n = 2).
+pub const MAX_MESSAGE: usize = 16 << 20;
 const MAX_STASH: usize = 256;
 
 pub type ParamId = [u8; 32];

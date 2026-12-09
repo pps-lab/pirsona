@@ -5,7 +5,7 @@
 // its sync to the PIR service, the Oblivious HTTP gateway and the latency metrics. Accounts, the
 // product pages, the phone handoff and the native-app routes are not part of this artifact.
 const express = require('express');
-const { generateAuthenticationOptions } = require('@simplewebauthn/server');
+const { generateAuthenticationOptions, generateRegistrationOptions, verifyRegistrationResponse } = require('@simplewebauthn/server');
 const { decodeCredentialPublicKey, cose, isoBase64URL, isoCBOR } = require('@simplewebauthn/server/helpers');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -19,9 +19,14 @@ const fs = require('fs');
 // The client names its circuit in the `x-pirsona-circuit` header; this artifact has the one the
 // rebuttal measurements used (clientDataJSON must start with
 // {"type":"webauthn.get","challenge":"<challenge>", flags must have UP and UV).
+// Version 3 is the same statement as a split proof (proofType zk-webauthn-split): a signature half,
+// which the client proves while the Merkle path is still on its way, and an accumulator half, joined
+// by a blinded link. That is the form the paper measures.
 const VEGA_CIRCUIT_VERSION = 2;
+const VEGA_SPLIT_CIRCUIT_VERSION = 3;
 function parseCircuitVersion(header) {
-  return Number(header) === VEGA_CIRCUIT_VERSION ? VEGA_CIRCUIT_VERSION : null;
+  const v = Number(header);
+  return v === VEGA_CIRCUIT_VERSION || v === VEGA_SPLIT_CIRCUIT_VERSION ? v : null;
 }
 const vega = require('./vega/pkg/node/pop_vega.js');
 let vegaWorker = null;
@@ -30,7 +35,7 @@ const vegaPending = new Map();
 function getVegaWorker() {
   if (vegaWorker) return vegaWorker;
   const { Worker } = require('worker_threads');
-  const worker = new Worker(require('path').join(__dirname, 'vega-verifier-worker.js'));
+  const worker = new Worker(require('path').join(__dirname, 'vega-verifier-worker.js'), { workerData: { depth: merkle.TREE_DEPTH } });
   worker.on('message', (msg) => {
     if (msg.ready) return console.log(`[pirsona] Vega verifier keys derived: ${msg.circuits.map((c) => `v${c.circuit} ${c.ms}ms`).join(', ')}`);
     const p = vegaPending.get(msg.id);
@@ -50,16 +55,19 @@ function getVegaWorker() {
   vegaWorker = worker;
   return worker;
 }
-function vegaVerify(proofBytes, circuit = VEGA_CIRCUIT_VERSION) {
+// `accumulator`: the second half of a split proof (circuit 3).
+function vegaVerify(proofBytes, circuit = VEGA_CIRCUIT_VERSION, accumulator = null) {
   const worker = getVegaWorker();
   const id = vegaNextId++;
   return new Promise((resolve, reject) => {
     vegaPending.set(id, { resolve, reject });
-    worker.postMessage({ id, proof: proofBytes, circuit });
+    worker.postMessage({ id, proof: proofBytes, circuit, accumulator });
   });
 }
 
 const app = express();
+// Behind a local HTTPS proxy (run-local.js --public-host: Caddy), take the scheme from it.
+if (process.env.TRUST_PROXY) app.set('trust proxy', 'loopback');
 
 
 // Latency instrumentation (metrics.js): times every widget / registry request and asset the widget
@@ -71,6 +79,37 @@ app.use(metrics.requestTimer());
 // Oblivious HTTP gateway (ohttp.js): off unless configured. Before the parsers, so it reads raw bytes.
 app.use(require('./ohttp').router({ port: process.env.PORT || 3000 }));
 
+// Cross-origin isolation, so the prover can use the multithreaded build (SharedArrayBuffer), as the
+// paper's phone measurements do. Every response of this server is same-site, so require-corp holds;
+// the PIR service and the relay are fetched with CORS, which isolation allows. CROSS_ORIGIN_ISOLATION=0
+// turns it off (the prover then runs on one thread).
+if (process.env.CROSS_ORIGIN_ISOLATION !== '0') {
+  app.use((req, res, next) => {
+    res.set({
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+    });
+    next();
+  });
+}
+
+// The bench page's results from another device (bench-e2e.ts with ?report=1; scripts/bench.js
+// --external polls for them). Only on a benchmark deployment, and before the 1 MB body limit.
+let benchResults = null;
+if (process.env.ALLOW_UNATTESTED_REGISTRATION === '1') {
+  app.post('/bench/results', express.json({ limit: '100mb' }), (req, res) => {
+    benchResults = { receivedAt: Date.now(), result: req.body };
+    console.log(`[pirsona] bench results received: ${(req.body.runs || []).length} runs from ${req.get('user-agent')}`);
+    res.status(204).end();
+  });
+  app.get('/bench/results', (req, res) => {
+    const since = Number(req.query.since) || 0;
+    if (!benchResults || benchResults.receivedAt < since) return res.status(204).end();
+    res.json(benchResults);
+  });
+}
+
 app.use(express.json({ limit: '1mb' }));
 app.use('/js', (req, res, next) => {
   if (/\.min\.js(\.map)?$/.test(req.path)) res.set('Cache-Control', 'no-cache');
@@ -79,6 +118,11 @@ app.use('/js', (req, res, next) => {
 app.use('/js', express.static('widget/dist'));
 // Vega browser prover (wasm-pack --target web output)
 app.use('/vega', express.static('vega/pkg/web', { maxAge: '1d' }));
+// Multithreaded build (wasm-bindgen-rayon), used when the page is cross-origin isolated.
+// Its rayon helper workers import the package by its folder ('../../..' from snippets/…/src), which
+// a bundler would resolve; without one, the folder itself answers with the package's module.
+app.get('/vega-mt/', (req, res) => res.type('text/javascript').sendFile(require('path').join(__dirname, 'vega/pkg/web-mt/pop_vega.js')));
+app.use('/vega-mt', express.static('vega/pkg/web-mt', { maxAge: '1d' }));
 // PIR browser client (wasm-pack --target web output of pir/wasm, built by `npm run build:pir`)
 app.use('/pir', express.static('pir/pkg/web', { maxAge: '1d' }));
 // Public URL of the PIR service (pir/): when set, clients fetch their own key and Merkle path from it
@@ -281,6 +325,7 @@ app.get('/widget/:id/config', (req, res) => {
     appClip: null,
     mobileWebPage: Boolean(session.webOnly),
     pir: PIR_URL ? { url: PIR_URL, height: merkle.TREE_DEPTH } : null,
+    treeDepth: merkle.TREE_DEPTH,
     // This server's origin, for a widget served from another host.
     apiOrigin: getWidgetRPConfig(req).origin,
   });
@@ -330,17 +375,8 @@ function p256ToCredential(x, y) {
 // an attestation, so the benchmark can enroll its software key (widget/src/auth/mock-passkey.ts).
 // The key is stored like any other credential and joins the Merkle tree. 404 when disabled.
 const ALLOW_UNATTESTED_REGISTRATION = process.env.ALLOW_UNATTESTED_REGISTRATION === '1';
-// Without that switch the route still accepts a request carrying the BENCH_TOKEN secret in
-// x-pirsona-bench-token, which is how the benchmark registered its key on the deployment.
-const BENCH_TOKEN = process.env.BENCH_TOKEN || '';
-function hasBenchToken(req) {
-  const given = Buffer.from(String(req.get('x-pirsona-bench-token') || ''));
-  const want = Buffer.from(BENCH_TOKEN);
-  return want.length > 0 && given.length === want.length && crypto.timingSafeEqual(given, want);
-}
 app.post('/widget/:id/register/dev', async (req, res) => {
-  const bench = !ALLOW_UNATTESTED_REGISTRATION && hasBenchToken(req);
-  if (!ALLOW_UNATTESTED_REGISTRATION && !bench) {
+  if (!ALLOW_UNATTESTED_REGISTRATION) {
     return res.status(404).json({ error: 'Not found' });
   }
   try {
@@ -359,13 +395,77 @@ app.post('/widget/:id/register/dev', async (req, res) => {
 
     const { leafIndex } = await db.saveCredential(credentialId, isoBase64URL.toBuffer(credentialId), cred.cosePubKey, 0);
     pirSync.enqueueUpsert({ leafIndex, credentialId, x: isoBase64URL.fromBuffer(submitted.x), y: isoBase64URL.fromBuffer(submitted.y) });
-    console.warn(`[pirsona] ⚠️  ${bench ? 'BENCH' : 'DEV'} registered UNATTESTED credential ${credentialId}`);
+    console.warn(`[pirsona] ⚠️  DEV registered UNATTESTED credential ${credentialId}`);
 
     const proof = await markAuthenticated(session, 'register/dev');
     res.json({ verified: true, dev: true, credentialId, proof });
   } catch (error) {
     console.error('Dev registration error:', error.message);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Registration with a real authenticator: a passkey on the device (platform) or a security key
+// (cross-platform, ?attachment=cross-platform on register/start). The server asks for a direct
+// attestation. An authenticator that gives none (format "none", which is what synced passkeys such
+// as iCloud Keychain send) cannot be told apart from a software key: it is refused with code
+// no_attestation, unless this is a benchmark deployment (ALLOW_UNATTESTED_REGISTRATION=1), which
+// stores it and answers attested: false so the page can say so.
+app.post('/widget/:id/register/start', async (req, res) => {
+  try {
+    const session = getLiveSession(req.params.id);
+    if (!session) return res.status(400).json({ error: 'Session expired' });
+    const { rpID, rpName } = getWidgetRPConfig(req);
+    const attachment = ['platform', 'cross-platform'].includes(req.query.attachment) ? req.query.attachment : undefined;
+    const options = await generateRegistrationOptions({
+      rpName, rpID,
+      userName: `pirsona-${crypto.randomBytes(6).toString('hex')}`,
+      userDisplayName: 'Pirsona',
+      attestationType: 'direct',
+      // The circuit proves a P-256 signature (ES256), and the check finds the key without an
+      // allow list, so it must be discoverable and verify the user.
+      supportedAlgorithmIDs: [-7],
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required', ...(attachment ? { authenticatorAttachment: attachment } : {}) },
+    });
+    session.currentChallenge = options.challenge;
+    res.json(options);
+  } catch (error) {
+    console.error('Registration start error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/widget/:id/register/complete', async (req, res) => {
+  try {
+    const session = getLiveSession(req.params.id);
+    if (!session) return res.status(400).json({ error: 'Session expired' });
+    if (!session.currentChallenge) return res.status(400).json({ error: 'No registration started' });
+    const { rpID, origin } = getWidgetRPConfig(req);
+    const verification = await verifyRegistrationResponse({
+      response: req.body,
+      expectedChallenge: session.currentChallenge,
+      expectedOrigin: origin,
+      expectedRPID: rpID,
+      requireUserVerification: true,
+    });
+    session.currentChallenge = null;
+    if (!verification.verified || !verification.registrationInfo) return res.status(400).json({ error: 'Registration could not be verified' });
+    const info = verification.registrationInfo;
+    const attested = info.fmt !== 'none';
+    if (!attested && !ALLOW_UNATTESTED_REGISTRATION) {
+      return res.status(403).json({ error: 'This authenticator gave no attestation', code: 'no_attestation' });
+    }
+    const coords = credentialP256Coords(Buffer.from(info.credentialPublicKey));
+    if (!coords) return res.status(400).json({ error: 'Only P-256 (ES256) keys are supported' });
+    const credentialId = isoBase64URL.fromBuffer(info.credentialID);
+    const { leafIndex } = await db.saveCredential(credentialId, Buffer.from(info.credentialID), Buffer.from(info.credentialPublicKey), info.counter);
+    pushCredentialToPir(leafIndex, credentialId, Buffer.from(info.credentialPublicKey));
+    console.log(`[pirsona] registered ${attested ? `attested (${info.fmt})` : 'UNATTESTED'} credential ${credentialId} (aaguid ${info.aaguid})`);
+    const proof = await markAuthenticated(session, 'register/complete');
+    res.json({ verified: true, credentialId, attested, fmt: info.fmt, aaguid: info.aaguid, proof });
+  } catch (error) {
+    console.error('Registration error:', error.message);
+    res.status(400).json({ error: error.message });
   }
 });
 
@@ -404,7 +504,9 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, publi
     bytesUp: proof.length, meta: { proofType, circuitVersion, clientProofTimeMs: clientProofTimeMs ?? null, error: error || null },
   });
 
-  if (proofType === 'zk-webauthn-v2') {
+  const split = proofType === 'zk-webauthn-split';
+  if (split !== (circuitVersion === VEGA_SPLIT_CIRCUIT_VERSION)) return { ok: false, status: 400, error: 'proofType does not match x-pirsona-circuit' };
+  if (proofType === 'zk-webauthn-v2' || split) {
     const roots = await acceptableRoots();
     let expected;
     try {
@@ -415,7 +517,11 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, publi
     const verifyStart = Date.now();
     let publicValues;
     try {
-      publicValues = await vegaVerify(new Uint8Array(Buffer.from(proof, 'base64')), circuitVersion);
+      // A split proof is "<signature half>.<accumulator half>", each base64.
+      const [first, second] = split ? proof.split('.') : [proof, null];
+      if (split && !second) throw new Error('split proof needs two halves');
+      publicValues = await vegaVerify(new Uint8Array(Buffer.from(first, 'base64')), circuitVersion,
+        second ? new Uint8Array(Buffer.from(second, 'base64')) : null);
     } catch (e) {
       console.log(`[pirsona] Vega v${circuitVersion} proof rejected in ${Date.now() - verifyStart}ms: ${e.message}`);
       recordVerify(Date.now() - verifyStart, false, 'invalid');
@@ -433,7 +539,7 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, publi
       return { ok: false, status: 400, error: 'Merkle root mismatch' };
     }
     recordVerify(verifyMs, true);
-    return { ok: true };
+    return { ok: true, verifyMs };
   }
 
   return { ok: false, status: 400, error: 'Unknown proofType' };
@@ -449,8 +555,11 @@ app.post('/widget/:id/verify/proof', async (req, res) => {
     }
     const { proofType, proof, publicInputs, clientProofTimeMs } = req.body;
     const circuitVersion = parseCircuitVersion(req.get('x-pirsona-circuit'));
+    const handlerStart = performance.now();
     const result = await verifyInclusionProof({ proofType, proof, publicInputs, expectedChallenge: session.currentChallenge, clientProofTimeMs, sessionId: session.id, circuitVersion });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
+    // The server's share of the submission (the benchmark splits it from the time on the link).
+    res.set('Server-Timing', `verify;dur=${result.verifyMs}, total;dur=${(performance.now() - handlerStart).toFixed(1)}`);
 
     res.json({ verified: true, proof: await markAuthenticated(session, 'verify/proof') });
   } catch (error) {
@@ -524,6 +633,10 @@ async function acceptableRoots() {
   const { tree } = await buildCredentialMerkleTree();
   const now = Date.now();
   const roots = [tree.root];
+  // The PIR service's synthetic fill (benchmarks at large heights): clients get paths in the filled
+  // tree, so its root is the one their proofs carry.
+  const sync = pirSync.status();
+  if (sync.synthetic && sync.serviceRoot && !roots.includes(sync.serviceRoot)) roots.unshift(sync.serviceRoot);
   for (const [root, replacedAt] of recentRoots) {
     if (now - replacedAt <= ROOT_WINDOW_MS && root !== tree.root) roots.push(root);
   }

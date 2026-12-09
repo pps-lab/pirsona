@@ -18,11 +18,28 @@ pub struct KeywordPirDatabase {
 }
 
 impl KeywordPirDatabase {
-  /// Builds the table from slots (digests must be distinct).
+  /// Builds the table from slots (digests and leaves must be distinct).
   pub fn from_slots(cfg: &'static PirConfig, slots: impl IntoIterator<Item = Slot>) -> Result<Self, PirError> {
+    Self::build(cfg, slots, None, std::iter::empty())
+  }
+
+  /// Builds the table from real slots plus, with `synthetic_seed`, the synthetic entries of
+  /// `synthetic_leaves` (leaves without a real slot).
+  pub fn build(
+    cfg: &'static PirConfig,
+    slots: impl IntoIterator<Item = Slot>,
+    synthetic_seed: Option<u64>,
+    synthetic_leaves: impl IntoIterator<Item = u32>,
+  ) -> Result<Self, PirError> {
     let mut table = CuckooTable::new(cfg.cuckoo);
     for s in slots {
       table.insert(s)?;
+    }
+    if let Some(seed) = synthetic_seed {
+      table.enable_synthetic(seed);
+      for leaf in synthetic_leaves {
+        table.insert_synthetic(leaf, None)?;
+      }
     }
     let tables = cfg.cuckoo.num_tables as usize;
     let item_bytes = cfg.item_bytes();
@@ -60,7 +77,7 @@ impl KeywordPirDatabase {
       let in_item = bucket % bpi;
       let item_buf = &mut buf[item * item_bytes..item * item_bytes + item_bytes + 8];
       for idx in 0..cp.bucket_size as usize {
-        write_entry(cp, item_buf, in_item, idx, table.slot(t, bucket as u32, idx));
+        write_entry(cp, item_buf, in_item, idx, table.slot(t, bucket as u32, idx).as_ref());
       }
     }
   }
@@ -78,7 +95,23 @@ impl KeywordPirDatabase {
   }
 
   pub fn stash_len(&self) -> usize {
-    self.table.stash().len()
+    self.table.stash_len()
+  }
+
+  pub fn contains_leaf(&self, leaf: u32) -> bool {
+    self.table.contains_leaf(leaf)
+  }
+
+  pub fn is_synthetic(&self, leaf: u32) -> bool {
+    self.table.is_synthetic(leaf)
+  }
+
+  pub fn synthetic_count(&self) -> usize {
+    self.table.synthetic_count()
+  }
+
+  pub fn synthetic_seed(&self) -> Option<u64> {
+    self.table.synthetic_seed()
   }
 
   fn apply_updates(&mut self, updates: &[TableUpdate]) {
@@ -119,6 +152,13 @@ impl KeywordPirDatabase {
     Ok(())
   }
 
+  /// Removes whatever entry (real or synthetic) leaf `leaf` has.
+  pub fn remove_leaf(&mut self, leaf: u32) -> Option<Slot> {
+    let (updates, removed) = self.table.remove_leaf(leaf);
+    self.apply_updates(&updates);
+    removed
+  }
+
   /// Removes a digest; returns the removed slot if it was present.
   pub fn remove(&mut self, digest: &Digest) -> Option<Slot> {
     let (updates, removed) = self.table.remove(digest);
@@ -143,7 +183,7 @@ impl KeywordPirDatabase {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::TEST_HEIGHT;
+  use crate::config::{TEST_HEIGHT, TEST_HEIGHT_N2};
   use crate::cuckoo::digest;
 
   fn slot(i: u32) -> Slot {
@@ -156,30 +196,54 @@ mod tests {
 
   #[test]
   fn incremental_updates_match_rebuild() {
-    let cfg = PirConfig::for_height(TEST_HEIGHT).unwrap();
-    let mut db = KeywordPirDatabase::from_slots(cfg, (0..200).map(slot)).unwrap();
-    for i in 200..260 {
-      db.insert(slot(i)).unwrap();
+    for h in [TEST_HEIGHT, TEST_HEIGHT_N2] {
+      let cfg = PirConfig::for_height(h).unwrap();
+      let mut db = KeywordPirDatabase::from_slots(cfg, (0..200).map(slot)).unwrap();
+      for i in 200..260 {
+        db.insert(slot(i)).unwrap();
+      }
+      for i in (0..100).step_by(3) {
+        assert_eq!(db.remove(&slot(i).digest), Some(slot(i)));
+      }
+      assert_eq!(db.remove(&slot(5000).digest), None);
+      let expected: Vec<Slot> = (0..260).filter(|i| !(i < &100 && i % 3 == 0)).map(slot).collect();
+      for s in &expected {
+        assert_eq!(db.get(&s.digest), Some(*s));
+      }
+      // The sparse patches kept every sub-database equal to its plaintext.
+      for t in 0..cfg.cuckoo.num_tables as usize {
+        let rebuilt = SpiralDb::from_items(&cfg.spiral, |item, buf| {
+          let ib = cfg.item_bytes();
+          buf.copy_from_slice(&db.plain[t][item * ib..(item + 1) * ib]);
+          true
+        });
+        assert!(db.sub_db(t) == &rebuilt, "height {h} table {t} drifted from its plaintext");
+      }
+      // And the plaintext equals a fresh packing of the table.
+      for t in 0..cfg.cuckoo.num_tables as usize {
+        let mut buf = vec![0u8; cfg.num_items() * cfg.item_bytes() + 8];
+        KeywordPirDatabase::pack_table(cfg, &db.table, t, &mut buf);
+        assert_eq!(&buf[..cfg.num_items() * cfg.item_bytes()], &db.plain[t][..], "height {h} table {t}");
+      }
     }
-    for i in (0..100).step_by(3) {
-      assert_eq!(db.remove(&slot(i).digest), Some(slot(i)));
-    }
-    assert_eq!(db.remove(&slot(5000).digest), None);
-    let expected: Vec<Slot> = (0..260).filter(|i| !(i < &100 && i % 3 == 0)).map(|i| slot(i)).collect();
-    // Same insertion order into a fresh table gives the same cuckoo placement only if the
-    // eviction walks agree, so compare through what the client would see: every item's plaintext.
-    for s in &expected {
-      assert_eq!(db.get(&s.digest), Some(*s));
-    }
-    let fresh = KeywordPirDatabase::from_slots(cfg, expected.iter().copied()).unwrap();
+  }
+
+  #[test]
+  fn synthetic_build_then_replace() {
+    let cfg = PirConfig::for_height(TEST_HEIGHT_N2).unwrap();
+    let n = cfg.leaves();
+    let mut db = KeywordPirDatabase::build(cfg, (0..10).map(slot), Some(7), 10..n).unwrap();
+    assert_eq!(db.len(), n as usize);
+    assert_eq!(db.synthetic_count(), (n - 10) as usize);
+    assert!(db.is_synthetic(10) && !db.is_synthetic(9));
+    let s = crate::synthetic::slot(7, 20);
+    assert_eq!(db.remove_leaf(20), Some(s));
+    db.insert(slot(20)).unwrap();
+    assert_eq!(db.get(&slot(20).digest), Some(slot(20)));
     for t in 0..cfg.cuckoo.num_tables as usize {
-      let rebuilt = SpiralDb::from_items(&cfg.spiral, |item, buf| {
-        let ib = cfg.item_bytes();
-        buf.copy_from_slice(&db.plain[t][item * ib..(item + 1) * ib]);
-        true
-      });
-      assert!(db.sub_db(t) == &rebuilt, "table {t} drifted from its plaintext");
-      assert_eq!(fresh.len(), db.len());
+      let mut buf = vec![0u8; cfg.num_items() * cfg.item_bytes() + 8];
+      KeywordPirDatabase::pack_table(cfg, &db.table, t, &mut buf);
+      assert_eq!(&buf[..cfg.num_items() * cfg.item_bytes()], &db.plain[t][..], "table {t}");
     }
   }
 }

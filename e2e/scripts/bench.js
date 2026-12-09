@@ -4,7 +4,10 @@
 //   node scripts/bench.js [--runs 10] [--transport direct|relay] [--profile NAME]
 //                         [--up MBIT --down MBIT --rtt MS]      a link of your own
 //                         [--prompt-ms 0] [--think-ms 0] [--warm]
-//                         [--out results/<profile>-<transport>.json]
+//                         [--height 20] [--no-fill] [--prover-threads 4]
+//                         [--device laptop-chrome] [--external] [--public-host HOST]
+//                         [--authenticator mock|platform|cross-platform]
+//                         [--out results/<device>/h<height>-<profile>-<transport>.json]
 //                         [--url http://host:port]   a deployment that is already running
 //                         [--relay-url URL]          an external relay (see run-local.js)
 //                         [--port 3400] [--pir-port 8480] [--relay-port 3401]   of the local deployment
@@ -16,6 +19,11 @@
 // --transport relay sends every request of the widget through the Oblivious HTTP relay
 // (?pirsona_ohttp=1 on the bench page); direct calls the server and the PIR service themselves.
 // Without --url this starts the local deployment (scripts/run-local.js) and stops it afterwards.
+//
+// --height runs the whole deployment at that tree height (PIR service, app server, prover).
+// --external drives no browser: it prints the bench page's address, to open on another device
+// (a phone; with --public-host for HTTPS, see README.md), and waits for the page to send its results.
+// --device names the device in the results path; record what it is (model, browser) with --device.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -35,7 +43,11 @@ const transport = option(argv, 'transport', 'direct');
 if (!['direct', 'relay'].includes(transport)) throw new Error('--transport is direct or relay');
 const { name: profileName, link } = linkFromArgs(argv);
 const runs = Number(option(argv, 'runs', 10));
-const out = path.resolve(option(argv, 'out', path.join(__dirname, '..', 'results', `${profileName}-${transport}.json`)));
+const height = Number(option(argv, 'height', 20));
+const device = option(argv, 'device', flag('external') ? null : 'laptop-chrome');
+if (!device) throw new Error('--external needs --device NAME (e.g. iphone17pro-safari)');
+const proverThreads = Number(option(argv, 'prover-threads', 4));
+const out = path.resolve(option(argv, 'out', path.join(__dirname, '..', 'results', device, `h${height}-${profileName}-${transport}.json`)));
 
 function findChrome() {
   const candidates = [
@@ -87,12 +99,19 @@ const median = (a) => {
 // Every request of a run as { path, ms, up, down }. Relayed runs list their calls themselves; a direct
 // run's are read from the widget's metric rows.
 const DIRECT_EVENTS = { pir_params: '/v1/pir/params', pir_lookup: '/v1/pir/lookup', pir_path: '/v1/pir/path' };
+// The handler's own time from a Server-Timing header: `total`, else the sum of the entries.
+function serverMsOf(header) {
+  if (!header) return null;
+  const entries = String(header).split(',').map((part) => ({ name: part.trim().split(';')[0], dur: Number(/dur=([\d.]+)/.exec(part)?.[1]) })).filter((e) => Number.isFinite(e.dur));
+  if (!entries.length) return null;
+  return entries.find((e) => e.name === 'total')?.dur ?? entries.reduce((s, e) => s + e.dur, 0);
+}
 function requestsOf(run) {
-  const listed = run.requests.map((q) => ({ path: q.path.replace(/\/widget\/[0-9a-f]{32}\//, '/widget/:id/'), ms: q.totalMs, up: q.bytesUp || 0, down: q.bytesDown || 0 }));
+  const listed = run.requests.map((q) => ({ path: q.path.replace(/\/widget\/[0-9a-f]{32}\//, '/widget/:id/'), ms: q.totalMs, up: q.bytesUp || 0, down: q.bytesDown || 0, serverMs: q.serverMs ?? null }));
   if (listed.length > 1) return listed;
   const fromRows = (run.events || [])
     .filter((e) => e.event in DIRECT_EVENTS || e.event === 'http' || e.event === 'proof_submit')
-    .map((e) => ({ path: DIRECT_EVENTS[e.event] || e.meta?.path || e.event, ms: e.duration, up: e.bytesUp || 0, down: e.bytesDown || 0 }));
+    .map((e) => ({ path: DIRECT_EVENTS[e.event] || e.meta?.path || e.event, ms: e.duration, up: e.bytesUp || 0, down: e.bytesDown || 0, serverMs: serverMsOf(e.meta?.serverTiming) }));
   return [...listed, ...fromRows];
 }
 
@@ -105,7 +124,8 @@ function summarize(result) {
   const requests = {};
   for (const p of new Set(perRun.flat().map((q) => q.path))) {
     const of = (field) => median(perRun.map((list) => sum(list.filter((q) => q.path === p), field)));
-    requests[p] = { perRun: median(perRun.map((list) => list.filter((q) => q.path === p).length)), ms: of('ms'), bytesUp: of('up'), bytesDown: of('down') };
+    const server = perRun.map((list) => list.filter((q) => q.path === p && q.serverMs != null)).filter((l) => l.length).map((l) => sum(l, 'serverMs'));
+    requests[p] = { perRun: median(perRun.map((list) => list.filter((q) => q.path === p).length)), ms: of('ms'), bytesUp: of('up'), bytesDown: of('down'), serverMs: median(server) };
   }
   return {
     runs: result.runs.length,
@@ -150,11 +170,67 @@ async function main() {
       deployment = await start({
         quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), link,
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
+        height, fill: !flag('no-fill'), publicHost: option(argv, 'public-host', null),
       });
     }
     if (deployment) cleanup.push(deployment.stop);
     const base = given || deployment.url;
+    const query = new URLSearchParams({
+      autostart: '1', runs: String(runs), pauseMs: '500',
+      promptMs: option(argv, 'prompt-ms', '0'), thinkMs: option(argv, 'think-ms', '0'),
+      coldCache: flag('warm') ? '0' : '1',
+      pirsona_ohttp: transport === 'relay' ? '1' : '0',
+      proverThreads: String(proverThreads),
+      // mock (default): the page's software key; platform / cross-platform: a real passkey or
+      // security key, registered on the page first, confirmed by hand in every run (--external).
+      authenticator: option(argv, 'authenticator', 'mock'),
+    });
+    if (given && link) console.error('Note: --url is given, so the link is not shaped here; shape it where that deployment runs.');
+    console.error(`${runs} runs, ${transport}, height ${height}, link: ${describe(link)}`);
 
+    let result;
+    let browserName = null;
+    if (flag('external')) {
+      // Another device runs the page and posts its result to the server (bench-e2e.ts, ?report=1).
+      // The app server itself, not through the link: only the page's own traffic is shaped.
+      const poll = deployment ? `http://127.0.0.1:${deployment.appPort}` : base;
+      const since = Date.now();
+      query.set('report', '1');
+      if (deployment?.publicHost) console.error('HTTPS: in e2e/, run "caddy run --config Caddyfile.local" now (ports 80 and 443 open).');
+      console.error(`\nOpen on the device:\n\n  ${base}/bench/e2e?${query}\n\nWaiting for its results…`);
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const res = await fetch(`${poll}/bench/results?since=${since}`).catch(() => null);
+        if (res && res.status === 200) {
+          result = (await res.json()).result;
+          break;
+        }
+      }
+      browserName = result.config?.userAgent || null;
+    } else {
+      ({ result, browserName } = await runInChrome(base, query));
+    }
+
+    const output = {
+      device, height, profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
+      // The host this ran on; for --external the page's own device is in config (userAgent, cores).
+      environment: environment(browserName),
+      summary: summarize(result),
+      ...result,
+    };
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, JSON.stringify(output, null, 2) + '\n');
+    console.log(JSON.stringify(output.summary, null, 2));
+    console.error(`Wrote ${path.relative(process.cwd(), out)}`);
+    for (const r of result.runs.filter((x) => !x.ok)) console.error(`Run ${r.n} failed: ${r.error || 'no result'}`);
+    if (output.summary.verified !== result.runs.length) process.exitCode = 1;
+  } finally {
+    if (chrome) chrome.kill();
+    if (deployment) deployment.stop();
+    if (profileDir) setTimeout(() => fs.rmSync(profileDir, { recursive: true, force: true }), 500);
+  }
+
+  async function runInChrome(base, query) {
     profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pirsona-bench-chrome-'));
     chrome = spawn(findChrome(), [
       ...(flag('headful') ? [] : ['--headless=new']),
@@ -193,14 +269,6 @@ async function main() {
     await cdp.send('Runtime.enable', {}, page);
     await cdp.send('Page.enable', {}, page);
 
-    const query = new URLSearchParams({
-      autostart: '1', runs: String(runs), pauseMs: '500',
-      promptMs: option(argv, 'prompt-ms', '0'), thinkMs: option(argv, 'think-ms', '0'),
-      coldCache: flag('warm') ? '0' : '1',
-      pirsona_ohttp: transport === 'relay' ? '1' : '0',
-    });
-    if (given && link) console.error('Note: --url is given, so the link is not shaped here; shape it where that deployment runs.');
-    console.error(`${runs} runs, ${transport}, link: ${describe(link)}`);
     await cdp.send('Page.navigate', { url: `${base}/bench/e2e?${query}` }, page);
 
     // The page stops on its first error without logging a result: watch its status line too.
@@ -228,23 +296,7 @@ async function main() {
       clearTimeout(timeout);
     }
     cdp.close();
-
-    const output = {
-      profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
-      environment: environment(browser.product || null),
-      summary: summarize(result),
-      ...result,
-    };
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, JSON.stringify(output, null, 2) + '\n');
-    console.log(JSON.stringify(output.summary, null, 2));
-    console.error(`Wrote ${path.relative(process.cwd(), out)}`);
-    for (const r of result.runs.filter((x) => !x.ok)) console.error(`Run ${r.n} failed: ${r.error || 'no result'}`);
-    if (output.summary.verified !== result.runs.length) process.exitCode = 1;
-  } finally {
-    if (chrome) chrome.kill();
-    if (deployment) deployment.stop();
-    if (profileDir) setTimeout(() => fs.rmSync(profileDir, { recursive: true, force: true }), 500);
+    return { result, browserName: browser.product || null };
   }
 }
 

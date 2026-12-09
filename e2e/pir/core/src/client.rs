@@ -4,7 +4,7 @@
 
 use crate::client_decode::DecodeCtx;
 use crate::coloring::{SubDbIdx, path_sub_indices};
-use crate::config::{HASHES_PER_ITEM, PirConfig};
+use crate::config::PirConfig;
 use crate::cuckoo::{Digest, cuckoo_hash, digest, fingerprint};
 use crate::error::PirError;
 use crate::kpir::{read_entry, unpack_standalone};
@@ -155,7 +155,7 @@ impl Client {
     for s in &subs {
       by_color[s.color as usize] = s.idx;
     }
-    let queries = by_color.iter().map(|&idx| self.spiral.generate_query(idx as usize / HASHES_PER_ITEM).serialize()).collect();
+    let queries = by_color.iter().map(|&idx| self.spiral.generate_query(idx as usize / cfg.hashes_per_item()).serialize()).collect();
     self.pending_path = Some((leaf, subs));
     let pub_params = include_pub_params.then(|| self.pub_params.clone());
     Ok(wire::encode_path_request(cfg.height, &PathRequest { param_id: self.param_id, pub_params, queries }))
@@ -173,7 +173,7 @@ impl Client {
       .iter()
       .map(|s| {
         let item = self.decode.decode(&resp.responses[s.color as usize]);
-        let at = (s.idx as usize % HASHES_PER_ITEM) * 32;
+        let at = (s.idx as usize % cfg.hashes_per_item()) * 32;
         item[at..at + 32].try_into().unwrap()
       })
       .collect();

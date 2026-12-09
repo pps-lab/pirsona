@@ -73,6 +73,8 @@ let passkeyBusy = false;
 // Private retrieval of our key + Merkle path (see pir.ts); null when the server has no PIR service,
 // in which case the whole key directory is downloaded instead (fetchPubKey).
 let pirConfig: PirConfig | null = null;
+// The credential tree's height (from /config), for the prover's accumulator circuit.
+let treeDepth = 20;
 let pirRetriever: PirRetriever | null = null;
 // The one retriever being created: getPir() is called by the early upload and again by the lookup,
 // and both must get the same client even while its module is still loading.
@@ -125,7 +127,10 @@ function getProofStrategy(): Promise<ProofStrategy> {
   if (!proofStrategyPromise) {
     proofStrategyPromise = (async () => {
       const { VegaProofStrategy } = await import('./proof/vegaproof');
-      proofStrategy = new VegaProofStrategy('/vega-worker.js' + workerSuffix);
+      // The tree depth fixes the accumulator circuit; the paper's phone measurements prove with 4
+      // threads (the multithreaded build needs a cross-origin isolated page, else 1 thread).
+      const threads = benchNum('proverThreads') || Math.min(4, navigator.hardwareConcurrency || 1);
+      proofStrategy = new VegaProofStrategy('/vega-worker.js' + workerSuffix, pirConfig?.height ?? treeDepth, threads);
       await proofStrategy.init();
       return proofStrategy;
     })();
@@ -239,6 +244,8 @@ function startPirUpload(reason: string) {
   pirUploadStarted = true;
   metrics.mark('pir_upload_start', { meta: { reason } });
   getPir().then(pir => pir.upload()).catch(() => {});
+  // The prover's keys as well (a few seconds of setup): both are ready before the passkey answers.
+  getProofStrategy().catch(() => {});
 }
 
 const PIR_UPLOAD_EVENTS = ['pointerenter', 'pointerdown', 'focus', 'keydown'];
@@ -249,7 +256,10 @@ function bindPirUpload(el: Element | null) {
 
 // Key + path for the credential that just signed: through the PIR service when configured, else the
 // directory. The assertion signature picks our key among the (rare) fingerprint collisions.
-async function fetchKeyData(credential: { id: string; response: { authenticatorData: string; clientDataJSON: string; signature: string } }) {
+async function fetchKeyData(
+  credential: { id: string; response: { authenticatorData: string; clientDataJSON: string; signature: string } },
+  onKey?: (key: { pubKeyX: Uint8Array; pubKeyY: Uint8Array }) => void,
+) {
   if (pirConfig) {
     const pir = await getPir();
     const endPir = metrics.span('pir_retrieve');
@@ -263,6 +273,7 @@ async function fetchKeyData(credential: { id: string; response: { authenticatorD
       const keyData = await pir.retrieve(
         { credentialId: base64urlToBytes(credential.id), signedMessage, signature: base64urlToBytes(credential.response.signature) },
         status => setProgress(0.15, status),
+        onKey,
       );
       recordPirTimings(pir);
       endPir({ ok: true, bytesUp: pir.timings.uploadBytes, meta: { candidates: pir.timings.candidates ?? null } });
@@ -565,33 +576,57 @@ function handleVerify() {
       setProgress(0.1, 'Fetching your key');
       setState('loading');
 
-      // Our public key and Merkle path, retrieved privately when the server has a PIR service
-      return fetchKeyData(credential).then(async (keyData) => {
-        // Generate ZK proof client-side
-        setProgress(0.25, 'Loading the prover');
-        const proverWait = performance.now();
-        const strategy = await getProofStrategy();
-        recordProverReady(strategy, performance.now() - proverWait);
+      // Our public key and Merkle path, retrieved privately when the server has a PIR service.
+      // The proof is split: the signature half needs only the key, so it starts as soon as round 1
+      // has it and runs while round 2 fetches the Merkle path; the accumulator half follows the path.
+      const base = {
+        credentialId: credential.id,
+        authenticatorData: base64urlToBytes(credential.response.authenticatorData),
+        clientDataJSON: base64urlToBytes(credential.response.clientDataJSON),
+        signature: base64urlToBytes(credential.response.signature),
+        challenge: challengeBytes,
+      };
+      let signatureHalf: Promise<{ strategy: any; blind: string; half: any; endProve: (o?: any) => void }> | null = null;
+      const startSignature = (key: { pubKeyX: Uint8Array; pubKeyY: Uint8Array }) => {
+        if (signatureHalf) return;
+        signatureHalf = (async () => {
+          const proverWait = performance.now();
+          const strategy: any = await getProofStrategy();
+          recordProverReady(strategy, performance.now() - proverWait);
+          const blind = strategy.constructor.newBlind();
+          const endProve = metrics.span('prove_signature');
+          const half = await strategy.proveSignature({ ...base, ...key }, blind);
+          endProve({ ok: true, meta: { prover: PROVER, proofBytes: half.proof.length, workerProveMs: half.proveMs, threads: strategy.timings?.threads ?? null } });
+          return { strategy, blind, half, endProve };
+        })();
+        signatureHalf.catch(() => {});
+      };
+      return fetchKeyData(credential, startSignature).then(async (keyData) => {
+        // The directory fallback (or a key only round 2 confirmed) starts it here.
+        startSignature({ pubKeyX: keyData.pubKeyX, pubKeyY: keyData.pubKeyY });
+        setProgress(0.45, 'Generating your proof');
+        const proofStart = performance.now();
+        const sig = await signatureHalf!;
         const webauthnCred: WebAuthnCredential = {
-          credentialId: credential.id,
-          authenticatorData: base64urlToBytes(credential.response.authenticatorData),
-          clientDataJSON: base64urlToBytes(credential.response.clientDataJSON),
-          signature: base64urlToBytes(credential.response.signature),
-          challenge: challengeBytes,
+          ...base,
           pubKeyX: keyData.pubKeyX,
           pubKeyY: keyData.pubKeyY,
           merkleRoot: keyData.merkleRoot,
           merklePath: keyData.merklePath,
           merklePathIndices: keyData.merklePathIndices,
         };
-        setProgress(0.45, 'Generating your proof');
-        const proofStart = performance.now();
-        const endProve = metrics.span('prove');
-        const zkProof = await strategy.generateProof(webauthnCred);
+        const endAcc = metrics.span('prove_accumulator');
+        const acc = await sig.strategy.proveAccumulator(webauthnCred, sig.blind);
+        endAcc({ ok: true, meta: { prover: PROVER, proofBytes: acc.proof.length, workerProveMs: acc.proveMs, depth: keyData.merklePath.length } });
         const proofTimeMs = Math.round(performance.now() - proofStart);
-        endProve({ ok: true, meta: { prover: PROVER, proofBytes: zkProof.proof.length, workerProveMs: (strategy as any).lastProveMs ?? null } });
-        console.log(`[pirsona] ZK proof generated in ${(proofTimeMs / 1000).toFixed(2)}s`);
-        const proofEncoded = encodeProof(zkProof.type, zkProof.proof);
+        const strategy = sig.strategy;
+        const zkProof = {
+          type: strategy.splitType,
+          proof: new Uint8Array(0),
+          publicInputs: [...sig.half.publicValues, ...acc.publicValues],
+        };
+        console.log(`[pirsona] split proof: signature ${sig.half.proveMs}ms, accumulator ${acc.proveMs}ms`);
+        const proofEncoded = encodeProof('zk-webauthn-v2', sig.half.proof) + '.' + encodeProof('zk-webauthn-v2', acc.proof);
 
         // Submit ZK proof to server — token is only issued after verification
         setProgress(0.85, 'Checking the proof');
@@ -599,7 +634,7 @@ function handleVerify() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(strategy.circuitVersion ? { 'x-pirsona-circuit': String(strategy.circuitVersion) } : {}),
+            'x-pirsona-circuit': String(strategy.splitCircuitVersion),
           },
           body: JSON.stringify({ proofType: zkProof.type, proof: proofEncoded, publicInputs: zkProof.publicInputs, clientProofTimeMs: proofTimeMs }),
         });
@@ -668,7 +703,9 @@ function handleCreatePasskey() {
         });
         return res.json();
       }).then(result => {
-        setProgress(0.6, 'Registering your key');
+        // Stored without an attestation (a benchmark server): say so, the key is not proven hardware-backed.
+        if (result.attested === false) console.warn(`[pirsona] registered without attestation (format ${result.fmt})`);
+        setProgress(0.6, result.attested === false ? 'Registered without attestation: not proven hardware-backed' : 'Registering your key');
         setState('loading');
 
         return new Promise<void>(r => { setTimeout(r, 3000); }).then(() => {
@@ -1030,6 +1067,9 @@ function runBench() {
   }
   startPirUpload('bench');
   handleCheckboxClick();
+  // A real authenticator (authenticator=platform|cross-platform): the browser opens its prompt only
+  // from the visitor's own tap, so the run waits for the tap on "Use existing".
+  if (params.get('authenticator')) return;
   const waitForForm = () => {
     if (currentState !== 'form') { setTimeout(waitForForm, 5); return; }
     setTimeout(handleVerify, benchNum('thinkMs'));
@@ -1083,6 +1123,7 @@ async function init() {
     appClipUrl = `${config.apiOrigin || location.origin}/${mobileWebPage ? 'mobile_demo' : 'mobile'}?sessionId=${sessionId}`;
     if (config.appClip?.appLinkOrigin && !mobileWebPage) appClipUrl = `${config.appClip.appLinkOrigin}/mobile?sessionId=${sessionId}`;
     // Relay mode: same-origin paths, so PIR goes through the relay like every other API call.
+    if (config.treeDepth) treeDepth = config.treeDepth;
     pirConfig = config.pir && config.pir.url ? { url: relayed ? '' : config.pir.url, height: config.pir.height } : null;
 
     isReady = true;

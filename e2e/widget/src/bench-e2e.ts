@@ -6,16 +6,16 @@
  * those rows also reach the metrics database, tagged `bench` in the context.
  *
  * The mock key is registered once per origin through /widget/:id/register/dev, which is open on
- * servers with ALLOW_UNATTESTED_REGISTRATION=1 (dev) and, elsewhere, to requests carrying BENCH_TOKEN.
+ * servers with ALLOW_UNATTESTED_REGISTRATION=1 (the local deployment).
  */
 
 import { createMockPasskey, loadMockPasskey, saveMockPasskey, type MockPasskey } from './auth/mock-passkey';
 import type { MetricEvent } from './metrics';
 import { relayMode } from './core/session';
+import { startRegistration } from '@simplewebauthn/browser';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const params = new URLSearchParams(location.search);
-const TOKEN_KEY = 'pirsona:bench-token';
 
 function siteKey(): string {
   return ($<HTMLInputElement>('#siteKey').value || '').trim();
@@ -49,14 +49,12 @@ async function keyIsRegistered(key: MockPasskey): Promise<boolean> {
 async function registerMockPasskey(): Promise<MockPasskey> {
   const key = await createMockPasskey();
   const sessionId = await createSession();
-  const token = $<HTMLInputElement>('#benchToken').value.trim();
   const res = await fetch(`/widget/${sessionId}/register/dev`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { 'x-pirsona-bench-token': token } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ x: key.x, y: key.y, credentialId: key.credentialId }),
   });
-  if (res.status === 404) throw new Error(token ? 'The bench token was not accepted.' : 'This server does not accept unattested keys: enter the bench token (BENCH_TOKEN), or run it with ALLOW_UNATTESTED_REGISTRATION=1.');
-  try { if (token) localStorage.setItem(TOKEN_KEY, token); } catch { /* not remembered */ }
+  if (res.status === 404) throw new Error('This server does not accept unattested keys: run it with ALLOW_UNATTESTED_REGISTRATION=1.');
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Registration failed (HTTP ${res.status})`);
   saveMockPasskey(key);
@@ -67,6 +65,70 @@ function showKey(key: MockPasskey | null, note = '') {
   const el = $('#keyStatus');
   el.dataset.state = key ? 'ok' : 'none';
   el.textContent = key ? `Mock passkey ${key.credentialId.slice(0, 10)}… registered ${new Date(key.createdAt).toLocaleString()}${note}` : `No mock passkey on this origin${note}`;
+}
+
+// --- A real authenticator (passkey on this device, or a security key) ---
+
+type Authenticator = 'mock' | 'platform' | 'cross-platform';
+const authenticator = (): Authenticator => $<HTMLSelectElement>('#authenticator').value as Authenticator;
+const REAL_KEY = (a: Authenticator) => `pirsona-bench-real-${a}`;
+interface RealKey { credentialId: string; attested: boolean; fmt: string; aaguid: string; createdAt: number }
+function loadRealKey(a: Authenticator): RealKey | null {
+  try { return JSON.parse(localStorage.getItem(REAL_KEY(a)) || 'null'); } catch { return null; }
+}
+
+// Safari only opens the registration prompt in the click that asks for it, so the session and the
+// options are fetched beforehand (when the authenticator is picked) and the click only prompts.
+let prepared: { sessionId: string; options: any } | null = null;
+async function prepareRegistration() {
+  prepared = null;
+  const a = authenticator();
+  if (a === 'mock') return;
+  const sessionId = await createSession();
+  const res = await fetch(`/widget/${sessionId}/register/start?attachment=${a}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`Could not start a registration (HTTP ${res.status})`);
+  prepared = { sessionId, options: await res.json() };
+}
+
+async function registerReal() {
+  const a = authenticator();
+  if (!prepared) { setStatus('Preparing the registration, press Register again in a moment…'); await prepareRegistration(); return; }
+  const { sessionId, options } = prepared;
+  prepared = null;
+  try {
+    const credential = await startRegistration(options);
+    const res = await fetch(`/widget/${sessionId}/register/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credential) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.code === 'no_attestation' ? 'This authenticator gave no attestation, and this server only accepts attested keys.' : data.error || `Registration failed (HTTP ${res.status})`);
+    const key: RealKey = { credentialId: data.credentialId, attested: data.attested, fmt: data.fmt, aaguid: data.aaguid, createdAt: Date.now() };
+    localStorage.setItem(REAL_KEY(a), JSON.stringify(key));
+    showReal(key);
+    setStatus('Registered. Press Start.');
+  } catch (e: any) {
+    setStatus(e?.message || String(e), true);
+  } finally {
+    prepareRegistration().catch(() => {});
+  }
+}
+
+function showReal(key: RealKey | null) {
+  const a = authenticator();
+  const el = $('#keyStatus');
+  const note = $('#attestationNote');
+  el.dataset.state = key ? 'ok' : 'none';
+  const what = a === 'platform' ? 'Passkey' : 'Security key';
+  el.textContent = key ? `${what} ${key.credentialId.slice(0, 10)}… registered ${new Date(key.createdAt).toLocaleString()} (attestation: ${key.fmt})` : `No ${what.toLowerCase()} registered from this browser`;
+  note.hidden = !key || key.attested;
+  note.textContent = 'This authenticator gave no attestation (format "none"), as synced passkeys do: the server cannot tell it is hardware-backed. A deployment that requires attestation would refuse it; this benchmark server stored it anyway.';
+}
+
+function onAuthenticatorChange() {
+  const a = authenticator();
+  $<HTMLButtonElement>('#registerReal').hidden = a === 'mock';
+  $<HTMLButtonElement>('#resetKey').hidden = a !== 'mock';
+  if (a === 'mock') { $('#attestationNote').hidden = true; showKey(loadMockPasskey()); return; }
+  showReal(loadRealKey(a));
+  prepareRegistration().catch(e => setStatus(e?.message || String(e), true));
 }
 
 async function ensureKey(): Promise<MockPasskey> {
@@ -153,7 +215,8 @@ const STAGES: { key: string; label: string; title: string; event?: string; pick?
   { key: 'pir', label: 'PIR total', title: 'pir_retrieve: from the signed assertion to the decoded key and path (both rounds, decoding, any wait for the upload)', event: 'pir_retrieve', timeline: false },
   { key: 'directory', label: 'Key (directory)', title: 'directory_lookup: the whole key directory, when there is no PIR service or PIR failed', event: 'directory_lookup' },
   { key: 'proverWait', label: 'Prover wait', title: 'prover_wait: how long the flow waited for the prover to be ready', event: 'prover_wait' },
-  { key: 'prove', label: 'Prove', title: 'prove', event: 'prove' },
+  { key: 'proveSignature', label: 'Signature proof', bg: true, title: 'prove_signature: the signature half of the split proof, started once round 1 has the key, alongside round 2', event: 'prove_signature' },
+  { key: 'prove', label: 'Accumulator proof', title: 'prove_accumulator: the accumulator half, once round 2 has the Merkle path (waits for the signature half on the same prover)', event: 'prove_accumulator' },
   { key: 'submit', label: 'Submit + verify', title: 'proof_submit: POST /verify/proof, including the server’s verification', event: 'proof_submit' },
 ];
 
@@ -185,8 +248,13 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
     const frame = document.createElement('iframe');
     frame.title = `Pirsona widget, run ${n}`;
     frame.allow = 'publickey-credentials-get *; publickey-credentials-create *';
-    const q = new URLSearchParams({ session: sessionId, bench: '1', mockPasskey: '1', promptMs: String(opts.promptMs), thinkMs: String(opts.thinkMs) });
+    const real = authenticator() !== 'mock';
+    const q = new URLSearchParams(real
+      ? { session: sessionId, bench: '1', authenticator: authenticator() }
+      : { session: sessionId, bench: '1', mockPasskey: '1', promptMs: String(opts.promptMs), thinkMs: String(opts.thinkMs) });
+    if (real) setStatus(`Run ${n}: tap “Use existing” in the widget, then confirm with your ${authenticator() === 'platform' ? 'passkey' : 'security key'}`);
     if (params.get('prover')) q.set('prover', params.get('prover')!);
+    if (params.get('proverThreads')) q.set('proverThreads', params.get('proverThreads')!);
     // The workers fetch their wasm past the HTTP cache (cache: 'reload'). Not Clear-Site-Data: Chrome
     // can hold that response for minutes while it wipes a large cache.
     if (opts.coldCache) q.set('coldWasm', '1');
@@ -218,7 +286,9 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
 
     const ready = find('widget_ready');
     if (ready) run.readyAt = at(ready);
-    const tap = find('first_click');
+    // A real authenticator: the run starts with the visitor's tap on "Use existing" (the checkbox
+    // was clicked by the page); the mock one: with the checkbox tap.
+    const tap = authenticator() !== 'mock' ? find('signin_click') : find('first_click');
     if (tap) run.tapAt = at(tap);
     const end = find('flow_end');
     if (end && tap) run.tapToVerifiedMs = at(end) + (end.duration || 0) - at(tap);
@@ -374,10 +444,11 @@ async function start() {
   stopBtn.disabled = false;
   stopRequested = false;
   const runs: Run[] = [];
-  const config = { runs: runsN, promptMs, thinkMs, pauseMs, coldCache, origin: location.origin, userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, startedAt: new Date().toISOString() };
+  const config = { runs: runsN, promptMs, thinkMs, pauseMs, coldCache, origin: location.origin, userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, proverThreads: Number(params.get('proverThreads')) || null, authenticator: authenticator(), realKey: authenticator() === 'mock' ? null : loadRealKey(authenticator()), crossOriginIsolated: self.crossOriginIsolated, startedAt: new Date().toISOString() };
   lastResult = { config, runs };
   try {
-    await ensureKey();
+    if (authenticator() === 'mock') await ensureKey();
+    else if (!loadRealKey(authenticator())) throw new Error('Register the authenticator first (Register).');
     render(runs, runsN);
     for (let i = 1; i <= runsN && !stopRequested; i++) {
       runs.push(await runOnce(i, { promptMs, thinkMs, timeoutMs: 180_000, coldCache }));
@@ -386,6 +457,13 @@ async function start() {
     }
     if (stopRequested) setStatus(`Stopped after ${runs.length} run${runs.length === 1 ? '' : 's'}`);
     console.log("[bench-e2e] " + JSON.stringify({ config, runs }));
+    // ?report=1 (scripts/bench.js --external, e.g. on a phone): hand the result to the server, where
+    // bench.js picks it up, instead of only showing it here.
+    if (params.get('report') === '1') {
+      setStatus('Sending the results to the server…');
+      const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config, runs }) });
+      setStatus(res.ok ? `Done: ${runs.filter(r => r.ok).length} of ${runs.length} runs verified, results sent` : `Sending the results failed (HTTP ${res.status}): use Download JSON`, !res.ok);
+    }
   } catch (e: any) {
     setStatus(e?.message || String(e), true);
   } finally {
@@ -410,8 +488,11 @@ function init() {
   key.value = params.get('siteKey') || (injected.startsWith('__') ? '' : injected);
   for (const id of ['runs', 'promptMs', 'thinkMs', 'pauseMs']) if (params.get(id)) $<HTMLInputElement>('#' + id).value = params.get(id)!;
   if (params.has('coldCache')) $<HTMLInputElement>('#coldCache').checked = params.get('coldCache') !== '0';
-  try { $<HTMLInputElement>('#benchToken').value = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* none */ }
   showKey(loadMockPasskey());
+  if (params.get('authenticator')) $<HTMLSelectElement>('#authenticator').value = params.get('authenticator')!;
+  $('#authenticator').addEventListener('change', onAuthenticatorChange);
+  $('#registerReal').addEventListener('click', registerReal);
+  if (authenticator() !== 'mock') onAuthenticatorChange();
   $('#start').addEventListener('click', start);
   $('#stop').addEventListener('click', () => { stopRequested = true; setStatus('Stopping after this run…'); });
   $('#export').addEventListener('click', download);

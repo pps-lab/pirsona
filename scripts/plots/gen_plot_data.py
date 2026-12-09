@@ -386,13 +386,17 @@ def table_value(value: Optional[float]) -> str:
     return f"{value:.0f}" if abs(value) >= 100 else f"{value:.1f}"
 
 
+def shown(path: Path) -> str:
+    return str(path.relative_to(PAPER_ROOT)) if path.resolve().is_relative_to(PAPER_ROOT) else str(path)
+
+
 def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(records)
-    print(f"Wrote {path.relative_to(PAPER_ROOT)}")
+    print(f"Wrote {shown(path)}")
 
 
 def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
@@ -407,6 +411,24 @@ def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
         requests = json.loads(path.read_text(encoding="utf-8"))["summary"]["requests"]
         sums[transport] = sum(requests[r]["bytesUp"] + requests[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in requests)
     return sums["relay"] / sums["direct"] - 1
+
+
+def e2e_segments(e2e_results: Path, device: str, profile: str = "rebuttal", transport: str = "relay") -> dict[int, dict[str, float]]:
+    """Measured segments (seconds) per height of one device's end-to-end series with the split
+    proof (scripts/e2e_to_csv.py), for the latency figure on the link."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import e2e_to_csv as e
+
+    out = {}
+    for s in e.load(e2e_results):
+        if (s["device"], s["profile"], s["transport"], s["form"]) != (device, profile, transport, "split"):
+            continue
+        seg = e.segments(s, e.interaction_model(s["data"]["runs"], e.INTERACTION_MS))
+        if seg:
+            out[s["height"]] = {k: v / 1000 for k, v in seg.items()} | {"total": s["data"]["summary"]["medianMs"]["tapToVerified"] / 1000}
+    return out
 
 
 def transfer_s(megabytes: float, link_mbit: float, rtt_s: float, overhead: float) -> float:
@@ -424,6 +446,7 @@ def build_latency(
     link_mbit: Optional[float] = None,
     rtt_s: float = LINK_RTT_S,
     overhead: float = 0.0,
+    measured: Optional[dict[int, dict[str, float]]] = None,
 ) -> None:
     """Per-stage authentication latency, in seconds.
 
@@ -432,7 +455,9 @@ def build_latency(
     Without ``link_mbit`` this is the computation alone (``system-latency.csv``).
     With it, every request adds its transfer over that link (``transfer_s``), from
     the message sizes in network.tex (the proof's from ``proof_kb`` when given),
-    written to ``system-latency-link.csv``.
+    written to ``system-latency-link.csv``. ``measured`` (height -> segments in seconds, from
+    the end-to-end deployment, ``e2e_segments``) replaces the model at the heights it has:
+    the column ``source`` says which each row is.
     """
     net_path = benchmarks / "network.tex"
     net_rows = parse_table(net_path)
@@ -519,7 +544,21 @@ def build_latency(
             **{column: fmt(value) for column, value in net.items()},
             **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
+            **({"source": "model"} if net else {}),
         }
+        if net and measured and height in measured:
+            m = measured[height]
+            record.update({column: fmt(m[column]) for column in (
+                "pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_response", "net_treepir_query", "treepir",
+                "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify")})
+            record.update({
+                "prover": "e2e",
+                "net_kpir": fmt(m["net_kpir_query"] + m["net_kpir_response"]),
+                "net_treepir": fmt(m["net_treepir_query"] + m["net_treepir_response"]),
+                "compute_total": fmt(m["pubparams"] + m["kpir"] + max(m["treepir"], m["sig_proof"]) + m["acc_proof"] + m["verify"]),
+                "total": fmt(m["total"]),
+                "source": "measured",
+            })
         records.append(record)
 
     fieldnames = ["h", "label", "credentials", "prover"] + [column for column, _ in LATENCY_ROWS] + ["kpir", "treepir"]
@@ -527,7 +566,7 @@ def build_latency(
         write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
     else:
         fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
-                       "net_treepir_query", "net_treepir_response", "compute_total", "total"]
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "source"]
         write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
 
 
@@ -708,7 +747,7 @@ def build_zk_table_vega(
         + "\n",
         encoding="utf-8",
     )
-    print(f"Wrote {body.relative_to(PAPER_ROOT)} (Vega only)")
+    print(f"Wrote {shown(body)} (Vega only)")
 
 
 def build_zk_table(
@@ -829,7 +868,7 @@ def build_zk_table(
         + "\n",
         encoding="utf-8",
     )
-    print(f"Wrote {body.relative_to(PAPER_ROOT)}")
+    print(f"Wrote {shown(body)}")
 
 
 def main() -> None:
@@ -899,6 +938,12 @@ def main() -> None:
         default=DEFAULT_ZCASH_TABLES,
         help="directory holding zcash_pir_insertion.tex "
              f"(default: {DEFAULT_ZCASH_TABLES})",
+    )
+    parser.add_argument(
+        "--e2e-device",
+        default="iphone17pro-safari",
+        help="device whose measured end-to-end series (rebuttal link, relay) replace the link model in "
+             "system-latency-link.csv at the heights they cover (default: %(default)s)",
     )
     parser.add_argument(
         "--e2e-results",
@@ -982,8 +1027,11 @@ def main() -> None:
     overhead = ohttp_overhead(args.e2e_results.expanduser())
     print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
     build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
+    measured = e2e_segments(args.e2e_results.expanduser(), args.e2e_device)
+    print(f"  end-to-end series of '{args.e2e_device}' (rebuttal, relay, split proof): "
+          + (", ".join(f"2^{h}" for h in sorted(measured)) + " replace the model" if measured else "none; the link figure is the model"))
     build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
-                  args.link_mbit, args.link_rtt_ms / 1000, overhead)
+                  args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
     build_network(benchmarks, args.out, proof_kb)
     if args.zk_table == "vega":
         build_zk_table_vega(args.out, devices, vega_native)

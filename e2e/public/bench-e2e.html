@@ -36,6 +36,8 @@
     #progress { font-size: 14px; color: var(--muted); margin-left: 4px; }
     #progress.err, .err { color: var(--err); }
     #keyStatus { font-size: 13px; color: var(--muted); }
+    select { font: inherit; color: var(--fg); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 100%; }
+    .note { margin-top: 8px; font-size: 13px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, #e6a700 14%, transparent); color: var(--fg); }
     #keyStatus[data-state="ok"]::before { content: '●'; color: var(--ok); margin-right: 6px; }
     #keyStatus[data-state="none"]::before { content: '○'; margin-right: 6px; }
 
@@ -77,7 +79,7 @@
     <h1>End-to-end benchmark</h1>
     <p>Full verifications in a row: each run creates a session, loads a fresh widget, taps the checkbox,
       signs with a mock passkey, fetches the key over PIR, proves and submits. Only the passkey prompt
-      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code> or the bench token).
+      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code>).
       Rows also go to the metrics dashboard, tagged <code>bench</code>.</p>
 
     <div class="layout">
@@ -88,7 +90,8 @@
           <label title="Time between the checkbox tap and “Use existing”">Think time (ms) <input id="thinkMs" type="number" min="0" step="100" value="0"></label>
           <label title="Pause between runs">Pause (ms) <input id="pauseMs" type="number" min="0" step="100" value="500"></label>
           <label class="check wide" title="The prover and PIR workers fetch their wasm with cache: 'reload' on every run, like a first visit. The widget's own JS bundles stay cached."><input id="coldCache" type="checkbox" checked> Re-download the prover and PIR wasm every run</label>
-          <label class="wide" title="Only needed once, to register the mock passkey on a server without ALLOW_UNATTESTED_REGISTRATION (production). Remembered in this browser.">Bench token (registration only) <input id="benchToken" type="password" placeholder="BENCH_TOKEN, not needed on dev" autocomplete="off"></label>
+          <label class="wide" title="Mock: the page's software key signs at once (no prompt). Passkey / security key: a real authenticator; you confirm every run in the widget (tap “Use existing”, then Face ID, Touch ID or the key), so the measured times include your interaction.">Authenticator
+            <select id="authenticator"><option value="mock">Mock passkey (software key, no prompt)</option><option value="platform">Passkey on this device</option><option value="cross-platform">Security key (hardware)</option></select></label>
           <label class="wide">Site key <input id="siteKey" data-injected="__DEMO_SITE_KEY__" placeholder="pk_… allowed on this origin" autocomplete="off" spellcheck="false"></label>
         </form>
         <div class="actions">
@@ -97,7 +100,8 @@
           <button id="export" disabled>Download JSON</button>
           <span id="progress"></span>
         </div>
-        <div class="actions"><span id="keyStatus"></span><button id="resetKey" class="link">New key</button></div>
+        <div class="actions"><span id="keyStatus"></span><button id="registerReal" hidden>Register</button><button id="resetKey" class="link">New key</button></div>
+        <div id="attestationNote" class="note" hidden></div>
 
         <h2>Timeline</h2>
         <div id="timeline"><p>Each run on its own clock, from the session request to verified.</p></div>

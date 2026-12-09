@@ -13,6 +13,18 @@
 //   node scripts/run-local.js [--port 3400] [--pir-port 8480] [--relay-port 3401]
 //                             [--profile NAME | --up MBIT --down MBIT --rtt MS]   a constrained link
 //                             [--relay-url URL]   an external relay in front of this gateway
+//                             [--height 20]       credential tree height (20, 22, 24, 26, 28)
+//                             [--no-fill]         only the registered credentials, not 2^height
+//                             [--public-host HOST]  serve over HTTPS at HOST for another device
+//
+// --height sets the tree height for the app server, the PIR service and the prover. By default the
+// PIR service fills the tree with generated credentials up to 2^height leaves (PIR_SYNTHETIC_FILL), so
+// a check runs against a full credential set; the registered ones keep their leaves.
+//
+// --public-host HOST (e.g. 203-0-113-7.sslip.io) is for a phone: the services listen on 127.0.0.1
+// and Caddy (writes Caddyfile.local; run "caddy run --config Caddyfile.local") terminates HTTPS for
+// HOST (app), pir.HOST and relay.HOST, in front of the link if there is one. Safari needs HTTPS for
+// WebCrypto and passkeys. See README.md, "On a phone".
 //
 // With a link, the three services move to the next hundred (3500, 8580, 3501) and the ports above
 // are the link's end (scripts/link-shaper.js): what a browser sends to them is shaped.
@@ -43,7 +55,7 @@ async function waitFor(what, check, timeoutMs, failed = () => null) {
 
 // Starts the three processes and resolves once a presence check can run:
 // { url, relayUrl, stop() }. `quiet` keeps the children's output off the terminal.
-async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false } = {}) {
+async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false, height = 20, fill = true, publicHost = null } = {}) {
   // The ports the browser uses, and the ones the services listen on behind the link.
   const pub = { port, pirPort, relayPort };
   if (link) [port, pirPort, relayPort] = [port + 100, pirPort + 100, relayPort + 100];
@@ -55,7 +67,15 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
 
   const pirToken = crypto.randomBytes(24).toString('hex');
   const relaySecret = crypto.randomBytes(24).toString('hex');
-  const localRelay = `http://localhost:${pub.relayPort}`;
+  const localRelay = publicHost ? `https://relay.${publicHost}` : `http://localhost:${pub.relayPort}`;
+  const pirPublic = publicHost ? `https://pir.${publicHost}` : `http://localhost:${pub.pirPort}`;
+  if (publicHost) {
+    // HTTPS for the phone: Caddy gets the certificates and forwards to the (shaped) local ports.
+    const site = (host, target) => `${host} {\n  reverse_proxy 127.0.0.1:${target}\n}\n`;
+    fs.writeFileSync(path.join(root, 'Caddyfile.local'),
+      site(publicHost, pub.port) + site(`pir.${publicHost}`, pub.pirPort) + (relayUrl ? '' : site(`relay.${publicHost}`, pub.relayPort)));
+  }
+  const heightEnv = { TREE_HEIGHT: String(height) };
   const children = [];
   const run = (name, cmd, args, env) => {
     const child = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -87,11 +107,16 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   };
 
   try {
-    run('pir', pirBinary, [], { PIR_ADMIN_TOKEN: pirToken, PIR_HEIGHT: '20', PIR_BIND: `127.0.0.1:${pirPort}` });
+    run('pir', pirBinary, [], {
+      PIR_ADMIN_TOKEN: pirToken, PIR_HEIGHT: String(height), PIR_BIND: `127.0.0.1:${pirPort}`,
+      ...(fill ? { PIR_SYNTHETIC_FILL: 'full' } : {}),
+    });
     run('app', process.execPath, ['server.js'], {
+      ...heightEnv,
+      ...(publicHost ? { TRUST_PROXY: '1' } : {}),
       PORT: String(port),
       ALLOW_UNATTESTED_REGISTRATION: '1',
-      PIR_URL: `http://localhost:${pub.pirPort}`,
+      PIR_URL: pirPublic,
       PIR_INTERNAL_URL: `http://127.0.0.1:${pirPort}`,
       PIR_ADMIN_TOKEN: pirToken,
       OHTTP_SEED: crypto.randomBytes(32).toString('hex'),
@@ -106,13 +131,13 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
       console.error(`[relay] external relay ${relayUrl}: configure it with header X-Relay-Secret: ${relaySecret}`);
     }
 
-    const url = `http://localhost:${pub.port}`;
+    const url = publicHost ? `https://${publicHost}` : `http://localhost:${pub.port}`;
     await waitFor('app server', async () => (await fetch(`http://127.0.0.1:${port}/v1/merkle-root`)).ok, 120_000, () => dead);
     // The PIR service answers once it has the app's snapshot of the credential set.
     await waitFor('PIR service', async () => {
       const info = await (await fetch(`http://127.0.0.1:${pirPort}/v1/pir/info`)).json();
       return info.ready === true;
-    }, 600_000, () => dead);
+    }, 6 * 3600_000, () => dead); // filling 2^28 leaves takes a while
     if (link) {
       shaper = await shape(link, [
         { listenPort: pub.port, targetPort: port },
@@ -120,7 +145,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
         ...(relayUrl ? [] : [{ listenPort: pub.relayPort, targetPort: relayPort }]),
       ]);
     }
-    return { url, relayUrl: relayUrl || localRelay, stop };
+    return { url, relayUrl: relayUrl || localRelay, stop, height, appPort: port, publicHost };
   } catch (e) {
     stop();
     throw e;
@@ -138,8 +163,12 @@ if (require.main === module) {
     pirPort: Number(option(argv, 'pir-port', 8480)),
     relayPort: Number(option(argv, 'relay-port', 3401)),
     relayUrl: option(argv, 'relay-url', null),
-  }).then(({ url, stop }) => {
-    console.log(`\nLink: ${describe(link)}`);
+    height: Number(option(argv, 'height', 20)),
+    fill: !argv.includes('--no-fill'),
+    publicHost: option(argv, 'public-host', null),
+  }).then(({ url, stop, height }) => {
+    console.log(`\nLink: ${describe(link)}; tree height ${height}`);
+    if (argv.includes('--public-host')) console.log('HTTPS: run "caddy run --config Caddyfile.local" in e2e/ (ports 80 and 443 open)');
     console.log(`Ready. Bench page: ${url}/bench/e2e   (through the relay: ${url}/bench/e2e?pirsona_ohttp=1)`);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stop(); setTimeout(() => process.exit(0), 300); });
   }).catch((e) => {

@@ -199,7 +199,7 @@ export class FlowMetrics {
     try {
       const res = await fetch(input, init);
       const len = Number(res.headers.get('content-length'));
-      end({ ok: res.ok, bytesDown: Number.isFinite(len) && len > 0 ? len : undefined, meta: { path, status: res.status, ...(fields.meta || {}) } });
+      end({ ok: res.ok, bytesDown: Number.isFinite(len) && len > 0 ? len : undefined, meta: { path, status: res.status, serverTiming: res.headers.get('server-timing'), ...(fields.meta || {}) } });
       return res;
     } catch (e: any) {
       end({ ok: false, meta: { path, error: String(e && e.message || e).slice(0, 200), ...(fields.meta || {}) } });

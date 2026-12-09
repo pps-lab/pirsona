@@ -1,7 +1,7 @@
 use crate::cache::PubParamsCache;
 use parking_lot::{Mutex, RwLock};
 use pop_pir::config::PirConfig;
-use pop_pir::database::PirDatabase;
+use pop_pir::database::{PirDatabase, SyntheticFill};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -16,6 +16,11 @@ pub struct Settings {
   pub max_concurrent_queries: usize,
   pub queue_timeout: Duration,
   pub threads: usize,
+  /// `PIR_SYNTHETIC_FILL`: fill the tree with pseudo-random leaves up to this many occupied
+  /// leaves in all (`full` = 2^height), for benchmarks.
+  pub synthetic_fill: Option<u64>,
+  /// `PIR_SYNTHETIC_SEED`: seed of the synthetic leaves.
+  pub synthetic_seed: u64,
 }
 
 fn env_or<T: std::str::FromStr>(name: &str, default: T) -> Result<T, String> {
@@ -41,6 +46,13 @@ impl Settings {
       max_concurrent_queries: env_or("PIR_MAX_CONCURRENT_QUERIES", cores)?,
       queue_timeout: Duration::from_millis(env_or("PIR_QUEUE_TIMEOUT_MS", 10_000u64)?),
       threads: env_or("PIR_THREADS", cores)?,
+      synthetic_fill: match std::env::var("PIR_SYNTHETIC_FILL") {
+        Ok(v) if v.trim().is_empty() || v == "0" => None,
+        Ok(v) if v == "full" => Some(u64::MAX),
+        Ok(v) => Some(v.parse().map_err(|_| format!("PIR_SYNTHETIC_FILL={v:?} must be a leaf count or `full`"))?),
+        Err(_) => None,
+      },
+      synthetic_seed: env_or("PIR_SYNTHETIC_SEED", pop_pir::synthetic::DEFAULT_SEED)?,
     })
   }
 
@@ -55,6 +67,8 @@ impl Settings {
       max_concurrent_queries: 2,
       queue_timeout: Duration::from_secs(5),
       threads: 2,
+      synthetic_fill: None,
+      synthetic_seed: pop_pir::synthetic::DEFAULT_SEED,
     }
   }
 }
@@ -69,6 +83,21 @@ pub struct AppState {
   pub queries: Arc<Semaphore>,
   pub pool: Arc<rayon::ThreadPool>,
   pub started: Instant,
+  /// Held while a database is built or a snapshot applied, so two builds never overlap (at
+  /// height 28 one build is ~370 GB).
+  pub build_lock: Arc<tokio::sync::Mutex<()>>,
+  /// Wall time and resident memory of the last full build.
+  pub last_build: Arc<Mutex<Option<BuildStats>>>,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildStats {
+  pub build_ms: u64,
+  pub real: usize,
+  pub synthetic: usize,
+  pub rss_bytes: Option<u64>,
+  pub peak_rss_bytes: Option<u64>,
 }
 
 impl AppState {
@@ -84,7 +113,71 @@ impl AppState {
       pool: Arc::new(pool),
       settings: Arc::new(settings),
       started: Instant::now(),
+      build_lock: Arc::new(tokio::sync::Mutex::new(())),
+      last_build: Arc::new(Mutex::new(None)),
     })
+  }
+
+  /// The synthetic fill to build with, if `PIR_SYNTHETIC_FILL` is set.
+  pub fn fill(&self) -> Option<SyntheticFill> {
+    self.settings.synthetic_fill.map(|t| SyntheticFill { target: t.min(self.cfg.leaves() as u64), seed: self.settings.synthetic_seed })
+  }
+
+  /// Builds a database from real entries (plus the fill) on the rayon pool, logging time and
+  /// memory. Call from a blocking thread.
+  pub fn build_db(&self, entries: Vec<pop_pir::database::Entry>) -> Result<PirDatabase, pop_pir::PirError> {
+    let t0 = Instant::now();
+    let fill = self.fill();
+    let cfg = self.cfg;
+    let db = self.pool.install(|| PirDatabase::from_entries_with_fill(cfg, entries, fill))?;
+    let stats = BuildStats {
+      build_ms: t0.elapsed().as_millis() as u64,
+      real: db.real_count(),
+      synthetic: db.synthetic_count(),
+      rss_bytes: crate::mem::rss_bytes(),
+      peak_rss_bytes: crate::mem::peak_rss_bytes(),
+    };
+    tracing::info!(
+      height = cfg.height,
+      n = cfg.n(),
+      real = stats.real,
+      synthetic = stats.synthetic,
+      build_ms = stats.build_ms,
+      rss_gib = crate::mem::gib(stats.rss_bytes),
+      peak_rss_gib = crate::mem::gib(stats.peak_rss_bytes),
+      stash = db.stash_len(),
+      root = %crate::routes::hex_root(&db.root()),
+      real_root = %crate::routes::hex_root(&db.real_root()),
+      "database built"
+    );
+    *self.last_build.lock() = Some(stats);
+    Ok(db)
+  }
+
+  /// With a synthetic fill configured: builds the filled database with no real entries at
+  /// start, so the service is ready before Node sends a snapshot (which then applies in place).
+  pub fn spawn_initial_fill(&self) {
+    if self.settings.synthetic_fill.is_none() {
+      return;
+    }
+    let st = self.clone();
+    tokio::spawn(async move {
+      let _guard = st.build_lock.clone().lock_owned().await;
+      if st.db.read().is_some() {
+        return;
+      }
+      let st2 = st.clone();
+      match tokio::task::spawn_blocking(move || st2.build_db(Vec::new())).await {
+        Ok(Ok(db)) => {
+          let mut g = st.db.write();
+          if g.is_none() {
+            *g = Some(db);
+          }
+        }
+        Ok(Err(e)) => tracing::error!("initial synthetic fill failed: {e}"),
+        Err(e) => tracing::error!("initial synthetic fill panicked: {e}"),
+      }
+    });
   }
 
   pub fn spawn_cache_sweeper(&self) {

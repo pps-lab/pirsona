@@ -942,6 +942,7 @@ dependencies = [
  "futures-util",
  "hex",
  "http-body-util",
+ "libc",
  "mimalloc",
  "p256",
  "parking_lot",

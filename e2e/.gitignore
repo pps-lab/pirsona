@@ -1,3 +1,4 @@
 node_modules/
 local.db*
 widget/dist/
+Caddyfile.local

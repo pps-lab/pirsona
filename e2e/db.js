@@ -4,7 +4,7 @@ let pool, sqlite;
 
 // Credentials get an append-only Merkle leaf index on insert: deleting a credential leaves a hole,
 // so other leaves (and the inclusion paths clients hold) never move. The tree is depth 20.
-const MAX_LEAF_INDEX = 2 ** 20 - 1;
+const MAX_LEAF_INDEX = 2 ** Number(process.env.TREE_HEIGHT || 20) - 1;
 
 if (usePostgres) {
   const { Pool } = require('pg');
