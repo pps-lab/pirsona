@@ -92,7 +92,6 @@
           <label class="check wide" title="The prover and PIR workers fetch their wasm with cache: 'reload' on every run, like a first visit. The widget's own JS bundles stay cached."><input id="coldCache" type="checkbox" checked> Re-download the prover and PIR wasm every run</label>
           <label class="wide" title="Mock: the page's software key signs at once (no prompt). Passkey / security key: a real authenticator; you confirm every run in the widget (tap “Use existing”, then Face ID, Touch ID or the key), so the measured times include your interaction.">Authenticator
             <select id="authenticator"><option value="mock">Mock passkey (software key, no prompt)</option><option value="platform">Passkey on this device</option><option value="cross-platform">Security key (hardware)</option></select></label>
-          <label class="wide">Site key <input id="siteKey" data-injected="__DEMO_SITE_KEY__" placeholder="pk_… allowed on this origin" autocomplete="off" spellcheck="false"></label>
         </form>
         <div class="actions">
           <button id="start" class="primary">Start</button>

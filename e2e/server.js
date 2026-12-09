@@ -129,12 +129,9 @@ app.use('/pir', express.static('pir/pkg/web', { maxAge: '1d' }));
 // privately instead of downloading the whole /v1/pubkeys directory. Node pushes credential changes to
 // its internal API via pir-sync.js (PIR_INTERNAL_URL + PIR_ADMIN_TOKEN).
 const PIR_URL = process.env.PIR_URL || '';
-// The site key the bench page uses to create sessions (BENCH_SITE_KEY): put in the page, and made
-// valid in the database at startup (seedSiteKey below).
-const DEMO_SITE_KEY = process.env.BENCH_SITE_KEY || 'pk_bench_local';
 // End-to-end benchmark: N verifications in a row with a mock passkey (widget/src/bench-e2e.ts).
 app.get(['/', '/bench/e2e', '/bench-e2e.html'], (req, res) => {
-  res.type('html').send(fs.readFileSync('public/bench-e2e.html', 'utf-8').replaceAll('__DEMO_SITE_KEY__', DEMO_SITE_KEY));
+  res.sendFile('bench-e2e.html', { root: 'public' });
 });
 // The two workers the widget starts (prover and PIR client).
 app.get(['/pir-worker.js', '/vega-worker.js'], (req, res) => res.sendFile(req.path.slice(1), { root: 'public' }));
@@ -145,7 +142,7 @@ const merkle = require('./merkle');
 const pirSync = require('./pir-sync');
 
 // --- Verification sessions (in-memory, 5-minute TTL) ---
-// Minted by POST /widget/session with the site key; the widget iframe runs its check against it.
+// Minted by POST /widget/session; the widget iframe runs its check against it.
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const sessions = new Map();
 
@@ -156,7 +153,7 @@ setInterval(() => {
   }
 }, 2 * 60 * 1000);
 
-function createSession({ apiKeyId, origin = '', returnUrl = null, parentId = null, webOnly = false }) {
+function createSession({ origin = '', returnUrl = null, parentId = null, webOnly = false }) {
   const id = crypto.randomBytes(16).toString('hex');
   const session = {
     id,
@@ -164,7 +161,6 @@ function createSession({ apiKeyId, origin = '', returnUrl = null, parentId = nul
     status: 'pending',
     createdAt: Date.now(),
     expiresAt: Date.now() + SESSION_TTL_MS,
-    apiKeyId,
     origin,
     returnUrl,
     parentId,
@@ -194,11 +190,10 @@ function getLiveSession(id) {
 // `via` names the endpoint that completed it (metrics: time from session creation to authentication,
 // as the server sees it, i.e. including every user step in between).
 async function markAuthenticated(session, via = 'unknown') {
-  const token = await issueProofToken(session.apiKeyId);
   const expiresAt = Math.floor(Date.now() / 1000) + 3600;
   session.currentChallenge = null;
   session.status = 'authenticated';
-  session.proof = { token, expiresAt };
+  session.proof = { verified: true, expiresAt };
   metrics.record({
     sessionId: session.id, source: 'server', flow: 'session', event: 'session_authenticated', ok: true,
     durationMs: Date.now() - session.createdAt, meta: { kind: session.kind, via, parentId: session.parentId },
@@ -225,39 +220,6 @@ function getWidgetRPConfig(req) {
   return { rpID, rpName: 'Pirsona', origin };
 }
 
-// --- API key middleware ---
-async function requireApiKey(req, res, next) {
-  const key = req.get('x-api-key') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!key) {
-    return res.status(401).json({ error: 'Missing API key. Pass it via x-api-key header.' });
-  }
-  const keyHash = crypto.createHash('sha256').update(key).digest('hex');
-  const apiKey = await db.getApiKeyByHash(keyHash);
-  if (!apiKey) {
-    return res.status(401).json({ error: 'Invalid site key. Check the siteKey passed to Pirsona.init().', code: 'invalid_key' });
-  }
-
-  // Check allowed origins if set
-  if (apiKey.allowed_origins) {
-    const allowed = apiKey.allowed_origins.split(',').map(s => s.trim()).filter(Boolean);
-    if (allowed.length > 0) {
-      const origin = req.get('origin') || req.get('referer') || '';
-      const matches = allowed.some(a => origin === a || origin.startsWith(a + '/') || origin.startsWith(a + ':'));
-      if (!matches) {
-        return res.status(403).json({
-          error: `This site key is not allowed on ${origin || 'this origin'}.`,
-          code: 'origin_not_allowed',
-          origin: origin || null,
-        });
-      }
-    }
-  }
-
-  req.apiKeyId = apiKey.id;
-  req.apiKeyUserId = apiKey.user_id;
-  next();
-}
-
 // --- Widget session endpoints (iframe-based cross-site auth) ---
 
 // CORS preflight for widget session creation
@@ -265,7 +227,7 @@ app.options('/widget/session', (req, res) => {
   res.set({
     'Access-Control-Allow-Origin': req.get('origin') || '*',
     'Access-Control-Allow-Methods': 'POST',
-    'Access-Control-Allow-Headers': 'Content-Type, x-api-key',
+    'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
   });
   res.status(204).end();
@@ -291,10 +253,9 @@ function returnUrlWithSession(session) {
 }
 
 // Create widget session
-app.post('/widget/session', requireApiKey, (req, res) => {
+app.post('/widget/session', (req, res) => {
   const origin = req.get('origin') || '';
   const session = createSession({
-    apiKeyId: req.apiKeyId,
     origin,
     returnUrl: sameOriginUrl(req.body?.returnUrl, origin),
     webOnly: req.body?.appClipRedirect === false,
@@ -974,22 +935,6 @@ app.get('/widget', (req, res) => {
   res.sendFile('widget.html', { root: 'public' });
 });
 
-async function issueProofToken(apiKeyId) {
-  const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-  await db.storeProofToken(tokenHash, apiKeyId, expiresAt);
-  return rawToken;
-}
-
-// A site key for the bench page: one fixed owner row and one key, allowed on any origin.
-async function seedSiteKey() {
-  const keyHash = crypto.createHash('sha256').update(DEMO_SITE_KEY).digest('hex');
-  if (await db.getApiKeyByHash(keyHash)) return;
-  if (!(await db.getUserById('bench'))) await db.createUser('bench', 'bench@localhost');
-  await db.createApiKey('bench', 'bench', keyHash, DEMO_SITE_KEY.slice(0, 8), null, null, 'bench', '');
-}
-
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
     metrics.flush().catch(() => {}).finally(() => process.exit(0));
@@ -997,7 +942,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 }
 
 const PORT = process.env.PORT || 3000;
-seedSiteKey().then(() => app.listen(PORT, () => {
+app.listen(PORT, () => {
   console.log(`Proof of Person server running on port ${PORT}`);
   // Start deriving the Vega verifier key in its worker so the first proof doesn't wait for it.
   getVegaWorker();
@@ -1010,4 +955,4 @@ seedSiteKey().then(() => app.listen(PORT, () => {
       return { root: tree.root, keys };
     },
   });
-}));
+});

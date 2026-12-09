@@ -123,9 +123,6 @@ let pir, server;
 (async () => {
   const creds = [];
   for (let i = 0; i < 5; i++) creds.push(await registerKey());
-  const site = 'site_' + crypto.randomBytes(16).toString('hex');
-  await db.createUser('user-e2e', 'e2e@example.com');
-  await db.createApiKey('key-e2e', 'user-e2e', crypto.createHash('sha256').update(site).digest('hex'), site.slice(0, 12), null, null, 'e2e', '');
 
   pir = spawn(pirBinary, [], {
     cwd: dir,
@@ -159,7 +156,7 @@ let pir, server;
 
   // Full presence check for creds[2]: session → challenge → assertion → PIR → Vega proof → verify.
   const me = creds[2];
-  const { sessionId } = await (await fetch(`${base}/widget/session`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': site }, body: '{}' })).json();
+  const { sessionId } = await (await fetch(`${base}/widget/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
   assert.ok(sessionId, 'session');
   const { challenge } = await (await fetch(`${base}/widget/${sessionId}/verify/start`, { method: 'POST' })).json();
   const assertion = sign(me.privateKey, challenge);
@@ -196,7 +193,7 @@ let pir, server;
   const verified = await verifyRes.json();
   assert.strictEqual(verifyRes.status, 200, JSON.stringify(verified));
   assert.strictEqual(verified.verified, true);
-  assert.ok(verified.proof && verified.proof.token);
+  assert.ok(verified.proof && verified.proof.verified);
   console.log(`proof verified (prove ${proveMs}ms)`);
 
   // A wrong signature must not select the key (fingerprint collisions are resolved by ECDSA).

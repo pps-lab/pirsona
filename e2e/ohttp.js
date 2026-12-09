@@ -40,7 +40,7 @@ const PIR_ROUTES = /^\/v1\/pir\/(params|lookup|path)$/;
 
 // Inner headers passed to the handlers. Notably not cookies, forwarding headers or Host.
 // x-pirsona-circuit names the Vega circuit a proof was made for (server.js parseCircuitVersion).
-const FORWARDED_REQUEST_HEADERS = ['accept', 'content-type', 'x-api-key', 'x-pirsona-circuit'];
+const FORWARDED_REQUEST_HEADERS = ['accept', 'content-type', 'x-pirsona-circuit'];
 const FORWARDED_RESPONSE_HEADERS = ['content-type', 'cache-control', 'server-timing'];
 
 const utf8 = (s) => new TextEncoder().encode(s);

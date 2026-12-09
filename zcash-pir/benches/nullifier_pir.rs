@@ -74,7 +74,6 @@ fn retrieval(c: &mut Criterion) {
         let client = Tier1Client::new(&params);
 
         let mut group = c.benchmark_group(format!("zcash_pir_h_{height}_c_{cores}"));
-        group.sample_size(10);
 
         // Step 2: plaintext binary search. No PIR, no server involvement.
         group.bench_function("tier0_search", |b| {
@@ -136,9 +135,20 @@ fn retrieval(c: &mut Criterion) {
     }
 }
 
+/// Every benchmark is timed exactly SAMPLES times, once per sample (after one untimed warm-up
+/// run): with targets this short, criterion takes flat sampling with one iteration per sample,
+/// instead of its default of 55 to 210 iterations for a slow benchmark.
+const SAMPLES: usize = 20;
+fn twenty_runs() -> Criterion {
+    Criterion::default()
+        .sample_size(SAMPLES)
+        .warm_up_time(std::time::Duration::from_millis(1))
+        .measurement_time(std::time::Duration::from_millis(1))
+}
+
 criterion_group!(
     name = retrieval_benches;
-    config = Criterion::default().sample_size(10);
+    config = twenty_runs();
     targets = retrieval
 );
 criterion_main!(retrieval_benches);

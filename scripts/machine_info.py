@@ -119,7 +119,7 @@ def collect() -> dict:
 
 
 NEEDS = {
-    "pir": ["cargo"], "zcash": ["cargo"], "vega": ["cargo"], "test": ["cargo", "node"],
+    "pir": ["cargo"], "database": ["cargo"], "zcash": ["cargo"], "vega": ["cargo"], "test": ["cargo", "node"],
     "e2e": ["cargo", "node", "wasm-pack", "chrome"], "tables": [], "check": [], "figures": ["latexmk"],
 }
 
@@ -140,10 +140,10 @@ def check(info: dict, parts: list[str], heights: list[int], fresh_tables: bool) 
     if "node" in needed and node and int(node.split(".")[0]) < MIN_NODE:
         errors.append(f"node is {node}; {MIN_NODE} or later is needed")
     if ("linuxkit" in info["os"] and info["arch"] in ("aarch64", "arm64") and not os.environ.get("RAYON_NUM_THREADS")
-            and {"pir", "zcash", "vega"} & set(parts)):
+            and {"pir", "database", "zcash", "vega"} & set(parts)):
         warnings.append("Docker Desktop on Apple silicon presents performance and efficiency cores alike: pass --threads with the "
                         "number of performance cores (sysctl -n hw.perflevel0.physicalcpu on the host), or the timings are 2-4x slower")
-    if {"pir", "zcash"} & set(parts):
+    if {"pir", "database", "zcash"} & set(parts):
         if not info["cpu"]["avx512"]:
             warnings.append("no AVX512: the PIR benchmarks run, but their timings are not comparable with the paper's (c8i.96xlarge)")
         top = max(heights) if heights else 28

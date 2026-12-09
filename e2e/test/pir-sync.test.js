@@ -105,10 +105,10 @@ function p256Credential() {
   return { id, x: jwk.x, y: jwk.y, cosePubKey, privateKey };
 }
 
-async function createSession(siteKey) {
+async function createSession() {
   const res = await fetch(`${base}/widget/session`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': siteKey, Origin: ORIGIN },
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
     body: JSON.stringify({}),
   });
   assert.strictEqual(res.status, 200);
@@ -116,9 +116,9 @@ async function createSession(siteKey) {
 }
 
 // Registers a fresh P-256 key through /register/dev (unattested) and returns it.
-async function register(siteKey) {
+async function register() {
   const cred = p256Credential();
-  const id = await createSession(siteKey);
+  const id = await createSession();
   const res = await fetch(`${base}/widget/${id}/register/dev`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -166,10 +166,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let server;
 (async () => {
-  const siteKey = `site_${crypto.randomBytes(16).toString('hex')}`;
-  const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
-  await db.createUser('u1', 'test@example.com');
-  await db.createApiKey('k1', 'u1', hash(siteKey), siteKey.slice(0, 8), hash('sk_test'), 'sk_test', 'test', '');
   // One credential from before the server starts, so the boot snapshot has something in it.
   const seeded = p256Credential();
   assert.deepStrictEqual(await db.saveCredential(seeded.id, isoBase64URL.toBuffer(seeded.id), seeded.cosePubKey, 0), { leafIndex: 0 });
@@ -209,11 +205,11 @@ let server;
   assert.strictEqual(info.sync.lastEpoch, 1);
   assert.strictEqual(info.sync.lastError, null);
   // The widget config carries the same pointer.
-  const sid = await createSession(siteKey);
+  const sid = await createSession();
   assert.deepStrictEqual((await (await fetch(`${base}/widget/${sid}/config`)).json()).pir, { url: 'https://pir.example', height: 20 });
 
   // 2. A registration is pushed with its leaf index and coordinates.
-  const alice = await register(siteKey);
+  const alice = await register();
   const up = await waitFor((r) => r.method === 'POST' && r.body.credentialId === alice.id, 'upsert for alice');
   assert.deepStrictEqual(up.body, { leafIndex: 1, credentialId: alice.id, x: alice.x, y: alice.y });
   assert.strictEqual(up.auth, `Bearer ${TOKEN}`);
@@ -226,8 +222,8 @@ let server;
 
   // 4. A 500 is retried; the item behind it waits its turn. (Leaf 1 is not reused: bob gets 2.)
   pir.failNextPosts = 1;
-  const bob = await register(siteKey);
-  const carol = await register(siteKey);
+  const bob = await register();
+  const carol = await register();
   await waitFor((r) => r.method === 'POST' && r.body.credentialId === carol.id, 'upsert for carol');
   const order = upserts().map((r) => [r.body.credentialId, r.body.leafIndex]);
   assert.deepStrictEqual(order, [[alice.id, 1], [bob.id, 2], [bob.id, 2], [carol.id, 3]]);

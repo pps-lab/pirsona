@@ -193,17 +193,28 @@ pub fn hash_individual_insert(c: &mut Criterion) {
     }
 }
 
-// Mutation benches are fast enough (a few ms) that doing a lot of them is good
+// Mutation benches (a few ms each)
+/// Every benchmark is timed exactly SAMPLES times, once per sample (after one untimed warm-up
+/// run): with targets this short, criterion takes flat sampling with one iteration per sample,
+/// instead of its default of 55 to 210 iterations for a slow benchmark.
+const SAMPLES: usize = 20;
+fn twenty_runs() -> Criterion {
+    Criterion::default()
+        .sample_size(SAMPLES)
+        .warm_up_time(std::time::Duration::from_millis(1))
+        .measurement_time(std::time::Duration::from_millis(1))
+}
+
 criterion_group!(
     name=mutation_benches;
-    config = Criterion::default();
+    config = twenty_runs();
     targets = insert_credential, remove_credential, rescale_database_small
 );
 
-// Creating the new databases takes long enough that we perform fewer iterations
+// Creating the new databases (slow)
 criterion_group!(
     name=expensive_benches;
-    config = Criterion::default().sample_size(10);
+    config = twenty_runs();
     targets = hash_table, hash_individual_insert, rescale_database_large
 );
 
