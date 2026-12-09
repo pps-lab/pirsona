@@ -1,7 +1,9 @@
 % End-to-end authentication latency on a constrained link through the Oblivious HTTP relay,
 % broken down by protocol phase, with the phone's proving times.
 % Data: plots/data/system-latency-link.csv, regenerate with plots/gen_plot_data.py
-% (link: --link-mbit, --link-rtt-ms; phone: --link-device).
+% (link: --link-mbit, --link-rtt-ms; phone: --link-device). A height with a measured end-to-end
+% series (column measured = 1, e2e/results via --e2e-device) is drawn from it and its total
+% carries a *; the others are composed from the component benchmarks.
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
   {plots/data/system-latency-link.csv}\systemlatencylink
 
@@ -9,6 +11,7 @@
   \centering
   \begin{tikzpicture}
     % Our protocol phases fit below the break.
+    \gdef\evalanymeasured{0}%
     \begin{axis}[
       evalplot, name=linklatencybottom, width=0.88\linewidth, height=4.8cm,
       xlabel={Enrolled credentials}, ylabel={},
@@ -31,6 +34,8 @@
         \evalcell{\pgfplotstablerow}{net_treepir_query}{\systemlatencylink}{evalnettreeq}%
         \evalcell{\pgfplotstablerow}{net_treepir_response}{\systemlatencylink}{evalnettreer}%
         \evalcell{\pgfplotstablerow}{net_proof}{\systemlatencylink}{evalnetproof}%
+        \evalcell{\pgfplotstablerow}{measured}{\systemlatencylink}{evalmeasured}%
+        \ifdim\evalmeasured pt>0.5pt \def\evalmark{$^{*}$}\gdef\evalanymeasured{1}\else\def\evalmark{}\fi
         \pgfmathsetmacro{\xl}{\pgfplotstablerow-\evalbarhalfwidth}%
         \pgfmathsetmacro{\xm}{\pgfplotstablerow}%
         \pgfmathsetmacro{\xr}{\pgfplotstablerow+\evalbarhalfwidth}%
@@ -63,10 +68,14 @@
           \noexpand\draw[evalbar, fill=plotver] (axis cs:\xl,\ynetproof) rectangle (axis cs:\xr,\yprotocol);
           \noexpand\node[evaltotal, fill=white, inner sep=0.5pt] at
             (axis cs:\xm,\yprotocol)
-            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}};
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}\evalmark};
         }%
         \evalbody
       }%
+      \ifnum\evalanymeasured=1
+        \node[font=\scriptsize, anchor=north west, inner sep=1pt, text=black!75] at (axis cs:-0.55,17.8)
+          {$^{*}$\,measured end to end};
+      \fi
       % Right of the bars, 2^28 with the user's interaction with the authenticator: the
       % parameters are generated and uploaded during it (right half), and the rest of the
       % check, which needs the credential, follows it. Row 4 is 2^28.

@@ -227,6 +227,14 @@ parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path req
 (`K-link-model`) compares the model with the transfers measured through the relay at 2^20.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
+A height measured end to end replaces that composition: `gen_plot_data.py` looks for a
+series with the split proof on the rebuttal link through the relay,
+`e2e/results/<device>/h<H>-rebuttal-relay.json`, trying the devices of `--e2e-device` in order
+(default `iphone17pro-safari,laptop-chrome`), and takes its segments from `e2e_to_csv.py`. Such a
+row has `source` = `measured:<device>` and `measured` = 1, its `total` is the measured median
+from tap to verified, and the figure marks its total with a *. Heights without a series keep
+`source` = `model`; the script prints which is which.
+
 Column meanings match the row labels of the source tables. The `total` column is
 recomputed from the components (for latency, `pubparams + kpir + max(treepir, sig_proof) +
 acc_proof + verify`; on the link, `pubparams + upload + kpir + net_kpir + max(treepir +
