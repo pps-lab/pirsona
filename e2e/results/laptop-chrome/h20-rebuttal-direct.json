@@ -1,0 +1,6407 @@
+{
+  "device": "laptop-chrome",
+  "height": 20,
+  "profile": "rebuttal",
+  "link": {
+    "up": 10,
+    "down": 10,
+    "rtt": 100
+  },
+  "transport": "direct",
+  "relayUrl": null,
+  "environment": {
+    "date": "2026-12-09T13:26:16.870Z",
+    "commit": "d6a67db",
+    "browser": "Chrome/158.0.8127.108",
+    "node": "v24.15.0",
+    "os": "Darwin 25.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "cores": 15,
+    "memoryGB": 48
+  },
+  "summary": {
+    "runs": 10,
+    "verified": 10,
+    "keyVia": [
+      "pir"
+    ],
+    "medianMs": {
+      "total": 9903.6,
+      "tapToVerified": 9346.9,
+      "passkey": 0.5,
+      "upload": 5512,
+      "round1": 699.5,
+      "round2": 1177.5,
+      "pir": 8237,
+      "proverWait": 0.1,
+      "proveSignature": 637.6,
+      "prove": 151,
+      "submit": 749.1,
+      "uploadWait": 5512
+    },
+    "medianBytes": {
+      "requestsUp": 7470732,
+      "requestsDown": 239086,
+      "pageDownloads": 1818135
+    },
+    "requests": {
+      "/widget/session": {
+        "perRun": 1,
+        "ms": 108,
+        "bytesUp": 163,
+        "bytesDown": 48,
+        "serverMs": null
+      },
+      "/widget/:id/config": {
+        "perRun": 1,
+        "ms": 104.6,
+        "bytesUp": 0,
+        "bytesDown": 431,
+        "serverMs": null
+      },
+      "/widget/:id/verify/start": {
+        "perRun": 1,
+        "ms": 104.7,
+        "bytesUp": 0,
+        "bytesDown": 146,
+        "serverMs": null
+      },
+      "/v1/pir/params": {
+        "perRun": 1,
+        "ms": 5512,
+        "bytesUp": 6750292,
+        "bytesDown": 0,
+        "serverMs": null
+      },
+      "/v1/pir/lookup": {
+        "perRun": 1,
+        "ms": 699.5,
+        "bytesUp": 180669,
+        "bytesDown": 84575,
+        "serverMs": 360.2
+      },
+      "/v1/pir/path": {
+        "perRun": 1,
+        "ms": 1177.5,
+        "bytesUp": 328449,
+        "bytesDown": 153761,
+        "serverMs": 654.8
+      },
+      "/widget/:id/verify/proof": {
+        "perRun": 1,
+        "ms": 749.1,
+        "bytesUp": 211159,
+        "bytesDown": 125,
+        "serverMs": 373
+      }
+    }
+  },
+  "config": {
+    "runs": 10,
+    "promptMs": 0,
+    "thinkMs": 0,
+    "pauseMs": 500,
+    "coldCache": true,
+    "origin": "http://localhost:3400",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "cores": 15,
+    "proverThreads": 4,
+    "authenticator": "mock",
+    "realKey": null,
+    "crossOriginIsolated": true,
+    "startedAt": "2026-12-09T13:24:24.772Z"
+  },
+  "runs": [
+    {
+      "n": 1,
+      "coldCache": true,
+      "sessionId": "274650a687c872b3e60133d6c9dd0c0b",
+      "ok": true,
+      "totalMs": 10307.514892578125,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 502.884765625
+        },
+        {
+          "name": "passkey",
+          "start": 819.384765625,
+          "end": 819.884765625
+        },
+        {
+          "name": "upload",
+          "start": 1572.48486328125,
+          "end": 7309.48486328125,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7309.684814453125,
+          "end": 8096.684814453125
+        },
+        {
+          "name": "round2",
+          "start": 8096.884765625,
+          "end": 9359.884765625
+        },
+        {
+          "name": "proverWait",
+          "start": 8096.884765625,
+          "end": 8096.984765625
+        },
+        {
+          "name": "proveSignature",
+          "start": 8097.084716796875,
+          "end": 8722.884716796874,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 9360.884765625,
+          "end": 9511.684765625
+        },
+        {
+          "name": "submit",
+          "start": 9516.684814453125,
+          "end": 10306.484814453124
+        }
+      ],
+      "stages": {
+        "passkey": 0.5,
+        "upload": 5737,
+        "round1": 787,
+        "round2": 1263,
+        "pir": 8540.7,
+        "proverWait": 0.1,
+        "proveSignature": 625.8,
+        "prove": 150.8,
+        "submit": 789.8,
+        "uploadWait": 5737
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 104.25,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 104.789794921875,
+          "duration": 401,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 224.52978515625,
+          "duration": 172,
+          "transfer": 81402,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 397.394775390625,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 505.659912109375,
+          "duration": 106,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 612.954833984375,
+          "duration": 114,
+          "transfer": 5898,
+          "body": 5598
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 613.059814453125,
+          "duration": 109,
+          "transfer": 2625,
+          "body": 2325
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 613.394775390625,
+          "duration": 206,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 613.664794921875,
+          "duration": 206,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 833.27978515625,
+          "duration": -2,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 835.83984375,
+          "duration": -1,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 836.10986328125,
+          "duration": 143,
+          "transfer": 21850,
+          "body": 21550
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9516.854736328125,
+          "duration": 789,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 10306.69970703125,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 10307.294677734375,
+          "duration": 212,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 833.78466796875,
+          "duration": 1437,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 980.084716796875,
+          "duration": 346,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -398.1,
+          "duration": 119.9,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 119,
+            "domInteractive": 120
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.4,
+          "duration": 2.4,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.8,
+          "duration": 107.9,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 110,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 110.2,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 110.2,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 110.3,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 110.6,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 114,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 110.4,
+          "duration": 205.9,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 316.5,
+          "duration": 0.5,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 330.9,
+          "duration": 2542,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1437,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2872.6,
+          "duration": 935,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7594,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7594.2,
+          "duration": 625.8,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 626,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 477.2,
+          "duration": 349,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 346,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 826.2,
+          "duration": 243,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1071.2,
+          "duration": 3964,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1069.6,
+          "duration": 5737,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5735,
+            "uploadMs": 3964,
+            "status": 204,
+            "waitMs": 5737
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6806.8,
+          "duration": 787,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 771,
+            "uploadMs": 208,
+            "status": 200,
+            "serverTiming": "queued;dur=0.1, deserialize;dur=42.1, answer;dur=310.4, total;dur=352.6",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7594,
+          "duration": 1263,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1246,
+            "uploadMs": 208,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=24.9, answer;dur=628.6, total;dur=653.6",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7589.7,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8854.4,
+          "duration": 3,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 317.2,
+          "duration": 8540.7,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8858,
+          "duration": 150.8,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 151,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 9013.8,
+          "duration": 789.8,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=401, total;dur=414.8"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9804.2,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 120,
+                "duration": 172,
+                "transfer": 81402,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 293,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 508,
+                "duration": 114,
+                "transfer": 5898,
+                "body": 5598,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 508,
+                "duration": 109,
+                "transfer": 2625,
+                "body": 2325,
+                "cached": false
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 728,
+                "duration": -2,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 731,
+                "duration": -1,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 731,
+                "duration": 143,
+                "transfer": 21850,
+                "body": 21550,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1470,
+                "duration": 5734,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7216,
+                "duration": 771,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 8007,
+                "duration": 1245,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 114,
+          "ok": true,
+          "duration": 9690.2,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 104.25,
+      "readyAt": 502.884765625,
+      "tapAt": 613.084716796875,
+      "tapToVerifiedMs": 9694.000048828126,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 2,
+      "coldCache": true,
+      "sessionId": "1fa01ddc1195030906e96c8b32b3e191",
+      "ok": true,
+      "totalMs": 9961.2451171875,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 450.074951171875
+        },
+        {
+          "name": "passkey",
+          "start": 660.875,
+          "end": 661.275
+        },
+        {
+          "name": "upload",
+          "start": 1601.875,
+          "end": 7113.875,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7114.474853515625,
+          "end": 7829.474853515625
+        },
+        {
+          "name": "round2",
+          "start": 7829.675048828125,
+          "end": 9084.675048828125
+        },
+        {
+          "name": "proverWait",
+          "start": 7829.574951171875,
+          "end": 7829.674951171875
+        },
+        {
+          "name": "proveSignature",
+          "start": 7829.675048828125,
+          "end": 8482.675048828125,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 9084.474853515625,
+          "end": 9227.174853515626
+        },
+        {
+          "name": "submit",
+          "start": 9229.074951171875,
+          "end": 9960.474951171875
+        }
+      ],
+      "stages": {
+        "passkey": 0.4,
+        "upload": 5512,
+        "round1": 715,
+        "round2": 1255,
+        "pir": 8322.1,
+        "proverWait": 0.1,
+        "proveSignature": 653,
+        "prove": 142.7,
+        "submit": 731.4,
+        "uploadWait": 5512
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 110.780029296875,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 111.294921875,
+          "duration": 340,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 236.949951171875,
+          "duration": 107,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 344.10498046875,
+          "duration": 105,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 450.554931640625,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 555.574951171875,
+          "duration": 206,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 555.614990234375,
+          "duration": 206,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 555.739990234375,
+          "duration": 105,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 555.919921875,
+          "duration": 105,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 872.155029296875,
+          "duration": -2,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 872.659912109375,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 874.724853515625,
+          "duration": -2,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9229.244873046875,
+          "duration": 731,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9960.635009765625,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9961.044921875,
+          "duration": 209,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 875.375,
+          "duration": 1531,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 874.074951171875,
+          "duration": 504,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -338.8,
+          "duration": 125.8,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 124,
+            "domInteractive": 126
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.2,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 104.7,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 105.4,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 105.6,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 105.6,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 105.6,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 105.7,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 106,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 105.6,
+          "duration": 104.9,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 210.8,
+          "duration": 0.4,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 425.3,
+          "duration": 2147,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1531,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2572.7,
+          "duration": 957,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7379.5,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7379.6,
+          "duration": 653,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 653,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 424,
+          "duration": 505,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 504,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 928.7,
+          "duration": 223,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1153,
+          "duration": 3625,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1151.8,
+          "duration": 5512,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5511,
+            "uploadMs": 3625,
+            "status": 204,
+            "waitMs": 5512
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6664.4,
+          "duration": 715,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 696,
+            "uploadMs": 101,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=45.1, answer;dur=335.9, total;dur=381.1",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7379.6,
+          "duration": 1255,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1238,
+            "uploadMs": 101,
+            "status": 200,
+            "serverTiming": "queued;dur=0.1, deserialize;dur=28.3, answer;dur=720.7, total;dur=749.2",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7375.5,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8632.4,
+          "duration": 2,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 312.2,
+          "duration": 8322.1,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8634.4,
+          "duration": 142.7,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 142,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8779,
+          "duration": 731.4,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=356, total;dur=356.3"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9510.8,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 126,
+                "duration": 107,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 233,
+                "duration": 105,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 444,
+                "duration": 206,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 444,
+                "duration": 206,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 761,
+                "duration": -2,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 761,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 763,
+                "duration": -2,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1492,
+                "duration": 5510,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7018,
+                "duration": 695,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7733,
+                "duration": 1238,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 105.9,
+          "ok": true,
+          "duration": 9404.9,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 110.780029296875,
+      "readyAt": 450.074951171875,
+      "tapAt": 555.675048828125,
+      "tapToVerifiedMs": 9405.1998046875,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 3,
+      "coldCache": true,
+      "sessionId": "f21bceb70932715754e699ce02ce0809",
+      "ok": true,
+      "totalMs": 9932.10498046875,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 440.409912109375
+        },
+        {
+          "name": "passkey",
+          "start": 656.409912109375,
+          "end": 656.909912109375
+        },
+        {
+          "name": "upload",
+          "start": 1616.409912109375,
+          "end": 7128.409912109375,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7128.909912109375,
+          "end": 7826.909912109375
+        },
+        {
+          "name": "round2",
+          "start": 7827.10986328125,
+          "end": 9028.10986328125
+        },
+        {
+          "name": "proverWait",
+          "start": 7827.010009765625,
+          "end": 7827.110009765625
+        },
+        {
+          "name": "proveSignature",
+          "start": 7827.10986328125,
+          "end": 8453.90986328125,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 9028.309814453125,
+          "end": 9179.409814453125
+        },
+        {
+          "name": "submit",
+          "start": 9181.510009765625,
+          "end": 9931.410009765625
+        }
+      ],
+      "stages": {
+        "passkey": 0.5,
+        "upload": 5512,
+        "round1": 698,
+        "round2": 1201,
+        "pir": 8272,
+        "proverWait": 0.1,
+        "proveSignature": 626.8,
+        "prove": 151.1,
+        "submit": 749.9,
+        "uploadWait": 5512
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 106.275146484375,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 106.739990234375,
+          "duration": 335,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 228.739990234375,
+          "duration": 105,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 334.7099609375,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 440.885009765625,
+          "duration": 106,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 547.655029296875,
+          "duration": 208,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 547.735107421875,
+          "duration": 208,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 547.989990234375,
+          "duration": 108,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 548.239990234375,
+          "duration": 108,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 872.695068359375,
+          "duration": -2,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 873.2548828125,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 875.090087890625,
+          "duration": -2,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9181.655029296875,
+          "duration": 750,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9931.5400390625,
+          "duration": 102,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9931.905029296875,
+          "duration": 207,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 875.7099609375,
+          "duration": 1532,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 875.10986328125,
+          "duration": 508,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -333.7,
+          "duration": 122.2,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 121,
+            "domInteractive": 122
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.2,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 105.9,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 107.1,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 107.3,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 107.4,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 107.5,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 107.7,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 110.1,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 107.5,
+          "duration": 108.2,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 216,
+          "duration": 0.5,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 435.3,
+          "duration": 2163,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1532,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2598.5,
+          "duration": 930,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7386.6,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7386.7,
+          "duration": 626.8,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 627,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 434.7,
+          "duration": 509,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 508,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 943.9,
+          "duration": 232,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1177.1,
+          "duration": 3632,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1176,
+          "duration": 5512,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5511,
+            "uploadMs": 3632,
+            "status": 204,
+            "waitMs": 5512
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6688.5,
+          "duration": 698,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 678,
+            "uploadMs": 102,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=46.4, answer;dur=316.9, total;dur=363.4",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7386.7,
+          "duration": 1201,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1183,
+            "uploadMs": 101,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=29.1, answer;dur=665.8, total;dur=694.9",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7382.4,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8584.9,
+          "duration": 3,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 315.9,
+          "duration": 8272,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8587.9,
+          "duration": 151.1,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 151,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8741.1,
+          "duration": 749.9,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=374, total;dur=374.6"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9491.4,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 122,
+                "duration": 105,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 228,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 441,
+                "duration": 208,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 441,
+                "duration": 208,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 766,
+                "duration": -2,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 767,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 768,
+                "duration": -2,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1511,
+                "duration": 5510,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7038,
+                "duration": 678,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7735,
+                "duration": 1183,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 110.1,
+          "ok": true,
+          "duration": 9381.3,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 106.275146484375,
+      "readyAt": 440.409912109375,
+      "tapAt": 547.7099609375,
+      "tapToVerifiedMs": 9384.100048828124,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 4,
+      "coldCache": true,
+      "sessionId": "b5aee102b74707e48e9ed65a6e89e96d",
+      "ok": true,
+      "totalMs": 9850.10009765625,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 443.864990234375
+        },
+        {
+          "name": "passkey",
+          "start": 657.56494140625,
+          "end": 658.06494140625
+        },
+        {
+          "name": "upload",
+          "start": 1568.264892578125,
+          "end": 7079.264892578125,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7079.56494140625,
+          "end": 7810.56494140625
+        },
+        {
+          "name": "round2",
+          "start": 7810.6650390625,
+          "end": 8958.6650390625
+        },
+        {
+          "name": "proverWait",
+          "start": 7810.56494140625,
+          "end": 7810.66494140625
+        },
+        {
+          "name": "proveSignature",
+          "start": 7810.764892578125,
+          "end": 8445.764892578125,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 8958.864990234375,
+          "end": 9100.064990234376
+        },
+        {
+          "name": "submit",
+          "start": 9102.06494140625,
+          "end": 9849.36494140625
+        }
+      ],
+      "stages": {
+        "passkey": 0.5,
+        "upload": 5511,
+        "round1": 731,
+        "round2": 1148,
+        "pir": 8197.2,
+        "proverWait": 0.1,
+        "proveSignature": 635,
+        "prove": 141.2,
+        "submit": 747.3,
+        "uploadWait": 5511
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 108.590087890625,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 108.989990234375,
+          "duration": 336,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 229.830078125,
+          "duration": 105,
+          "transfer": 300,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 338.445068359375,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 444.360107421875,
+          "duration": 105,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 550.179931640625,
+          "duration": 211,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 550.2548828125,
+          "duration": 211,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 550.4599609375,
+          "duration": 107,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 550.72509765625,
+          "duration": 111,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 880.68505859375,
+          "duration": -5,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 881.06494140625,
+          "duration": -3,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 881.39501953125,
+          "duration": 0,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9102.219970703125,
+          "duration": 747,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9849.494873046875,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9849.85009765625,
+          "duration": 208,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 881.364990234375,
+          "duration": 1536,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 882.465087890625,
+          "duration": 454,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -334.9,
+          "duration": 122.6,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 120,
+            "domInteractive": 123
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.3,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 105.1,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 106.2,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 106.4,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 106.4,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 106.5,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 106.7,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 107.1,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 106.5,
+          "duration": 106.9,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 213.7,
+          "duration": 0.5,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 437.5,
+          "duration": 2161,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1536,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2598.5,
+          "duration": 908,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7366.7,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7366.9,
+          "duration": 635,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 635,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 438.6,
+          "duration": 455,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 454,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 893.7,
+          "duration": 230,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1125.9,
+          "duration": 3630,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1124.4,
+          "duration": 5511,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5510,
+            "uploadMs": 3630,
+            "status": 204,
+            "waitMs": 5511
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6635.7,
+          "duration": 731,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 712,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=40.9, answer;dur=355.0, total;dur=396.0",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7366.8,
+          "duration": 1148,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1132,
+            "uploadMs": 104,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=26.7, answer;dur=614.5, total;dur=641.3",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7362.4,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8513.3,
+          "duration": 2,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 317.8,
+          "duration": 8197.2,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8515,
+          "duration": 141.2,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 141,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8658.2,
+          "duration": 747.3,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=371, total;dur=372.0"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9405.9,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 121,
+                "duration": 105,
+                "transfer": 300,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 229,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 441,
+                "duration": 211,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 441,
+                "duration": 211,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 772,
+                "duration": -5,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 772,
+                "duration": -3,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 772,
+                "duration": 0,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1461,
+                "duration": 5508,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 6986,
+                "duration": 711,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7717,
+                "duration": 1131,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 107.1,
+          "ok": true,
+          "duration": 9298.8,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 108.590087890625,
+      "readyAt": 443.864990234375,
+      "tapAt": 550.264892578125,
+      "tapToVerifiedMs": 9299.5001953125,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 5,
+      "coldCache": true,
+      "sessionId": "d6dbee637d71c3b571d0aafd482727a2",
+      "ok": true,
+      "totalMs": 9825.85498046875,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 443.9296875
+        },
+        {
+          "name": "passkey",
+          "start": 651.52978515625,
+          "end": 651.82978515625
+        },
+        {
+          "name": "upload",
+          "start": 1507.82958984375,
+          "end": 7018.82958984375,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7019.4296875,
+          "end": 7711.4296875
+        },
+        {
+          "name": "round2",
+          "start": 7711.32958984375,
+          "end": 8851.32958984375
+        },
+        {
+          "name": "proverWait",
+          "start": 7711.4296875,
+          "end": 7711.4296875
+        },
+        {
+          "name": "proveSignature",
+          "start": 7711.4296875,
+          "end": 8354.8296875,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 8852.02978515625,
+          "end": 9006.02978515625
+        },
+        {
+          "name": "submit",
+          "start": 9008.02978515625,
+          "end": 9825.12978515625
+        }
+      ],
+      "stages": {
+        "passkey": 0.3,
+        "upload": 5511,
+        "round1": 692,
+        "round2": 1140,
+        "pir": 8097.9,
+        "proverWait": 0,
+        "proveSignature": 643.4,
+        "prove": 154,
+        "submit": 817.1,
+        "uploadWait": 5512
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 110.869873046875,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 111.27978515625,
+          "duration": 333,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 234.394775390625,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 338.82470703125,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 444.189697265625,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 548.354736328125,
+          "duration": 205,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 548.394775390625,
+          "duration": 205,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 548.499755859375,
+          "duration": 103,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 548.634765625,
+          "duration": 104,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 870.82470703125,
+          "duration": -2,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 871.6298828125,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 877.36474609375,
+          "duration": -6,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9008.164794921875,
+          "duration": 817,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9825.229736328125,
+          "duration": 104,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9825.604736328125,
+          "duration": 207,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 878.229736328125,
+          "duration": 1529,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 874.02978515625,
+          "duration": 400,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -332.7,
+          "duration": 123.2,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 122,
+            "domInteractive": 123
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.1,
+          "duration": 0.2,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.2,
+          "duration": 103.8,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 104.4,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 104.5,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 104.5,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 104.5,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 104.6,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 105.8,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 104.5,
+          "duration": 102.9,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 207.6,
+          "duration": 0.3,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 434.3,
+          "duration": 2157,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1529,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2591.5,
+          "duration": 956,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7267.5,
+          "duration": 0,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7267.5,
+          "duration": 643.4,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 643,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 430.1,
+          "duration": 401,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 400,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 831.4,
+          "duration": 232,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1065.2,
+          "duration": 1145,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1063.9,
+          "duration": 5511,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5510,
+            "uploadMs": 1145,
+            "status": 204,
+            "waitMs": 5512
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6575.5,
+          "duration": 692,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 672,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=45.4, answer;dur=311.5, total;dur=357.0",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7267.4,
+          "duration": 1140,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1122,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=27.9, answer;dur=605.5, total;dur=633.4",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7262.9,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8404.6,
+          "duration": 3,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 310.2,
+          "duration": 8097.9,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8408.1,
+          "duration": 154,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 154,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8564.1,
+          "duration": 817.1,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=374, total;dur=374.0"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9381.6,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 123,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 228,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 437,
+                "duration": 205,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 437,
+                "duration": 205,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 760,
+                "duration": -2,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 760,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 766,
+                "duration": -6,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1399,
+                "duration": 5509,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 6924,
+                "duration": 671,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7615,
+                "duration": 1122,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 105.8,
+          "ok": true,
+          "duration": 9275.8,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 110.869873046875,
+      "readyAt": 443.9296875,
+      "tapAt": 548.4296875,
+      "tapToVerifiedMs": 9277.100048828124,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 6,
+      "coldCache": true,
+      "sessionId": "9819be6a04e8c4ee8eae783568942262",
+      "ok": true,
+      "totalMs": 9799.1650390625,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 455.73486328125
+        },
+        {
+          "name": "passkey",
+          "start": 666.134765625,
+          "end": 666.734765625
+        },
+        {
+          "name": "upload",
+          "start": 1493.034912109375,
+          "end": 7003.034912109375,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7003.434814453125,
+          "end": 7678.434814453125
+        },
+        {
+          "name": "round2",
+          "start": 7678.73486328125,
+          "end": 8839.73486328125
+        },
+        {
+          "name": "proverWait",
+          "start": 7678.73486328125,
+          "end": 7678.83486328125
+        },
+        {
+          "name": "proveSignature",
+          "start": 7678.8349609375,
+          "end": 8322.4349609375,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 8839.934814453125,
+          "end": 8994.234814453124
+        },
+        {
+          "name": "submit",
+          "start": 8996.534912109375,
+          "end": 9798.334912109374
+        }
+      ],
+      "stages": {
+        "passkey": 0.6,
+        "upload": 5510,
+        "round1": 675,
+        "round2": 1161,
+        "pir": 8071.2,
+        "proverWait": 0.1,
+        "proveSignature": 643.6,
+        "prove": 154.3,
+        "submit": 801.8,
+        "uploadWait": 5510
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 111.155029296875,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 111.684814453125,
+          "duration": 345,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 242.054931640625,
+          "duration": 104,
+          "transfer": 300,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 349.224853515625,
+          "duration": 105,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 456.224853515625,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 561.304931640625,
+          "duration": 207,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 561.354736328125,
+          "duration": 207,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 561.534912109375,
+          "duration": 104,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 561.749755859375,
+          "duration": 107,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 878.269775390625,
+          "duration": -1,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 878.659912109375,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 881.959716796875,
+          "duration": -2,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 8996.69482421875,
+          "duration": 801,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9798.4697265625,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9798.884765625,
+          "duration": 208,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 882.634765625,
+          "duration": 1529,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 880.134765625,
+          "duration": 399,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -344,
+          "duration": 130.5,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 129,
+            "domInteractive": 130
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.3,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 104.5,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 105.5,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 105.6,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 105.7,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 105.7,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 105.9,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 106.2,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 105.7,
+          "duration": 104.4,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 210.4,
+          "duration": 0.6,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 426.9,
+          "duration": 2162,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1529,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2589.3,
+          "duration": 927,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7223,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7223.1,
+          "duration": 643.6,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 643,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 424.4,
+          "duration": 400,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 399,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 824,
+          "duration": 213,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1038.6,
+          "duration": 106,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1037.3,
+          "duration": 5510,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5509,
+            "uploadMs": 106,
+            "status": 204,
+            "waitMs": 5510
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6547.7,
+          "duration": 675,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 664,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=42.1, answer;dur=308.6, total;dur=350.7",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7223,
+          "duration": 1161,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1141,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=26.7, answer;dur=625.0, total;dur=651.8",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7218.4,
+          "duration": 5,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8379.9,
+          "duration": 4,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 313,
+          "duration": 8071.2,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8384.2,
+          "duration": 154.3,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 154,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8540.8,
+          "duration": 801.8,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=358, total;dur=357.9"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9343,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 130,
+                "duration": 104,
+                "transfer": 300,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 238,
+                "duration": 105,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 450,
+                "duration": 207,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 450,
+                "duration": 207,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 767,
+                "duration": -1,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 767,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 770,
+                "duration": -2,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1383,
+                "duration": 5508,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 6898,
+                "duration": 664,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7582,
+                "duration": 1141,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 106.2,
+          "ok": true,
+          "duration": 9236.8,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 111.155029296875,
+      "readyAt": 455.73486328125,
+      "tapAt": 561.3349609375,
+      "tapToVerifiedMs": 9237.399853515624,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 7,
+      "coldCache": true,
+      "sessionId": "6ae8459f59aea471ea615f0c64623b63",
+      "ok": true,
+      "totalMs": 9912.445068359375,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 439.989990234375
+        },
+        {
+          "name": "passkey",
+          "start": 649.489990234375,
+          "end": 649.989990234375
+        },
+        {
+          "name": "upload",
+          "start": 1609.289794921875,
+          "end": 7128.289794921875,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7128.489990234375,
+          "end": 7814.489990234375
+        },
+        {
+          "name": "round2",
+          "start": 7814.389892578125,
+          "end": 9009.389892578125
+        },
+        {
+          "name": "proverWait",
+          "start": 7814.289794921875,
+          "end": 7814.389794921875
+        },
+        {
+          "name": "proveSignature",
+          "start": 7814.389892578125,
+          "end": 8463.289892578125,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 9010.08984375,
+          "end": 9161.48984375
+        },
+        {
+          "name": "submit",
+          "start": 9163.389892578125,
+          "end": 9911.589892578126
+        }
+      ],
+      "stages": {
+        "passkey": 0.5,
+        "upload": 5519,
+        "round1": 686,
+        "round2": 1195,
+        "pir": 8257.1,
+        "proverWait": 0.1,
+        "proveSignature": 648.9,
+        "prove": 151.4,
+        "submit": 748.2,
+        "uploadWait": 5519
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 106.340087890625,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 106.699951171875,
+          "duration": 334,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 229.344970703125,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 334.06005859375,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 440.5,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 545.5,
+          "duration": 207,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 545.56005859375,
+          "duration": 207,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 545.73486328125,
+          "duration": 103,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 545.989990234375,
+          "duration": 104,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 866.969970703125,
+          "duration": -2,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 867.7099609375,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 872.155029296875,
+          "duration": -3,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9163.5849609375,
+          "duration": 748,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9911.739990234375,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9912.14990234375,
+          "duration": 207,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 872.789794921875,
+          "duration": 1531,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 870.789794921875,
+          "duration": 504,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -333.2,
+          "duration": 124.9,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 122,
+            "domInteractive": 125
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.3,
+          "duration": 0.4,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.4,
+          "duration": 104.4,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 105.5,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 105.7,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 105.7,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 105.8,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0.1,
+          "duration": 105.9,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 108.1,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 105.8,
+          "duration": 103.6,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 209.6,
+          "duration": 0.5,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 432.9,
+          "duration": 2158,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1531,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2590.9,
+          "duration": 920,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7374.4,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7374.5,
+          "duration": 648.9,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 649,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 430.9,
+          "duration": 505,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 504,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 935.6,
+          "duration": 233,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1170.6,
+          "duration": 105,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1169.4,
+          "duration": 5519,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5518,
+            "uploadMs": 105,
+            "status": 204,
+            "waitMs": 5519
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6688.6,
+          "duration": 686,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 666,
+            "uploadMs": 104,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=44.3, answer;dur=306.9, total;dur=351.3",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7374.5,
+          "duration": 1195,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1177,
+            "uploadMs": 101,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=30.1, answer;dur=657.4, total;dur=687.6",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7369.9,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8567.1,
+          "duration": 3,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 313,
+          "duration": 8257.1,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8570.2,
+          "duration": 151.4,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 151,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8723.5,
+          "duration": 748.2,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=372, total;dur=372.4"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9472.1,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 123,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 227,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 439,
+                "duration": 207,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 439,
+                "duration": 207,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 760,
+                "duration": -2,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 761,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 765,
+                "duration": -3,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1504,
+                "duration": 5516,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7037,
+                "duration": 666,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7723,
+                "duration": 1177,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 108.1,
+          "ok": true,
+          "duration": 9364,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 106.340087890625,
+      "readyAt": 439.989990234375,
+      "tapAt": 545.58984375,
+      "tapToVerifiedMs": 9366.400146484375,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 8,
+      "coldCache": true,
+      "sessionId": "5f5f22cc7600ecda7598c2abad974e79",
+      "ok": true,
+      "totalMs": 9820.364990234375,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 442.469970703125
+        },
+        {
+          "name": "passkey",
+          "start": 657.469970703125,
+          "end": 657.869970703125
+        },
+        {
+          "name": "upload",
+          "start": 1512.070068359375,
+          "end": 7024.070068359375,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7023.869873046875,
+          "end": 7732.869873046875
+        },
+        {
+          "name": "round2",
+          "start": 7732.869873046875,
+          "end": 8849.869873046875
+        },
+        {
+          "name": "proverWait",
+          "start": 7732.77001953125,
+          "end": 7732.87001953125
+        },
+        {
+          "name": "proveSignature",
+          "start": 7732.869873046875,
+          "end": 8358.369873046875,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 8850.469970703125,
+          "end": 8997.969970703125
+        },
+        {
+          "name": "submit",
+          "start": 9000.169921875,
+          "end": 9819.569921875
+        }
+      ],
+      "stages": {
+        "passkey": 0.4,
+        "upload": 5512,
+        "round1": 709,
+        "round2": 1117,
+        "pir": 8090.5,
+        "proverWait": 0.1,
+        "proveSignature": 625.5,
+        "prove": 147.5,
+        "submit": 819.4,
+        "uploadWait": 5512
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 104.68994140625,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 105.010009765625,
+          "duration": 338,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 228.9150390625,
+          "duration": 105,
+          "transfer": 300,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 336.659912109375,
+          "duration": 104,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 443,
+          "duration": 109,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 553.294921875,
+          "duration": 206,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 553.3701171875,
+          "duration": 206,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 553.56494140625,
+          "duration": 103,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 553.800048828125,
+          "duration": 106,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 875.14990234375,
+          "duration": -3,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 876.304931640625,
+          "duration": -2,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 877.135009765625,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9000.31494140625,
+          "duration": 819,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9819.695068359375,
+          "duration": 102,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9820.054931640625,
+          "duration": 209,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 876.070068359375,
+          "duration": 1533,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 879.169921875,
+          "duration": 400,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -337.5,
+          "duration": 124.1,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 123,
+            "domInteractive": 124
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.3,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.4,
+          "duration": 109.7,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 110.7,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 110.9,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 110.9,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 111,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 111.2,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 113.6,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 111,
+          "duration": 103.8,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 215,
+          "duration": 0.4,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 433.6,
+          "duration": 2192,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1533,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2625.9,
+          "duration": 930,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7290.3,
+          "duration": 0.1,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7290.4,
+          "duration": 625.5,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 625,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 436.7,
+          "duration": 402,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 400,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 838.9,
+          "duration": 230,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1071.1,
+          "duration": 103,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1069.6,
+          "duration": 5512,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5510,
+            "uploadMs": 103,
+            "status": 204,
+            "waitMs": 5512
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6581.4,
+          "duration": 709,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 689,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=44.1, answer;dur=330.4, total;dur=374.6",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7290.4,
+          "duration": 1117,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1100,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=28.5, answer;dur=582.3, total;dur=610.9",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7286,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8405.6,
+          "duration": 2,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 317.4,
+          "duration": 8090.5,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8408,
+          "duration": 147.5,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 147,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8557.7,
+          "duration": 819.4,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=376, total;dur=377.3"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9377.5,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 124,
+                "duration": 105,
+                "transfer": 300,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 232,
+                "duration": 104,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 448,
+                "duration": 206,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 448,
+                "duration": 206,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 770,
+                "duration": -3,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 771,
+                "duration": -2,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 772,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1409,
+                "duration": 5509,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 6934,
+                "duration": 689,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7643,
+                "duration": 1100,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 113.6,
+          "ok": true,
+          "duration": 9263.9,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 104.68994140625,
+      "readyAt": 442.469970703125,
+      "tapAt": 553.369873046875,
+      "tapToVerifiedMs": 9266.6001953125,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 9,
+      "coldCache": true,
+      "sessionId": "082b037fc5e422042d17d0dd56e719ac",
+      "ok": true,
+      "totalMs": 9896.8798828125,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 450.114990234375
+        },
+        {
+          "name": "passkey",
+          "start": 663.81494140625,
+          "end": 664.21494140625
+        },
+        {
+          "name": "upload",
+          "start": 1626.114990234375,
+          "end": 7140.114990234375,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7139.9150390625,
+          "end": 7827.9150390625
+        },
+        {
+          "name": "round2",
+          "start": 7828.215087890625,
+          "end": 8992.215087890625
+        },
+        {
+          "name": "proverWait",
+          "start": 7828.215087890625,
+          "end": 7828.215087890625
+        },
+        {
+          "name": "proveSignature",
+          "start": 7828.215087890625,
+          "end": 8461.515087890624,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 8992.4150390625,
+          "end": 9146.5150390625
+        },
+        {
+          "name": "submit",
+          "start": 9147.81494140625,
+          "end": 9896.01494140625
+        }
+      ],
+      "stages": {
+        "passkey": 0.4,
+        "upload": 5514,
+        "round1": 688,
+        "round2": 1164,
+        "pir": 8226.7,
+        "proverWait": 0,
+        "proveSignature": 633.3,
+        "prove": 154.1,
+        "submit": 748.2,
+        "uploadWait": 5514
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 107.43994140625,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 107.77001953125,
+          "duration": 343,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 233.340087890625,
+          "duration": 105,
+          "transfer": 300,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 341.93505859375,
+          "duration": 107,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 450.60498046875,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 555.60498046875,
+          "duration": 209,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 555.669921875,
+          "duration": 209,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 555.89013671875,
+          "duration": 107,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 556.14501953125,
+          "duration": 109,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 882.485107421875,
+          "duration": -7,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 884.510009765625,
+          "duration": -9,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 884.925048828125,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9147.9951171875,
+          "duration": 748,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9896.18994140625,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9896.56005859375,
+          "duration": 209,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 884.514892578125,
+          "duration": 1536,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 886.4150390625,
+          "duration": 506,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -342.3,
+          "duration": 125.8,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 125,
+            "domInteractive": 126
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.3,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 104.3,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 105.4,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 105.6,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 105.6,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 105.7,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 105.9,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 106.2,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 105.7,
+          "duration": 107.7,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 213.7,
+          "duration": 0.4,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 434.4,
+          "duration": 2165,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1536,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2599.3,
+          "duration": 911,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7378.1,
+          "duration": 0,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7378.1,
+          "duration": 633.3,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 633,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 436.3,
+          "duration": 508,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 506,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 944.1,
+          "duration": 232,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1177.2,
+          "duration": 106,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1176,
+          "duration": 5514,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5512,
+            "uploadMs": 106,
+            "status": 204,
+            "waitMs": 5514
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6689.8,
+          "duration": 688,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 668,
+            "uploadMs": 104,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=43.8, answer;dur=310.5, total;dur=354.4",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7378.1,
+          "duration": 1164,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1146,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=27.8, answer;dur=628.1, total;dur=655.9",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7373.7,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8538.6,
+          "duration": 3,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 315.5,
+          "duration": 8226.7,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8542.3,
+          "duration": 154.1,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 154,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8697.7,
+          "duration": 748.2,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=373, total;dur=373.5"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9446.3,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 126,
+                "duration": 105,
+                "transfer": 300,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 234,
+                "duration": 107,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 448,
+                "duration": 209,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 448,
+                "duration": 209,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 775,
+                "duration": -7,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 777,
+                "duration": -9,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 777,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1520,
+                "duration": 5511,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7048,
+                "duration": 668,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7735,
+                "duration": 1145,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 106.2,
+          "ok": true,
+          "duration": 9340.1,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 107.43994140625,
+      "readyAt": 450.114990234375,
+      "tapAt": 555.715087890625,
+      "tapToVerifiedMs": 9340.699853515625,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    },
+    {
+      "n": 10,
+      "coldCache": true,
+      "sessionId": "904d45bc966dc9e1fa60e9b01e988a83",
+      "ok": true,
+      "totalMs": 9910.405029296875,
+      "spans": [
+        {
+          "name": "load",
+          "start": 0,
+          "end": 451.39501953125
+        },
+        {
+          "name": "passkey",
+          "start": 661.195068359375,
+          "end": 661.595068359375
+        },
+        {
+          "name": "upload",
+          "start": 1607.39501953125,
+          "end": 7121.39501953125,
+          "bg": true
+        },
+        {
+          "name": "round1",
+          "start": 7121.195068359375,
+          "end": 7822.195068359375
+        },
+        {
+          "name": "round2",
+          "start": 7822.094970703125,
+          "end": 9013.094970703125
+        },
+        {
+          "name": "proverWait",
+          "start": 7822.094970703125,
+          "end": 7822.094970703125
+        },
+        {
+          "name": "proveSignature",
+          "start": 7822.094970703125,
+          "end": 8462.294970703126,
+          "bg": true
+        },
+        {
+          "name": "prove",
+          "start": 9013.195068359375,
+          "end": 9160.495068359374
+        },
+        {
+          "name": "submit",
+          "start": 9162.695068359375,
+          "end": 9909.495068359374
+        }
+      ],
+      "stages": {
+        "passkey": 0.4,
+        "upload": 5514,
+        "round1": 701,
+        "round2": 1191,
+        "pir": 8247.3,
+        "proverWait": 0,
+        "proveSignature": 640.2,
+        "prove": 147.3,
+        "submit": 746.8,
+        "uploadWait": 5514
+      },
+      "requests": [
+        {
+          "path": "/widget/session",
+          "method": "POST",
+          "via": "direct",
+          "start": 0,
+          "totalMs": 110.18505859375,
+          "bytesUp": 163,
+          "bytesDown": 48
+        }
+      ],
+      "resources": [
+        {
+          "path": "/widget",
+          "type": "document",
+          "start": 110.530029296875,
+          "duration": 342,
+          "transfer": 19096,
+          "body": 18796
+        },
+        {
+          "path": "/js/widget.min.js",
+          "type": "script",
+          "start": 237.1201171875,
+          "duration": 104,
+          "transfer": 300,
+          "body": 81102
+        },
+        {
+          "path": "/js/index-4Ma8s00_.js",
+          "type": "script",
+          "start": 343.5849609375,
+          "duration": 107,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/config",
+          "type": "fetch",
+          "start": 451.875,
+          "duration": 104,
+          "transfer": 731,
+          "body": 431
+        },
+        {
+          "path": "/js/pir-qQjUIgLt.js",
+          "type": "script",
+          "start": 556.630126953125,
+          "duration": 208,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/js/vegaproof-CegVisIJ.js",
+          "type": "script",
+          "start": 556.695068359375,
+          "duration": 208,
+          "transfer": 300,
+          "body": 0
+        },
+        {
+          "path": "/widget/:id/verify/start",
+          "type": "fetch",
+          "start": 556.885009765625,
+          "duration": 104,
+          "transfer": 446,
+          "body": 146
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 557.10498046875,
+          "duration": 104,
+          "transfer": 324,
+          "body": 24
+        },
+        {
+          "path": "/vega-worker.js",
+          "type": "other",
+          "start": 876.2099609375,
+          "duration": -2,
+          "transfer": 3941,
+          "body": 3641
+        },
+        {
+          "path": "/pir-worker.js",
+          "type": "other",
+          "start": 882.150146484375,
+          "duration": -6,
+          "transfer": 4109,
+          "body": 3809
+        },
+        {
+          "path": "/pir/pop_pir.js",
+          "type": "script",
+          "start": 882.8349609375,
+          "duration": 1,
+          "transfer": 0,
+          "body": 21550
+        },
+        {
+          "path": "/widget/:id/verify/proof",
+          "type": "fetch",
+          "start": 9162.860107421875,
+          "duration": 747,
+          "transfer": 425,
+          "body": 125
+        },
+        {
+          "path": "/widget/:id/done",
+          "type": "fetch",
+          "start": 9909.675048828125,
+          "duration": 103,
+          "transfer": 311,
+          "body": 11
+        },
+        {
+          "path": "/widget/:id/metrics",
+          "type": "fetch",
+          "start": 9910.044921875,
+          "duration": 208,
+          "transfer": 325,
+          "body": 25
+        },
+        {
+          "path": "/vega/pop_vega_bg.wasm",
+          "type": "worker",
+          "start": 882.4951171875,
+          "duration": 1536,
+          "transfer": 1550192,
+          "body": 1549892
+        },
+        {
+          "path": "/pir/pop_pir_bg.wasm",
+          "type": "worker",
+          "start": 884.39501953125,
+          "duration": 506,
+          "transfer": 237035,
+          "body": 236735
+        }
+      ],
+      "events": [
+        {
+          "seq": 0,
+          "event": "page_load",
+          "t": -340.9,
+          "duration": 126.8,
+          "bytesDown": 19096,
+          "meta": {
+            "responseEnd": 126,
+            "domInteractive": 127
+          },
+          "flow": null
+        },
+        {
+          "seq": 1,
+          "event": "passkey_support",
+          "t": 0.2,
+          "duration": 0.3,
+          "ok": true,
+          "flow": null
+        },
+        {
+          "seq": 2,
+          "event": "http",
+          "t": 0.3,
+          "duration": 104.3,
+          "ok": true,
+          "bytesDown": 431,
+          "meta": {
+            "path": "/widget/:id/config",
+            "status": 200,
+            "serverTiming": null
+          },
+          "flow": null
+        },
+        {
+          "seq": 3,
+          "event": "pir_upload_start",
+          "t": 105.1,
+          "meta": {
+            "reason": "bench"
+          },
+          "flow": null
+        },
+        {
+          "seq": 4,
+          "event": "first_click",
+          "t": 105.3,
+          "meta": {
+            "ready": true,
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 5,
+          "event": "checkbox_click",
+          "t": 105.3,
+          "meta": {
+            "appClip": false
+          },
+          "flow": null
+        },
+        {
+          "seq": 6,
+          "event": "form_shown",
+          "t": 105.4,
+          "meta": {
+            "passkeys": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 7,
+          "event": "widget_ready",
+          "t": 0,
+          "duration": 105.6,
+          "meta": {
+            "returned": false,
+            "appClip": false,
+            "pir": true
+          },
+          "flow": null
+        },
+        {
+          "seq": 8,
+          "event": "signin_click",
+          "t": 105.9,
+          "meta": {
+            "pir": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 9,
+          "event": "http",
+          "t": 105.4,
+          "duration": 104.2,
+          "meta": {
+            "path": "/widget/:id/verify/start",
+            "status": 200,
+            "serverTiming": null,
+            "prefetch": true
+          },
+          "ok": true,
+          "bytesDown": 146,
+          "flow": "verify"
+        },
+        {
+          "seq": 10,
+          "event": "passkey_prompt",
+          "t": 209.8,
+          "duration": 0.4,
+          "ok": true,
+          "flow": "verify"
+        },
+        {
+          "seq": 11,
+          "event": "prover_wasm_load",
+          "t": 431.1,
+          "duration": 2174,
+          "bytesDown": 1550192,
+          "meta": {
+            "wasm": {
+              "durationMs": 1536,
+              "transfer": 1550192,
+              "body": 1549892,
+              "cached": false
+            },
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 12,
+          "event": "prover_setup",
+          "t": 2604.9,
+          "duration": 932,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 13,
+          "event": "prover_wait",
+          "t": 7370.7,
+          "duration": 0,
+          "meta": {
+            "prover": "vega"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 14,
+          "event": "prove_signature",
+          "t": 7370.7,
+          "duration": 640.2,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 84424,
+            "workerProveMs": 640,
+            "threads": 4
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 15,
+          "event": "pir_wasm_load",
+          "t": 433,
+          "duration": 507,
+          "bytesDown": 237035,
+          "meta": {
+            "wasm": {
+              "durationMs": 506,
+              "transfer": 237035,
+              "body": 236735,
+              "cached": false
+            }
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 16,
+          "event": "pir_keygen",
+          "t": 939.6,
+          "duration": 216,
+          "meta": {},
+          "flow": "verify"
+        },
+        {
+          "seq": 17,
+          "event": "pir_upload",
+          "t": 1157.3,
+          "duration": 103,
+          "bytesUp": 6750292,
+          "meta": {
+            "round": "params"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 18,
+          "event": "pir_params",
+          "t": 1156,
+          "duration": 5514,
+          "bytesUp": 6750292,
+          "ok": true,
+          "meta": {
+            "fetchMs": 5512,
+            "uploadMs": 103,
+            "status": 204,
+            "waitMs": 5514
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 19,
+          "event": "pir_lookup",
+          "t": 6669.8,
+          "duration": 701,
+          "bytesUp": 180669,
+          "bytesDown": 84575,
+          "ok": true,
+          "meta": {
+            "fetchMs": 683,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=32.6, answer;dur=335.5, total;dur=368.1",
+            "resentParams": false,
+            "paramsAhead": true
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 20,
+          "event": "pir_path",
+          "t": 7370.7,
+          "duration": 1191,
+          "bytesUp": 328449,
+          "bytesDown": 153761,
+          "ok": true,
+          "meta": {
+            "fetchMs": 1174,
+            "uploadMs": 105,
+            "status": 200,
+            "serverTiming": "queued;dur=0.0, deserialize;dur=29.3, answer;dur=656.8, total;dur=686.2",
+            "resentParams": false,
+            "paramsAhead": false
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 21,
+          "event": "pir_decode",
+          "t": 7366.5,
+          "duration": 4,
+          "meta": {
+            "round": "lookup"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 22,
+          "event": "pir_decode",
+          "t": 8559.2,
+          "duration": 2,
+          "meta": {
+            "round": "path"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 23,
+          "event": "pir_retrieve",
+          "t": 314.5,
+          "duration": 8247.3,
+          "ok": true,
+          "bytesUp": 7259410,
+          "meta": {
+            "candidates": 1
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 24,
+          "event": "prove_accumulator",
+          "t": 8561.8,
+          "duration": 147.3,
+          "ok": true,
+          "meta": {
+            "prover": "vega",
+            "proofBytes": 73620,
+            "workerProveMs": 147,
+            "depth": 20
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 25,
+          "event": "proof_submit",
+          "t": 8711.3,
+          "duration": 746.8,
+          "bytesUp": 211159,
+          "ok": true,
+          "bytesDown": 125,
+          "meta": {
+            "path": "/widget/:id/verify/proof",
+            "status": 200,
+            "serverTiming": "verify;dur=372, total;dur=372.5"
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 26,
+          "event": "resources",
+          "t": 9458.5,
+          "meta": {
+            "resources": [
+              {
+                "path": "/js/widget.min.js",
+                "start": 127,
+                "duration": 104,
+                "transfer": 300,
+                "body": 81102,
+                "cached": false
+              },
+              {
+                "path": "/js/index-4Ma8s00_.js",
+                "start": 233,
+                "duration": 107,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/pir-qQjUIgLt.js",
+                "start": 446,
+                "duration": 208,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/js/vegaproof-CegVisIJ.js",
+                "start": 446,
+                "duration": 208,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/vega-worker.js",
+                "start": 766,
+                "duration": -2,
+                "transfer": 3941,
+                "body": 3641,
+                "cached": false
+              },
+              {
+                "path": "/pir-worker.js",
+                "start": 772,
+                "duration": -6,
+                "transfer": 4109,
+                "body": 3809,
+                "cached": false
+              },
+              {
+                "path": "/pir/pop_pir.js",
+                "start": 772,
+                "duration": 1,
+                "transfer": null,
+                "body": 21550,
+                "cached": true
+              },
+              {
+                "path": "/v1/pir/params",
+                "start": 1499,
+                "duration": 5511,
+                "transfer": 300,
+                "body": null,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/lookup",
+                "start": 7024,
+                "duration": 683,
+                "transfer": 84875,
+                "body": 84575,
+                "cached": false
+              },
+              {
+                "path": "/v1/pir/path",
+                "start": 7726,
+                "duration": 1173,
+                "transfer": 154061,
+                "body": 153761,
+                "cached": false
+              }
+            ]
+          },
+          "flow": "verify"
+        },
+        {
+          "seq": 27,
+          "event": "flow_end",
+          "t": 105.9,
+          "ok": true,
+          "duration": 9352.6,
+          "meta": {},
+          "flow": "verify"
+        }
+      ],
+      "sessionMs": 110.18505859375,
+      "readyAt": 451.39501953125,
+      "tapAt": 556.695068359375,
+      "tapToVerifiedMs": 9353.199853515625,
+      "wasm": "prover 1.5 MB, PIR 0.2 MB",
+      "keyVia": "pir"
+    }
+  ]
+}

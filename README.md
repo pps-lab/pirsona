@@ -100,16 +100,16 @@ What each figure uses now:
 | Figure | Built from now | Measured end to end? |
 |---|---|---|
 | Latency, computation only (`figure-system-latency.tex`) | component benchmarks | no |
-| Latency on the 10 Mbit/s, 100 ms link through Oblivious HTTP, 2^20 to 2^28 (`figure-system-latency-link.tex`) | component benchmarks and the link model; `make data` replaces a height with a measured series when `e2e/results/iphone17pro-safari/h<H>-rebuttal-relay.json` exists. The `source` column of `system-latency-link.csv` says `model` or `measured` per row. | **not yet**: no phone series has been recorded, so every row is `model` |
-| Direct against Oblivious HTTP on the constrained link (`figure-e2e-constrained.tex`) | `e2e/results/rebuttal-{direct,relay}.json` | yes, on the laptop in Chrome at 2^20, recorded before the split proof (whole proof after both PIR rounds) |
+| Latency on the 10 Mbit/s, 100 ms link through Oblivious HTTP, 2^20 to 2^28 (`figure-system-latency-link.tex`) | per height, the measured series `e2e/results/<device>/h<H>-rebuttal-relay.json` of the phone (`iphone17pro-safari`) or else the laptop (`laptop-chrome`); a height with neither is composed from the component benchmarks and the link model. The `source` column of `system-latency-link.csv` says which, and the figure marks measured bars with a *. | **2^20 yes** (laptop, Chrome); 2^22 to 2^28 not yet, composed |
+| Direct against Oblivious HTTP on the constrained link (`figure-e2e-constrained.tex`) | `e2e/results/<device>/h<H>-rebuttal-{direct,relay}.json`, the phone if measured, else the laptop, at the largest height with both | yes, laptop, Chrome, 2^20 |
 | End-to-end numbers in the text (`e2e-numbers.tex`) | `e2e/results/` | yes |
 
-The deployment runs at every height from 2^20 to 2^28 with the split proof, so the link figure
-can be measured end to end: record the phone series at each height (`e2e/README.md`, "On a
-phone") and run `make data`. Until then that figure is the composed estimate, and the
-measured series at 2^20 is the check on it: the composed estimate at 2^20 is 7.5 s, the
-deployment's measured median 10.2 s (stored series: proof not overlapped with the path round,
-parameter generation in the browser, proof submission).
+To measure the rest, record the series at each height (`e2e/README.md`, "On a phone"; 2^26 and
+2^28 need a large machine) and run `make data`; each measured height replaces its composed
+bar. The two differ: at 2^20 the composed bar is 7.5 s, the measured one 9.0 s. The deployment
+generates the PIR parameters in the browser (0.80 s against 0.23 s natively), verifies both
+proof halves in the Node server (0.37 s against 0.04 s natively), and its PIR service runs on
+the laptop rather than the benchmark server.
 
 | Paper | Source | Data |
 |---|---|---|

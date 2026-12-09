@@ -413,21 +413,29 @@ def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
     return sums["relay"] / sums["direct"] - 1
 
 
-def e2e_segments(e2e_results: Path, device: str, profile: str = "rebuttal", transport: str = "relay") -> dict[int, dict[str, float]]:
-    """Measured segments (seconds) per height of one device's end-to-end series with the split
-    proof (scripts/e2e_to_csv.py), for the latency figure on the link."""
+def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "rebuttal", transport: str = "relay") -> dict[int, dict[str, float]]:
+    """Measured segments (seconds) per height from the end-to-end series with the split proof
+    (scripts/e2e_to_csv.py), for the latency figure on the link. Per height, the first of
+    ``devices`` with a series is used; its name is under "device". Heights no device measured
+    are absent (the model stays)."""
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import e2e_to_csv as e
 
-    out = {}
-    for s in e.load(e2e_results):
-        if (s["device"], s["profile"], s["transport"], s["form"]) != (device, profile, transport, "split"):
+    if not e2e_results.is_dir():
+        return {}
+    out: dict[int, dict] = {}
+    rank = {d: i for i, d in enumerate(devices)}
+    for s in sorted(e.load(e2e_results), key=lambda s: rank.get(s["device"], len(rank))):
+        if s["device"] not in rank or s["height"] in out:
+            continue
+        if (s["profile"], s["transport"], s["form"]) != (profile, transport, "split") or not s["data"]["summary"].get("verified"):
             continue
         seg = e.segments(s, e.interaction_model(s["data"]["runs"], e.INTERACTION_MS))
         if seg:
-            out[s["height"]] = {k: v / 1000 for k, v in seg.items()} | {"total": s["data"]["summary"]["medianMs"]["tapToVerified"] / 1000}
+            out[s["height"]] = {k: v / 1000 for k, v in seg.items()} | {
+                "total": s["data"]["summary"]["medianMs"]["tapToVerified"] / 1000, "device": s["device"]}
     return out
 
 
@@ -544,7 +552,7 @@ def build_latency(
             **{column: fmt(value) for column, value in net.items()},
             **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
-            **({"source": "model"} if net else {}),
+            **({"source": "model", "measured": 0} if net else {}),
         }
         if net and measured and height in measured:
             m = measured[height]
@@ -557,7 +565,8 @@ def build_latency(
                 "net_treepir": fmt(m["net_treepir_query"] + m["net_treepir_response"]),
                 "compute_total": fmt(m["pubparams"] + m["kpir"] + max(m["treepir"], m["sig_proof"]) + m["acc_proof"] + m["verify"]),
                 "total": fmt(m["total"]),
-                "source": "measured",
+                "source": f"measured:{m['device']}",
+                "measured": 1,
             })
         records.append(record)
 
@@ -566,7 +575,7 @@ def build_latency(
         write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
     else:
         fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
-                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "source"]
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "source", "measured"]
         write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
 
 
@@ -941,9 +950,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--e2e-device",
-        default="iphone17pro-safari",
-        help="device whose measured end-to-end series (rebuttal link, relay) replace the link model in "
-             "system-latency-link.csv at the heights they cover (default: %(default)s)",
+        default="iphone17pro-safari,laptop-chrome",
+        help="devices whose measured end-to-end series (rebuttal link, relay, split proof) replace the link "
+             "model in system-latency-link.csv, in order of preference per height (default: %(default)s); "
+             "heights without a series keep the model",
     )
     parser.add_argument(
         "--e2e-results",
@@ -1027,9 +1037,10 @@ def main() -> None:
     overhead = ohttp_overhead(args.e2e_results.expanduser())
     print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
     build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    measured = e2e_segments(args.e2e_results.expanduser(), args.e2e_device)
-    print(f"  end-to-end series of '{args.e2e_device}' (rebuttal, relay, split proof): "
-          + (", ".join(f"2^{h}" for h in sorted(measured)) + " replace the model" if measured else "none; the link figure is the model"))
+    measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
+    for height in HEIGHTS:
+        print(f"  link figure, 2^{height}: " + (f"measured end to end ({measured[height]['device']})" if height in measured
+                                               else "composed (no end-to-end series yet)"))
     build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
                   args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
     build_network(benchmarks, args.out, proof_kb)
