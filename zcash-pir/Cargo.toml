@@ -12,7 +12,6 @@ license = "MIT OR Apache-2.0"
 [workspace]
 
 [dependencies]
-zk-passkeys = { path = ".." }
 valar-ypir = { version = "0.2", default-features = false, features = ["server"] }
 # Must be the same fork valar-ypir renames to `spiral_rs`, so the AlignedMemory64
 # and Params types unify across the two crates.

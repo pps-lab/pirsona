@@ -26,13 +26,13 @@ const RESPONSE_NONCE_LENGTH = 16; // max(Nn, Nk) for AES-128-GCM
 // PIR uploads about 7 MB of public parameters (ahead of round 1, or with it); a retry re-sends them.
 const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 
-// The only routes reachable through the relay. Everything else (dashboard, auth, /v1/verify) stays out,
+// The only routes reachable through the relay. Everything else stays out,
 // so the gateway can't be used to reach anything a widget or the app has no business calling.
 const SESSION_ID = '[0-9a-f]{32}';
 const CREDENTIAL_ID = '[A-Za-z0-9_-]+';
 const ALLOWED_ROUTES = {
-  GET: new RegExp(`^/(widget/${SESSION_ID}/(config|status|mobile-status)|v1/(pubkeys|merkle-root|pir))$`),
-  POST: new RegExp(`^/(widget/session|widget/${SESSION_ID}/(register/(start|complete|appattest/start|appattest/complete)|verify/(start|proof|appattest/proof)|done|mobile-session|metrics)|v1/credentials/${CREDENTIAL_ID}/delete(/start)?)$`),
+  GET: new RegExp(`^/(widget/${SESSION_ID}/config|v1/(merkle-root|pir))$`),
+  POST: new RegExp(`^/(widget/session|widget/${SESSION_ID}/(register/(start|complete)|verify/(start|proof)|done)|v1/credentials/${CREDENTIAL_ID}/delete(/start)?)$`),
 };
 
 // Served by the PIR service, not this app. Going through the relay keeps the visitor's IP from it too.

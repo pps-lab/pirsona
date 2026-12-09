@@ -2,7 +2,7 @@
 // and the existing routes answer through the encrypted response.
 // Responses are decoded with the widget's own decoder (widget/src/core/bhttp-response.ts), and PIR
 // routes reach a stand-in PIR service, so a 204 from /v1/pir/params is decoded the way the widget does.
-// Runs the server against a throwaway SQLite database in a temp directory.
+// Runs the server in a temp directory.
 // Run: npm run test:ohttp
 const assert = require('assert');
 const crypto = require('crypto');
@@ -21,7 +21,7 @@ const base = `http://localhost:${PORT}`;
 const RELAY_SECRET = 'test-relay-secret';
 const { subtle } = crypto.webcrypto;
 
-process.chdir(dir); // db.js opens ./local.db
+process.chdir(dir); // the server writes ./credentials.json
 
 const utf8 = (s) => new TextEncoder().encode(s);
 const concat = (...parts) => Buffer.concat(parts.map((p) => Buffer.from(p)));
@@ -78,8 +78,6 @@ async function createClient() {
 }
 
 async function main() {
-  const db = require(path.join(root, 'db.js'));
-
   // Stand-in PIR service: 204 for the early parameter upload (like pir-server), 410 for a lookup
   // it has no parameters for, and the body size otherwise.
   const pirRequests = [];
@@ -131,13 +129,12 @@ async function main() {
     const created = await client.send(new Request(url('/widget/session'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-pirsona-origin': 'https://shop.example' },
-      body: JSON.stringify({ returnUrl: 'https://shop.example/page' }),
+      body: '{}',
     }));
     assert.strictEqual(created.status, 200);
     const { sessionId } = await created.json();
     const widgetConfig = await (await client.send(new Request(url(`/widget/${sessionId}/config`)))).json();
     assert.strictEqual(widgetConfig.origin, 'https://shop.example');
-    assert.strictEqual(widgetConfig.returnUrl, `https://shop.example/page?pirsona_session=${sessionId}`);
 
     // The widget's x-pirsona-circuit header reaches the proof handler: an unsupported version is refused
     // there (a dropped header would mean the legacy circuit, and a different error).
@@ -216,7 +213,6 @@ async function main() {
     assert.strictEqual((await client.post(Buffer.from('short'))).status, 400);
 
     console.log('ohttp gateway tests passed');
-    void db;
   } finally {
     server.kill();
     pir.close();

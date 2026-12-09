@@ -1,5 +1,5 @@
 // The credential tree's height: 20 as deployed; the benchmarks also run 22, 24, 26 and 28 (with the
-// PIR service filling the rest of the tree, see pir/README.md). TREE_HEIGHT sets it for every part.
+// PIR service filling the rest of the tree, see README.md, "Synthetic fill"). TREE_HEIGHT sets it for every part.
 const TREE_DEPTH = Number(process.env.TREE_HEIGHT || 20);
 if (!Number.isInteger(TREE_DEPTH) || TREE_DEPTH < 1 || TREE_DEPTH > 32) throw new Error(`TREE_HEIGHT must be an integer in 1..32, got ${process.env.TREE_HEIGHT}`);
 const EMPTY_LEAF = "0x" + "0".repeat(64);

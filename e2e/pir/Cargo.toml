@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "server", "wasm"]
+members = ["server", "wasm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,7 +11,8 @@ license = "MIT"
 lto = "fat"
 codegen-units = 1
 
-# pop-vega (vega/core) depends on vega-prover through vega's workspace; its [patch] lives in
+# The PIR implementation itself is the repository's root crate (../../src). Its pop-vega
+# dependency (vega/core) reaches vega-prover through vega's workspace; that [patch] lives in
 # vega/Cargo.toml and does not reach this workspace, so it is repeated here. Run
 # vega/scripts/fetch-vega-prover.sh before building anything with the `server` feature.
 [patch."https://github.com/microsoft/vega-prover.git"]

@@ -17,14 +17,11 @@
     "test:bhttp": "node test/bhttp-response.test.js",
     "test:pir-sync": "node test/pir-sync.test.js",
     "test:pir": "node test/pir.test.js",
-    "test:metrics": "node test/metrics.test.js",
-    "test:metrics-timeline": "node test/metrics-timeline.test.js",
     "test:vega": "node test/vega-server-roundtrip.test.js"
   },
   "dependencies": {
     "@hpke/core": "^1.10.0",
     "@simplewebauthn/server": "^9.0.0",
-    "better-sqlite3": "^12.8.0",
     "bhttp-js": "^0.3.6",
     "express": "^4.22.3"
   },

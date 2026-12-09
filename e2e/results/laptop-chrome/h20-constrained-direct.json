@@ -1,7 +1,7 @@
 {
   "device": "laptop-chrome",
   "height": 20,
-  "profile": "rebuttal",
+  "profile": "constrained",
   "link": {
     "up": 10,
     "down": 10,

@@ -172,7 +172,5 @@ export function installRelayFetch(onTiming?: (timing: RelayTiming) => void): voi
     return relayFetch(new Request(url, init));
   };
 
-  // sendBeacon can't set the relay's content type; returning false makes metrics.ts fall back to fetch.
-  navigator.sendBeacon = () => false;
   console.info('[pirsona] API calls are going through the Oblivious HTTP relay');
 }

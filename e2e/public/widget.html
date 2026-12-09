@@ -32,8 +32,6 @@
     html, body { background: transparent; }
     body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; overflow: hidden; }
     /* Popup mode has no host frame: draw it here. */
-    body.is-popup { background: var(--surface-raised); padding: 24px; }
-    body.is-popup .widget-container { max-width: 380px; height: 88px; margin: 0 auto; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
     button { font: inherit; color: inherit; }
     :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
@@ -95,7 +93,6 @@
 
     /* Passkey choice buttons */
     .wbtns { display: grid; grid-template-columns: 1fr 1fr 30px; gap: 6px; margin-top: 6px; }
-    .wbtns.is-single { grid-template-columns: 1fr; }
     .wbtn { height: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: var(--blue); color: var(--on-blue); font: 500 13px/18px var(--font-sans); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: background .15s, border-color .15s, transform .1s; }
     .wbtn:hover { background: var(--blue-hover); }
     .wbtn:active { transform: scale(.98); }
@@ -103,17 +100,10 @@
     .wbtn:disabled:active { transform: none; }
     .wbtn--sec { background: transparent; color: var(--ink); border-color: var(--line); }
     .wbtn--sec:hover { background: var(--surface-sunken); border-color: var(--line-strong); }
-    .wbtn--icon { padding: 0; color: var(--ink-muted); }
     .wbtn svg { width: 16px; height: 16px; flex: none; }
 
     /* Handoff QR: dark modules on white (with a quiet zone), in the trail. The host page also
        shows a large copy outside the frame. */
-    .qrmini { width: 62px; height: 62px; border-radius: 6px; background: #ffffff; border: 1px solid var(--line); padding: 1px; display: none; }
-    .qrmini canvas { display: block; width: 58px !important; height: 58px !important; image-rendering: pixelated; }
-    .mode-qr .qrmini { display: block; }
-    .mode-qr .brand, .mode-qr .pulse { display: none; }
-    .pulse { position: absolute; inset: 0; border-radius: 999px; border: 2px solid var(--blue); opacity: 0; animation: pulse 1.6s ease-out infinite; }
-    @keyframes pulse { 0% { transform: scale(.6); opacity: .6; } 100% { transform: scale(1.5); opacity: 0; } }
 
     /* Masking identity: the brand fingerprint at low contrast, with a short trace of light running
        along each ridge in turn. The ridges have pathLength="1", so dash lengths are fractions of a ridge. */
@@ -136,7 +126,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .state.active, .check.is-done { animation: none; }
-      .pulse, .scan .run path { animation: none; }
+      .scan .run path { animation: none; }
       /* No trace: show the whole print, gently pulsing between faint and full. */
       .scan .run { display: none; }
       .scan .base { animation: scanFade 2s ease-in-out infinite alternate; }
@@ -167,9 +157,6 @@
         <div class="wbtns">
           <button class="wbtn sign-in-btn">Use existing</button>
           <button class="wbtn wbtn--sec create-passkey-btn">Create new</button>
-          <button class="wbtn wbtn--sec wbtn--icon use-phone-link" aria-label="Use your phone">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3"/></svg><span class="phone-label"></span>
-          </button>
         </div>
       </div>
       <div class="trail">
@@ -249,22 +236,6 @@
         <p class="s success-expiry"></p>
       </div>
       <div class="trail" data-brand></div>
-    </div>
-
-    <!-- Handoff to phone (QR) or to the App Clip (iOS) -->
-    <div class="state state-handoff mode-qr">
-      <span class="lead">
-        <span class="pulse"></span>
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3"/></svg>
-      </span>
-      <div class="text">
-        <p class="t handoff-label">Scan with your phone</p>
-        <p class="s handoff-sublabel"></p>
-      </div>
-      <div class="trail">
-        <div class="qrmini"><canvas class="qr-canvas" aria-label="QR code"></canvas></div>
-        <div data-brand></div>
-      </div>
     </div>
 
     <div class="progress"><i></i></div>

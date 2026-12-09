@@ -2,8 +2,7 @@
  * End-to-end benchmark (public/bench-e2e.html, served at /bench/e2e): N full verifications in a row,
  * each a fresh session and a fresh widget iframe, exactly what a visitor gets, except that the
  * passkey is a software key (auth/mock-passkey.ts) so nobody has to touch a sensor N times. The
- * widget clicks through by itself (`bench=1`) and posts its metric rows here when the flow ends;
- * those rows also reach the metrics database, tagged `bench` in the context.
+ * widget clicks through by itself (`bench=1`) and posts its metric rows here when the flow ends.
  *
  * The mock key is registered once per origin through /widget/:id/register/dev, which is open on
  * servers with ALLOW_UNATTESTED_REGISTRATION=1 (the local deployment).
@@ -23,7 +22,7 @@ const params = new URLSearchParams(location.search);
 let sessionBytes = { up: 0, down: 0 };
 
 async function createSession(): Promise<string> {
-  const body = JSON.stringify({ returnUrl: location.href });
+  const body = '{}';
   const res = await fetch('/widget/session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -331,7 +330,7 @@ function stats(xs: number[]) {
 
 const COLUMNS: { label: string; get: (r: Run) => number | undefined; title?: string }[] = [
   { label: 'Total', get: r => r.totalMs, title: 'Session request sent → widget verified, on this page’s clock' },
-  { label: 'Tap → verified', get: r => r.tapToVerifiedMs, title: 'The widget’s own end-to-end: the tap on the checkbox to verified (what the dashboard reports)' },
+  { label: 'Tap → verified', get: r => r.tapToVerifiedMs, title: 'The widget’s own end-to-end: the tap on the checkbox to verified ' },
   { label: 'Session', get: r => r.sessionMs, title: 'POST /widget/session' },
   { label: 'Widget ready', get: r => r.readyAt, title: 'Run start → the widget shows the checkbox (iframe load + /config)' },
   ...STAGES.map(s => ({ label: s.label, get: (r: Run) => r.stages[s.key], title: s.title })),

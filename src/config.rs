@@ -1,11 +1,13 @@
 //! Per-height parameters: the Spiral parameter set shared by every sub-database and the cuckoo
 //! table shape for keyword PIR.
 //!
-//! Heights 20, 22, 24, 26 and 28 use exactly the research prototype's benchmark parameters
-//! (repository root): the Spiral set from `get_spiral_treepir_params` (src/spiral_db_utils.rs,
-//! `MB_4`, `MB_17`, `MB_67`, `MB_268`, `GB_1`), which the prototype also uses for keyword PIR,
-//! and the cuckoo shape from `CuckooKpirParams` (src/keyword_pir.rs:81-195). Heights 10 (n = 1)
-//! and 12 (n = 2) are small sets for the tests.
+//! Heights 20, 22, 24, 26 and 28 are the ones the paper evaluates: one Spiral set per height
+//! (sub-databases of 4 MB, 17 MB, 67 MB, 268 MB and 1 GB), shared by keyword PIR and TreePIR so a
+//! client's public parameters serve both rounds, and a cuckoo shape that fills more than 95% of
+//! its Spiral sub-database. The heights in between (21 to 27) exist so a database can be rescaled
+//! one level at a time; 19 is the depth the Zcash nullifier-PIR comparison uses (zcash-pir/); its
+//! shape is our choice, following height 20 with the table halved. Heights 10, 11 (n = 1) and 12
+//! (n = 2) are small sets for the tests.
 //!
 //! A Spiral item is `n * n` polynomials of `poly_len` one-byte coefficients, concatenated
 //! row-major (polynomial `p` is matrix entry `(p / n, p % n)`); Merkle hashes and cuckoo buckets
@@ -74,28 +76,34 @@ fn spiral_json(n: usize, nu_1: usize, nu_2: usize) -> String {
 pub const TEST_HEIGHT: u8 = 10;
 /// Small height with an n = 2 Spiral set, so the multi-polynomial item path is tested quickly.
 pub const TEST_HEIGHT_N2: u8 = 12;
-/// Height the deployment runs by default (`TREE_DEPTH` in merkle.js and the Vega circuit).
+/// Height the deployment runs by default (`TREE_DEPTH` in e2e/merkle.js and the Vega circuit).
 pub const PROD_HEIGHT: u8 = 20;
-/// Heights with the prototype's benchmark parameters.
+/// Heights the paper evaluates.
 pub const PAPER_HEIGHTS: [u8; 5] = [20, 22, 24, 26, 28];
 /// Every supported height.
-pub const HEIGHTS: [u8; 7] = [TEST_HEIGHT, TEST_HEIGHT_N2, 20, 22, 24, 26, 28];
+pub const HEIGHTS: [u8; 13] = [TEST_HEIGHT, 11, TEST_HEIGHT_N2, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];
 
 fn cuckoo(height: u8, table_size: u32, bucket_size: u16, stash_size: u16, max_attempts: u16, fingerprint_bits: u8) -> CuckooParams {
   CuckooParams { height, num_tables: 11, table_size, bucket_size, stash_size, max_attempts, fingerprint_bits }
 }
 
 fn build(height: u8) -> Option<PirConfig> {
-  // (n, nu_1, nu_2) and the cuckoo shape. Paper heights: src/spiral_db_utils.rs:181-224 and
-  // src/keyword_pir.rs (height 20 at :98, 22 at :118, 24 at :138, 26 at :158, 28 at :178).
+  // (n, nu_1, nu_2) and the cuckoo shape (table size, bucket size, stash, attempts, fingerprint).
   let ((n, nu_1, nu_2), cuckoo) = match height {
     TEST_HEIGHT => ((1, 6, 3), cuckoo(height, 16, 8, 4, 50, 20)),
+    // What TEST_HEIGHT rescales to.
+    11 => ((1, 6, 3), cuckoo(height, 32, 8, 4, 50, 20)),
     // 8 buckets of 8 × 289-bit entries straddle the four 2048-byte polynomials of an item.
     TEST_HEIGHT_N2 => ((2, 5, 2), cuckoo(height, 64, 8, 0, 100, 20)),
+    19 => ((1, 7, 3), cuckoo(height, 1 << 10, 55, 0, 100, 20)),
     20 => ((1, 7, 4), cuckoo(height, 1 << 11, 55, 0, 100, 20)),
+    21 => ((1, 7, 5), cuckoo(height, 1 << 12, 54, 0, 100, 20)),
     22 => ((1, 8, 5), cuckoo(height, 1 << 13, 54, 0, 100, 20)),
+    23 => ((1, 8, 6), cuckoo(height, 1 << 14, 54, 0, 100, 20)),
     24 => ((1, 9, 6), cuckoo(height, 1 << 15, 54, 0, 100, 20)),
+    25 => ((2, 8, 6), cuckoo(height, 1 << 14, 214, 0, 100, 24)),
     26 => ((2, 9, 6), cuckoo(height, 1 << 15, 213, 0, 100, 24)),
+    27 => ((2, 10, 6), cuckoo(height, 1 << 16, 212, 0, 100, 24)),
     28 => ((2, 10, 7), cuckoo(height, 1 << 17, 212, 0, 100, 24)),
     _ => return None,
   };
@@ -253,12 +261,43 @@ mod tests {
       assert_eq!(cfg.kpir_items(), kpir, "height {h}");
       assert_eq!(cfg.tree_items(), tree, "height {h}");
     }
+    for h in HEIGHTS {
+      PirConfig::for_height(h).unwrap().validate().unwrap_or_else(|e| panic!("height {h}: {e}"));
+    }
     assert!(PirConfig::for_height(13).is_err());
-    assert!(PirConfig::for_height(21).is_err());
+    assert!(PirConfig::for_height(29).is_err());
+  }
+
+  /// Message sizes per height, in the form scripts/full_protocol_to_latex.py reads:
+  ///   cargo test find_server_network_costs -- --nocapture
+  /// The public parameters travel once (with round 1 or ahead of it); the "additional queries"
+  /// are what each round sends besides them, message header included.
+  #[test]
+  fn find_server_network_costs() {
+    use crate::wire::{self, LookupRequest, LookupResponse, PathRequest, PathResponse};
+    for height in [19u8, 20, 22, 24, 26, 28] {
+      let cfg = PirConfig::for_height(height).unwrap();
+      let c = &cfg.cuckoo;
+      let param_id = [0u8; 32];
+      let queries = |n: usize| vec![vec![0u8; cfg.query_bytes()]; n];
+      let responses = |n: usize| vec![vec![0u8; cfg.response_bytes()]; n];
+      let kpir_query = wire::encode_lookup_request(height, &LookupRequest { param_id, pub_params: None, queries: queries(c.num_tables as usize) }).len();
+      let treepir_query = wire::encode_path_request(height, &PathRequest { param_id, pub_params: None, queries: queries(height as usize) }).len();
+      let stash = vec![vec![0u8; c.entry_bytes()]; c.stash_size as usize];
+      let kpir_response =
+        wire::encode_lookup_response(height, &LookupResponse { param_id, epoch: 0, responses: responses(c.num_tables as usize), stash }, c.entry_bytes()).len();
+      let treepir_response = wire::encode_path_response(height, &PathResponse { param_id, epoch: 0, root: [0; 32], responses: responses(height as usize) }).len();
+      println!("height {height}:");
+      println!("  public parameters: {} bytes", cfg.setup_bytes());
+      println!("  KPIR additional queries: {kpir_query} bytes");
+      println!("  KPIR response (maximum): {kpir_response} bytes");
+      println!("  TreePIR additional queries: {treepir_query} bytes");
+      println!("  TreePIR response: {treepir_response} bytes");
+    }
   }
 
   #[test]
-  fn paper_params_match_the_prototype() {
+  fn paper_params() {
     // (height, n, nu_1, nu_2, table_size, bucket_size, fingerprint bits, entry bits)
     let want = [
       (20u8, 1usize, 7usize, 4usize, 1u32 << 11, 55u16, 20u8, 297usize),
@@ -275,7 +314,7 @@ mod tests {
       assert_eq!((c.num_tables, c.table_size, c.bucket_size, c.stash_size, c.max_attempts, c.fingerprint_bits), (11, ts, bs, 0, 100, fp));
       assert_eq!(c.entry_bits(), eb);
       assert_eq!(cfg.buckets_per_item(), 1);
-      // The utilisation checks the prototype's compatible_params made.
+      // The cuckoo table fills its Spiral sub-database.
       let used = c.bucket_bits() * c.table_size as usize;
       let total = cfg.item_bytes() * 8 * cfg.num_items();
       assert!(used as f64 / total as f64 > 0.95, "height {h}");

@@ -232,6 +232,27 @@ impl PirDatabase {
     Ok(true)
   }
 
+  /// Rescales the database to a tree one level higher, doubling its capacity. Credentials keep
+  /// their leaf indices (the old tree becomes the left half of the new one), the keyword table
+  /// is rehashed into the new height's cuckoo shape, and every Spiral sub-database is rebuilt
+  /// with the new height's parameters. Clients must use the new height from here on.
+  ///
+  /// The tree and the keyword table are rebuilt in parallel and in place. If the keyword table
+  /// cannot be rehashed (`CuckooFull`; the new table has over twice the room, so this does not
+  /// happen in practice) the error is returned with the tree already grown: rebuild the database
+  /// from its entries then.
+  pub fn grow(&mut self) -> Result<(), PirError> {
+    let cfg = PirConfig::for_height(self.cfg.height + 1)?;
+    let (_, kpir) = rayon::join(|| self.tree.grow(cfg), || self.kpir.rehash(cfg));
+    kpir?;
+    if let Some(t) = self.real_tree.as_mut() {
+      *t = t.grown();
+    }
+    self.cfg = cfg;
+    self.epoch += 1;
+    Ok(())
+  }
+
   /// What a snapshot would change: entries to upsert (new, moved, re-keyed, or landing on a
   /// synthetic leaf) and real leaf indices to remove. Compares digests and leaf hashes, so an
   /// identical snapshot yields no changes. Synthetic leaves are left alone.

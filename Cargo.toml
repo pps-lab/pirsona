@@ -3,22 +3,35 @@ name = "zk-passkeys"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+description = "Keyed blind witness retrieval (keyword PIR + TreePIR on Spiral) for the Pirsona credential accumulator"
 
 [features]
-default = []
+default = ["server"]
+# Database construction, updates, rescaling and query answering. Pulls in rayon, spiral-rs's
+# server module and pop-vega (Poseidon over the P-256 base field, via vega-prover). Client
+# builds (wasm, e2e/pir/wasm) turn the default features off.
+server = ["dep:rayon", "spiral-rs/server", "dep:pop-vega"]
 # Answer each Spiral sub-database query on many cores instead of one.
-parallel-query = []
+parallel-query = ["server"]
 
 [dependencies]
-ark-bn254 = "0.5"
+spiral-rs = { version = "0.2.0", default-features = false }
+rand = "0.8"
+rand_chacha = "0.3"
+getrandom = { version = "0.2", features = ["js"] }
+sha2 = "0.10"
+siphasher = "1"
+p256 = { version = "0.13", features = ["ecdsa"] }
+thiserror = "2"
+rayon = { version = "1", optional = true }
+pop-vega = { path = "vega/core", optional = true }
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
 fastrand = "2.5.0"
-light-poseidon = "0.4"
-pprof = "0.14"
-rand = "0.10.1"
-rayon = "1.12.0"
-rustc-hash = "2.1.3"
-sha2 = "0.11.0"
-spiral-rs = {version = "0.2.0", features = ["server"]}
+serde_json = "1"
+hex = "0.4"
+p256 = { version = "0.13", features = ["ecdsa"] }
 
 [profile.bench]
 debug = true
@@ -26,23 +39,25 @@ debug = true
 [[bench]]
 name = "database"
 harness = false
+required-features = ["server"]
 
 [[bench]]
 name = "full_protocol"
 harness = false
-
-[[bench]]
-name = "kpir"
-harness = false
+required-features = ["server"]
 
 [[bench]]
 name = "spiral"
 harness = false
-
-[dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
-pprof = { version = "0.14", features = ["flamegraph", "criterion","protobuf"] }
+required-features = ["server"]
 
 [profile.samply]
 inherits = "release"
 debug = true
+
+# pop-vega (vega/core) depends on vega-prover through vega's workspace; its [patch] lives in
+# vega/Cargo.toml and does not reach this package, so it is repeated here (and in
+# e2e/pir/Cargo.toml). Run vega/scripts/fetch-vega-prover.sh before building with the `server`
+# feature.
+[patch."https://github.com/microsoft/vega-prover.git"]
+vega-prover = { path = "vega/third_party/vega-prover" }

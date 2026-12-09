@@ -10,8 +10,8 @@
 #                                   #   maintenance and Zcash comparison, at tree heights 20 and 22
 #   scripts/run_all.sh              # c8i.96xlarge (512 GB): everything but the database
 #                                   #   maintenance and Zcash comparison, all heights
-#   scripts/run_all.sh --maintenance  # the database maintenance and the Zcash comparison
-#                                   #   (AVX512), then the tables, the check and the figures
+#   scripts/run_all.sh --protocol   # protocol evaluation: the database maintenance and the Zcash
+#                                   #   comparison (AVX512), then the tables, the check and the figures
 #
 # Other selections:
 #
@@ -22,10 +22,10 @@
 #
 # Parts, in the order they run:
 #   pir         cargo bench full_protocol: the PIR protocol per height  (AVX512; RAM grows with height)
-#   database    cargo bench database: insertion, removal, rescaling     (AVX512; only with --maintenance)
-#   zcash       cargo bench in zcash-pir                                (AVX512; only with --maintenance)
+#   database    cargo bench database: insertion, removal, rescaling     (AVX512; only with --protocol)
+#   zcash       cargo bench in zcash-pir                                (AVX512; only with --protocol)
 #   vega        native Vega proofs -> results/native_vega_results.json
-#   test        tests of the end-to-end deployment and its PIR service
+#   test        tests of the end-to-end setup and its PIR service
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (Chrome, wasm-pack)
 #   tables      LaTeX tables and plot data (scripts/plots/data/). PIR, database and Zcash numbers
 #               come from this run if those parts ran (or with --fresh), otherwise from the
@@ -57,7 +57,7 @@ set -euo pipefail
 
 ALL_PARTS="pir database zcash vega test e2e tables check figures"
 FULL_PARTS="pir vega test e2e tables check figures"
-MAINTENANCE_PARTS="database zcash tables check figures"
+PROTOCOL_PARTS="database zcash tables check figures"
 LAPTOP_PARTS="vega test e2e tables check figures"
 
 parts="$FULL_PARTS"
@@ -79,7 +79,7 @@ while [ $# -gt 0 ]; do
     --quick) parts="$LAPTOP_PARTS"; runs=2; vega_runs=2 ;;
     --laptop) parts="$LAPTOP_PARTS" ;;
     --reduced) parts="$FULL_PARTS"; [ -n "$heights" ] || heights="20 22" ;;
-    --maintenance) parts="$MAINTENANCE_PARTS" ;;
+    --protocol) parts="$PROTOCOL_PARTS" ;;
     --only) parts="${2//,/ }"; shift ;;
     --skip) skip="${2//,/ }"; shift ;;
     --heights) heights="$2"; shift ;;
@@ -163,8 +163,18 @@ build_e2e() {
 
 # ---- benchmarks -------------------------------------------------------------------------
 
+# The PIR crate's Merkle tree hashes with Vega's Poseidon, so it builds against vega/core.
+vega_fetched=0
+fetch_vega() {
+  [ "$vega_fetched" = 0 ] || return 0
+  [ -f vega/core/Cargo.toml ] || [ "$dry" = 1 ] || { echo "vega/ is empty: git submodule update --init" >&2; exit 1; }
+  run -C "$ROOT/vega" sh scripts/fetch-vega-prover.sh
+  vega_fetched=1
+}
+
 if wanted pir; then
   section "pir: full protocol"
+  fetch_vega
   env_heights=()
   [ -n "$heights" ] && env_heights=("PIR_BENCH_HEIGHTS=$heights")
   run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
@@ -174,6 +184,7 @@ fi
 
 if wanted database; then
   section "database: maintenance"
+  fetch_vega
   env_heights=()
   if [ -n "$heights" ]; then
     # Rescaling builds two databases per height; the sweep given here replaces both of its
@@ -197,8 +208,7 @@ fi
 
 if wanted vega; then
   section "vega: native proofs"
-  [ -f vega/core/Cargo.toml ] || [ "$dry" = 1 ] || { echo "vega/ is empty: git submodule update --init" >&2; exit 1; }
-  run -C "$ROOT/vega" sh scripts/fetch-vega-prover.sh
+  fetch_vega
   out="$ROOT/results/native_vega_results.json"
   printf '+ (/vega/core) cargo run --release --example bench_split -- %s %s > results/native_vega_results.json\n' "$vega_runs" "$heights"
   if [ "$dry" = 0 ]; then
@@ -211,14 +221,15 @@ if wanted vega; then
 fi
 
 if wanted test; then
-  section "test: end-to-end deployment"
+  section "test: end-to-end setup"
   build_e2e
-  for t in bhttp ohttp metrics metrics-timeline pir-sync vega; do
+  for t in bhttp ohttp pir-sync vega; do
     run -C "$ROOT/e2e" npm run --silent "test:$t"
   done
   # Starts the PIR service and the server, registers a credential and verifies a proof.
   run -C "$ROOT/e2e" PIR_E2E=1 npm run --silent test:pir
-  run -C "$ROOT/e2e/pir" cargo test --release --workspace --features pop-pir/server
+  run cargo test --release
+  run -C "$ROOT/e2e/pir" cargo test --release --workspace
   done_parts+=(test)
 fi
 
@@ -228,7 +239,7 @@ if wanted e2e; then
   # E2E_HEIGHTS="20 22 24" adds larger credential trees (2^24 needs about 20 GB of memory).
   for height in ${E2E_HEIGHTS:-20}; do
     for transport in direct relay; do
-      for profile in unshaped rebuttal; do
+      for profile in unshaped constrained; do
         run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --height "$height" --transport "$transport" --profile "$profile"
       done
     done
@@ -271,7 +282,7 @@ if wanted tables; then
   if [ "$fresh_database" = 1 ]; then
     database=(--criterion-dir target/criterion)
   else
-    echo "Database maintenance numbers: stored run in results/server/ (scripts/run_all.sh --maintenance measures them)"
+    echo "Database maintenance numbers: stored run in results/server/ (scripts/run_all.sh --protocol measures them)"
   fi
 
   if [ "$fresh_zcash" = 1 ]; then
@@ -281,7 +292,7 @@ if wanted tables; then
     run "$py" zcash-pir/scripts/zcash_pir_to_latex.py ${zcash_heights[@]+"${zcash_heights[@]}"}
     zcash_tables="zcash-pir/scripts"
   else
-    echo "Zcash numbers: stored run in results/server/ (scripts/run_all.sh --maintenance measures them)"
+    echo "Zcash numbers: stored run in results/server/ (scripts/run_all.sh --protocol measures them)"
   fi
 
   run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables"

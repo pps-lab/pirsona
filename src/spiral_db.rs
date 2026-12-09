@@ -18,7 +18,13 @@ use spiral_rs::arith::recenter_mod;
 use spiral_rs::client::{PublicParameters, Query};
 use spiral_rs::params::Params;
 use spiral_rs::poly::{PolyMatrix, PolyMatrixNTT, PolyMatrixRaw, to_ntt};
-use spiral_rs::server::{PACKED_OFFSET_2, process_query};
+use spiral_rs::server::PACKED_OFFSET_2;
+
+// One query on one core (spiral-rs as published), or spread over the cores with `parallel-query`.
+#[cfg(feature = "parallel-query")]
+use crate::parallel_query::process_query;
+#[cfg(not(feature = "parallel-query"))]
+use spiral_rs::server::process_query;
 
 /// Items per parallel build task: 8 words per cache line, so 64 positions are 8 whole lines.
 const BUILD_CHUNK: usize = 64;

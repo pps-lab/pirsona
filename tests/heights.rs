@@ -1,12 +1,12 @@
 //! Timings at one height with a sizeable credential set, in process. Ignored by default:
 //!   PIR_BENCH_HEIGHT=22 PIR_BENCH_FILL=full \
-//!   cargo test --release -p pop-pir --features server --test heights -- --ignored --nocapture
+//!   cargo test --release --test heights -- --ignored --nocapture
 //! `PIR_BENCH_HEIGHT` (20) picks the height, `PIR_BENCH_N` (100000) the real entries, and
 //! `PIR_BENCH_FILL` (unset) a synthetic fill up to that many leaves (`full` = 2^height).
-use pop_pir::client::Client;
-use pop_pir::config::{PirConfig, PROD_HEIGHT};
-use pop_pir::database::{Entry, PirDatabase, SyntheticFill};
-use pop_pir::wire;
+use zk_passkeys::client::Client;
+use zk_passkeys::config::{PirConfig, PROD_HEIGHT};
+use zk_passkeys::database::{Entry, PirDatabase, SyntheticFill};
+use zk_passkeys::wire;
 use std::time::Instant;
 
 fn entry(i: u32) -> Entry {
@@ -28,7 +28,7 @@ fn timings() {
   let n: u32 = std::env::var("PIR_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(100_000).min(cfg.leaves() / 2);
   let fill = std::env::var("PIR_BENCH_FILL").ok().map(|v| SyntheticFill {
     target: if v == "full" { cfg.leaves() as u64 } else { v.parse().expect("PIR_BENCH_FILL") },
-    seed: pop_pir::synthetic::DEFAULT_SEED,
+    seed: zk_passkeys::synthetic::DEFAULT_SEED,
   });
   let t = Instant::now();
   let mut db = PirDatabase::from_entries_with_fill(cfg, (0..n).map(entry), fill).unwrap();
@@ -77,6 +77,6 @@ fn timings() {
   let path = client.finish_path(&bytes).unwrap();
   println!("path decode: {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
   assert_eq!(path.root, db.root());
-  let leaf = pop_pir::merkle::leaf_hash(&entry(target).key.unwrap().0, &entry(target).key.unwrap().1).unwrap();
-  assert_eq!(pop_pir::merkle::DenseMerkleTree::root_from_path(height, target, &leaf, &path.elements), db.root());
+  let leaf = zk_passkeys::merkle::leaf_hash(&entry(target).key.unwrap().0, &entry(target).key.unwrap().1).unwrap();
+  assert_eq!(zk_passkeys::merkle::DenseMerkleTree::root_from_path(height, target, &leaf, &path.elements), db.root());
 }

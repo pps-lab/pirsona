@@ -41,6 +41,11 @@ impl KeywordPirDatabase {
         table.insert_synthetic(leaf, None)?;
       }
     }
+    Ok(Self::from_table(cfg, table))
+  }
+
+  /// Packs a cuckoo table into its plaintext and Spiral sub-databases.
+  fn from_table(cfg: &'static PirConfig, table: CuckooTable) -> Self {
     let tables = cfg.cuckoo.num_tables as usize;
     let item_bytes = cfg.item_bytes();
     let plain: Vec<Vec<u8>> = (0..tables)
@@ -65,7 +70,19 @@ impl KeywordPirDatabase {
         })
       })
       .collect();
-    Ok(KeywordPirDatabase { cfg, table, plain, sub_dbs })
+    KeywordPirDatabase { cfg, table, plain, sub_dbs }
+  }
+
+  /// Rescales to another height's parameters: rehashes every entry into a cuckoo table of the
+  /// new shape and rebuilds the Spiral sub-databases from it. The old sub-databases are freed
+  /// before the new ones are built. On an error (an entry found no place, or a leaf is out of
+  /// range for the new height) nothing has changed.
+  pub fn rehash(&mut self, cfg: &'static PirConfig) -> Result<(), PirError> {
+    let table = self.table.rehashed(cfg.cuckoo)?;
+    self.sub_dbs = Vec::new();
+    self.plain = Vec::new();
+    *self = Self::from_table(cfg, table);
+    Ok(())
   }
 
   fn pack_table(cfg: &PirConfig, table: &CuckooTable, t: usize, buf: &mut [u8]) {

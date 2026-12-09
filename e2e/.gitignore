@@ -1,4 +1,4 @@
 node_modules/
-local.db*
+credentials.json*
 widget/dist/
 Caddyfile.local

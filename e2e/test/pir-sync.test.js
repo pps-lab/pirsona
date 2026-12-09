@@ -1,7 +1,7 @@
 // pir-sync.js against a fake PIR service: the boot reconcile sends a snapshot when the service is
 // empty, registrations and deletions arrive in order with the right leaf index, a failed request is
 // retried without reordering, a root mismatch triggers a snapshot, and every request carries the
-// admin token. Runs the server against a throwaway SQLite database; no Rust needed.
+// admin token. Runs the server in a temp directory; no Rust needed.
 // Run: npm run test:pir-sync
 const assert = require('assert');
 const crypto = require('crypto');
@@ -20,8 +20,8 @@ const base = `http://localhost:${PORT}`;
 const TOKEN = `pir_${crypto.randomBytes(12).toString('hex')}`;
 const ORIGIN = 'https://shop.example';
 
-process.chdir(dir); // db.js opens ./local.db
-const db = require('../db.js');
+process.chdir(dir); // credentials.js keeps ./credentials.json
+const db = require('../credentials.js');
 const { isoCBOR, isoBase64URL, cose } = require('@simplewebauthn/server/helpers');
 
 // --- Fake PIR service ---
@@ -129,7 +129,7 @@ async function register() {
   return cred;
 }
 
-// Deletes a credential with its own key, like the iOS app does.
+// Deletes a credential with its own key.
 async function deleteCredential(cred) {
   const post = async (urlPath, body) => fetch(base + urlPath, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -175,7 +175,6 @@ let server;
     env: {
       ...process.env,
       PORT: String(PORT),
-      DATABASE_URL: '',
       ALLOW_UNATTESTED_REGISTRATION: '1',
       PIR_URL: 'https://pir.example',
       PIR_INTERNAL_URL: `http://localhost:${PIR_PORT}`,
@@ -244,13 +243,9 @@ let server;
   assert.deepStrictEqual(snap.body.entries.map((e) => [e.leafIndex, e.credentialId]), [[0, seeded.id], [2, bob.id], [3, carol.id]]);
   for (const r of pir.requests) assert.strictEqual(r.auth, `Bearer ${TOKEN}`);
 
-  // 6. The directory marks the hole and the tree stays index-aligned.
-  const dirResp = await (await fetch(`${base}/v1/pubkeys`)).json();
-  assert.strictEqual(dirResp.keys.length, 4);
-  assert.strictEqual(dirResp.keys[1], null);
-  assert.deepStrictEqual(dirResp.keys.map((k) => k && k[0]), [seeded.id, null, bob.id, carol.id]);
-  assert.strictEqual(dirResp.levels[0][1], null);
-  assert.strictEqual(dirResp.levels[0].length, 4);
+  // 6. The tree stays index-aligned around the hole: carol is still at leaf 3.
+  assert.strictEqual((await (await fetch(`${base}/v1/pubkey/${carol.id}`)).json()).merkle.index, 3);
+  assert.strictEqual((await fetch(`${base}/v1/pubkey/${alice.id}`)).status, 404);
 
   console.log(`ok (${path.basename(__filename)})`);
 })()
