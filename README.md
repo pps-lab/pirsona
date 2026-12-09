@@ -13,7 +13,6 @@ Zero-Knowledge Proofs:
 - [accumulator-circuit](./accumulator-circuit/): Noir circuit for the Merkle path
 - [benchmarks](./benchmarks/): Benchmark for the two Noir proofs
 - [browser-prover](./browser-prover/): Page that runs the Noir and Vega provers in a browser, used for the client-device proving times
-- [Passkeys](./Passkeys/): Small WebAuthn test app for registering a passkey and obtaining assertions
 
 
 Comparison to ZCash:
