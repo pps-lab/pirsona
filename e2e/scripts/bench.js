@@ -11,6 +11,7 @@
 //                         [--url http://host:port]   a deployment that is already running
 //                         [--relay-url URL]          an external relay (see run-local.js)
 //                         [--port 3400] [--pir-port 8480] [--relay-port 3401]   of the local deployment
+//                         [--pause-ms 500]           between runs
 //                         [--chrome PATH] [--headful] [--verbose]
 //
 // The link is a shaping proxy between the browser and the services (scripts/link-shaper.js): one
@@ -53,6 +54,9 @@ const height = Number(option(argv, 'height', 20));
 const device = option(argv, 'device', flag('external') ? null : 'laptop-chrome');
 if (!device) throw new Error('--external needs --device NAME (e.g. iphone17pro-safari)');
 const proverThreads = Number(option(argv, 'prover-threads', 4));
+// --suite-port PORT: scripts/suite.js runs this, its page on the device waits at that port for the
+// next series: hand it this series' address instead of only printing it.
+const suitePort = option(argv, 'suite-port', null);
 const out = path.resolve(option(argv, 'out', path.join(__dirname, '..', 'results', device, `h${height}-${profileName}-${transport}.json`)));
 
 function findChrome() {
@@ -180,12 +184,13 @@ async function main() {
         quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), link,
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
         height, fill: !flag('no-fill'), publicHost: option(argv, 'public-host', null),
+        suitePort: suitePort ? Number(suitePort) : null,
       });
     }
     if (deployment) cleanup.push(deployment.stop);
     const base = given || deployment.url;
     const query = new URLSearchParams({
-      autostart: '1', runs: String(runs), pauseMs: '500',
+      autostart: '1', runs: String(runs), pauseMs: option(argv, 'pause-ms', '500'),
       promptMs: option(argv, 'prompt-ms', '0'), thinkMs: option(argv, 'think-ms', '0'),
       coldCache: flag('warm') ? '0' : '1',
       pirsona_ohttp: transport === 'relay' ? '1' : '0',
@@ -206,7 +211,17 @@ async function main() {
       const since = Date.now();
       query.set('report', '1');
       if (deployment?.publicHost) console.error('HTTPS: in e2e/, run "caddy run --config Caddyfile.local" now (ports 80 and 443 open).');
-      console.error(`\nOpen on the device:\n\n  ${base}/bench/e2e?${query}\n\nWaiting for its results…`);
+      if (suitePort) {
+        const publicHost = deployment?.publicHost;
+        query.set('suite', publicHost ? `https://suite.${publicHost}` : `http://localhost:${suitePort}`);
+        await fetch(`http://127.0.0.1:${suitePort}/job`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: `${base}/bench/e2e?${query}`, label: `2^${height}, ${transport}` }),
+        });
+        console.error('Handed to the suite page on the device; waiting for its results…');
+      } else {
+        console.error(`\nOpen on the device:\n\n  ${base}/bench/e2e?${query}\n\nWaiting for its results…`);
+      }
       for (;;) {
         await new Promise((r) => setTimeout(r, 2000));
         const res = await fetch(`${poll}/bench/results?since=${since}`).catch(() => null);

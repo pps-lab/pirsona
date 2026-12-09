@@ -53,9 +53,19 @@ async function waitFor(what, check, timeoutMs, failed = () => null) {
   }
 }
 
+// HTTPS for the phone: Caddy gets the certificates for HOST, pir.HOST and relay.HOST and forwards
+// them to the (shaped) local ports; with suitePort also suite.HOST, the phone suite's page
+// (scripts/suite.js), which is not shaped and stays up while the deployment restarts.
+function writeCaddyfile({ publicHost, port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, suitePort = null }) {
+  const site = (host, target) => `${host} {\n  reverse_proxy 127.0.0.1:${target}\n}\n`;
+  fs.writeFileSync(path.join(root, 'Caddyfile.local'),
+    site(publicHost, port) + site(`pir.${publicHost}`, pirPort) + (relayUrl ? '' : site(`relay.${publicHost}`, relayPort))
+    + (suitePort ? site(`suite.${publicHost}`, suitePort) : ''));
+}
+
 // Starts the three processes and resolves once a presence check can run:
 // { url, relayUrl, stop() }. `quiet` keeps the children's output off the terminal.
-async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false, height = 20, fill = true, publicHost = null } = {}) {
+async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false, height = 20, fill = true, publicHost = null, suitePort = null } = {}) {
   // The ports the browser uses, and the ones the services listen on behind the link.
   const pub = { port, pirPort, relayPort };
   if (link) [port, pirPort, relayPort] = [port + 100, pirPort + 100, relayPort + 100];
@@ -69,12 +79,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   const relaySecret = crypto.randomBytes(24).toString('hex');
   const localRelay = publicHost ? `https://relay.${publicHost}` : `http://localhost:${pub.relayPort}`;
   const pirPublic = publicHost ? `https://pir.${publicHost}` : `http://localhost:${pub.pirPort}`;
-  if (publicHost) {
-    // HTTPS for the phone: Caddy gets the certificates and forwards to the (shaped) local ports.
-    const site = (host, target) => `${host} {\n  reverse_proxy 127.0.0.1:${target}\n}\n`;
-    fs.writeFileSync(path.join(root, 'Caddyfile.local'),
-      site(publicHost, pub.port) + site(`pir.${publicHost}`, pub.pirPort) + (relayUrl ? '' : site(`relay.${publicHost}`, pub.relayPort)));
-  }
+  if (publicHost) writeCaddyfile({ publicHost, ...pub, relayUrl, suitePort });
   const heightEnv = { TREE_HEIGHT: String(height) };
   const children = [];
   const run = (name, cmd, args, env) => {
@@ -152,7 +157,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   }
 }
 
-module.exports = { start, option };
+module.exports = { start, option, writeCaddyfile };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

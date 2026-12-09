@@ -11,10 +11,11 @@ TOLERANCE ?= 0
 
 HEIGHT ?= 20
 
-.PHONY: help local quick reduced full maintenance laptop data claims claims-table figures paper docker docker-quick clean
+.PHONY: help local phone quick reduced full maintenance laptop data claims claims-table figures compare paper docker docker-quick clean
 
 help:
 	@echo "make local      start the deployment on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
+	@echo "make phone HOST=... DEVICE=...  every end-to-end series on a phone, one Start button (e2e/README.md)"
 	@echo "make quick      ~15 min, laptop: build, tests, short end-to-end and Vega runs, tables, claims, figures"
 	@echo "make reduced    AVX512 machine: the PIR protocol, Vega, end to end, at tree heights 20 and 22"
 	@echo "make full       c8i.96xlarge: the PIR protocol at heights 20 to 28, Vega, end to end"
@@ -23,6 +24,7 @@ help:
 	@echo "make data       regenerate scripts/plots/data/ from the results in the repository"
 	@echo "make claims     check the paper's numbers against that data (TOLERANCE=0.25 after a re-run)"
 	@echo "make figures    scripts/plots/build/figures.pdf: every generated figure and table"
+	@echo "make compare    scripts/plots/build/compare.pdf: each figure from the paper's data next to yours"
 	@echo "make paper      copy the plot data into the paper (PAPER=../proof-of-person-paper)"
 	@echo "make docker     build the container image with the pinned toolchain"
 	@echo "make docker-quick   run the quick tier inside it"
@@ -33,6 +35,16 @@ local:
 	@test -x e2e/pir/target/release/pir-server -a -d e2e/vega/pkg/web-mt -a -d e2e/pir/pkg/web -a -f e2e/widget/dist/bench-e2e.min.js \
 	  || (cd e2e && npm install && npm run build)
 	cd e2e && node scripts/run-local.js --height $(HEIGHT)
+
+# Every end-to-end series the figures use (2^20 to 2^28 through the relay, 2^28 also direct) on
+# a phone: open https://suite.$(HOST) on it and press Start. HOST resolves to this machine (e.g.
+# 203-0-113-7.sslip.io), ports 80 and 443 open, Caddy installed; 2^26 and 2^28 need a large server.
+# SERIES=--heights\ 20,22 for fewer; e2e/scripts/suite.js --help for the rest.
+DEVICE ?= iphone17pro-safari
+SERIES ?=
+phone:
+	@test -n "$(HOST)" || (echo "make phone HOST=<public host name of this machine> [DEVICE=$(DEVICE)]"; exit 2)
+	cd e2e && node scripts/suite.js --external --public-host $(HOST) --device $(DEVICE) $(SERIES)
 
 quick:
 	scripts/run_all.sh --quick
@@ -64,6 +76,11 @@ claims-table:
 figures: data
 	cd scripts && latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
 	@echo "scripts/plots/build/figures.pdf"
+
+# Each figure built from scripts/plots/data-paper/ (the data in the paper) next to one from
+# scripts/plots/data/ (regenerated from this checkout's results).
+compare: data
+	python3 scripts/plots/compare.py
 
 # Copy the plot data into the paper (PAPER=../proof-of-person-paper); FIGURES=--figures also
 # replaces the figure and table sources there.
