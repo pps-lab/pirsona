@@ -7,7 +7,7 @@ left out.
 
 | Folder | Machine | Benchmark | Used for |
 |---|---|---|---|
-| `c8i-96x-full-protocol/` | AWS c8i.96xlarge, 384 vCPU, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.98.0, eu-central-1, 2026-08-25 | `full_protocol`, heights 20 to 28, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query` | Latency figure; latency breakdown table |
+| `c8i-96x-full-protocol/` | AWS c8i.96xlarge, 384 vCPU, 743 GiB, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.99.1, eu-central-1, 2026-12-09 | `full_protocol` (`scripts/run_all.sh --only pir`), heights 20 to 28, 20 timed runs per operation, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query`; 14 minutes including the build | Latency figure; latency breakdown table |
 | `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion, superseded by the run below) | Database maintenance table: removal and rescaling rows |
 | `m8i-24x-zcash/` | AWS m8i.24xlarge, 96 vCPU, 384 GiB, Amazon Linux 2023, rustc 1.98.0, eu-central-1, 2026-08-25/26 | `zcash-pir`'s `insertion` bench (`zcash-criterion/`) and the root crate's `database` bench, insertion only (`pirsona-criterion/`), heights 19 to 28 | Zcash insertion figure; insertion row of the maintenance table; the abstract's insertion time |
 | `tables/` | | The LaTeX tables the scripts generated from the runs above | Input of `scripts/plots/gen_plot_data.py` |
