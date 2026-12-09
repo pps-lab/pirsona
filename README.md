@@ -84,6 +84,33 @@ make data       # regenerate scripts/plots/data/ from the results in the reposit
 make figures    # scripts/plots/build/figures.pdf
 ```
 
+#### Where the latency numbers come from
+
+There are two ways the artifact gets a latency, and the figures do not yet all use the same one:
+
+- **Measured end to end** (`e2e/`): the deployed system, timed in a browser from the tap to the
+  server's verdict. Every request's time, the server's own time (Server-Timing) and its bytes
+  are recorded, so these runs contain all the stages. This is meant to be the main source.
+- **Composed from component benchmarks**: the server's PIR timings (`results/server/tables`),
+  the proving times measured on a device (M5 laptop, iPhone 17 Pro), the message sizes, and a
+  model of the link (bytes ÷ bandwidth + round trip), added up stage by stage.
+
+What each figure uses now:
+
+| Figure | Built from now | Measured end to end? |
+|---|---|---|
+| Latency, computation only (`figure-system-latency.tex`) | component benchmarks | no |
+| Latency on the 10 Mbit/s, 100 ms link through Oblivious HTTP, 2^20 to 2^28 (`figure-system-latency-link.tex`) | component benchmarks and the link model; `make data` replaces a height with a measured series when `e2e/results/iphone17pro-safari/h<H>-rebuttal-relay.json` exists. The `source` column of `system-latency-link.csv` says `model` or `measured` per row. | **not yet**: no phone series has been recorded, so every row is `model` |
+| Direct against Oblivious HTTP on the constrained link (`figure-e2e-constrained.tex`) | `e2e/results/rebuttal-{direct,relay}.json` | yes, on the laptop in Chrome at 2^20, recorded before the split proof (whole proof after both PIR rounds) |
+| End-to-end numbers in the text (`e2e-numbers.tex`) | `e2e/results/` | yes |
+
+The deployment runs at every height from 2^20 to 2^28 with the split proof, so the link figure
+can be measured end to end: record the phone series at each height (`e2e/README.md`, "On a
+phone") and run `make data`. Until then that figure is the composed estimate, and the
+measured series at 2^20 is the check on it: the composed estimate at 2^20 is 7.5 s, the
+deployment's measured median 10.2 s (stored series: proof not overlapped with the path round,
+parameter generation in the browser, proof submission).
+
 | Paper | Source | Data |
 |---|---|---|
 | End-to-end latency figure, computation only (laptop proofs) | `scripts/plots/figure-system-latency.tex` | `system-latency.csv` ← server run, M5 Vega runs |
