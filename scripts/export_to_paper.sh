@@ -29,6 +29,8 @@ copy() {  # copy <file> <dir> <shown as>, saying whether it changed
 echo "from $SRC"
 echo "to   $DEST"
 for f in "$SRC"/data/*; do copy "$f" "$DEST/data" "plots/data/$(basename "$f")"; done
+# What went into the paper is also what make compare puts on the left (scripts/plots/data-paper/).
+mkdir -p "$SRC/data-paper" && cp "$SRC"/data/* "$SRC/data-paper/"
 for f in "$SRC"/plotstyle.tex "$SRC"/figure-*.tex "$SRC"/table-*.tex; do
   name="$(basename "$f")"
   if [ "$figures" = 1 ] || [ ! -f "$DEST/$name" ]; then

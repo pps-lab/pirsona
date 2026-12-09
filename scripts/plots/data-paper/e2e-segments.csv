@@ -1,0 +1,5 @@
+device,height,profile,transport,form,pubparams,upload,net_kpir_query,kpir,net_kpir_response,net_treepir_query,treepir,net_treepir_response,sig_proof,acc_proof,net_proof,verify,net_pir_client,total
+laptop-chrome,20,rebuttal,direct,split,0.8846,5.7695,0.2717,0.3834,0.1644,0.393,0.6901,0.2174,0.6732,0.1585,0.3739,0.38,0.6495,9.7106
+laptop-chrome,20,rebuttal,relay,split,0.8808,5.573,0.2104,0.3688,0.1273,0.3297,0.6903,0.1825,0.6581,0.153,0.2803,0.3654,0.6482,9.1881
+laptop-chrome,20,unshaped,direct,split,0.2416,0.0335,0.0065,0.485,0.0065,0.0094,0.8073,0.0094,0.7039,0.15,0.0025,0.3681,0.0079,2.2823
+laptop-chrome,20,unshaped,relay,split,0.249,0.069,0.0097,0.4735,0.0097,0.0136,0.8087,0.0136,0.7582,0.1571,0.008,0.3671,0.0085,2.3689

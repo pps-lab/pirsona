@@ -1,8 +1,9 @@
 % End-to-end presence check on a constrained link, direct and through the Oblivious HTTP relay:
 % the time on the link and the rest of the check.
 % Data: plots/data/e2e-constrained.csv (seconds, medians), written by scripts/e2e_to_csv.py from
-% e2e/results/rebuttal-{direct,relay}.json: 10 Mbit/s in each direction, 100 ms round trip,
-% 2^20 credentials. "transfer" is the download of the PIR client on a first visit (tap until its
+% e2e/results/<device>/h<height>-rebuttal-{direct,relay}.json: 10 Mbit/s in each direction, 100 ms
+% round trip, at the largest height measured both ways (column height; the caption takes it from
+% there, the axis is as long as the larger total needs). "transfer" is the download of the PIR client on a first visit (tap until its
 % wasm has arrived) and the parameter upload as measured plus, for the PIR requests and the
 % proof, their bytes over the link and half a round trip each way; "compute" is the rest of tap
 % to verified.
@@ -10,6 +11,11 @@
   columns/transport/.style={string type},
   columns/label/.style={string type}]%
   {plots/data/e2e-constrained.csv}\eeconstrained
+\pgfplotstablegetelem{0}{height}\of\eeconstrained\let\eeconstrainedheight\pgfplotsretval
+% The axis: the larger total, rounded up to the next even second, plus room for its label.
+\pgfplotstablegetelem{0}{total}\of\eeconstrained\let\eeconstrainedmax\pgfplotsretval
+\pgfplotstablegetelem{1}{total}\of\eeconstrained
+\pgfmathsetmacro\eeconstrainedxmax{2*ceil(max(\eeconstrainedmax,\pgfplotsretval)/2 + 0.25)}
 
 \begin{figure}[t]
   \centering
@@ -24,8 +30,8 @@
       ytick={0,1},
       yticklabels from table={\eeconstrained}{label},
       ymajorgrids=false, yminorgrids=false, minor y tick num=0,
-      xmin=0, xmax=12,
-      xtick={0,2,4,6,8,10,12},
+      xmin=0, xmax=\eeconstrainedxmax,
+      xtick distance=2,
       xmajorgrids, xminorgrids, minor x tick num=1,
       enlarge x limits=false, enlarge y limits=false,
       xlabel={Latency (\si{\second})},
@@ -48,6 +54,6 @@
       }%
     \end{axis}
   \end{tikzpicture}
-  \caption{\evalnewcaption{End-to-end latency of a presence check in the deployed system for $2^{20}$ credentials on a phone over a constrained link, sending requests directly and through an Oblivious HTTP relay.}}
+  \caption{\evalnewcaption{End-to-end latency of a presence check in the deployed system for $2^{\eeconstrainedheight}$ credentials on a phone over a constrained link, sending requests directly and through an Oblivious HTTP relay.}}
   \label{fig:e2e:constrained}
 \end{figure}

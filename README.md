@@ -76,7 +76,10 @@ The proving times on the client devices (Apple M5 Pro, iPhone 17 Pro) were recor
 ```bash
 make data       # regenerate scripts/plots/data/ from the results in the repository
 make figures    # scripts/plots/build/figures.pdf
+make compare    # scripts/plots/build/compare.pdf: each figure from the paper's data next to yours
 ```
+
+After you add results of your own (a server run, end-to-end series on your phone), `make compare` shows every figure twice, side by side: on the left from `scripts/plots/data-paper/`, the plot data the paper's figures were made from, and on the right from `scripts/plots/data/` as regenerated from the results in your checkout. Each row says whether the figure's data differs.
 
 #### Where the latency numbers come from
 
@@ -98,9 +101,11 @@ What each figure uses now:
 | Direct against Oblivious HTTP on the constrained link (`figure-e2e-constrained.tex`) | `e2e/results/<device>/h<H>-rebuttal-{direct,relay}.json`, the phone if measured, else the laptop, at the largest height with both | yes, laptop, Chrome, 2^20 |
 | End-to-end numbers in the text (`e2e-numbers.tex`) | `e2e/results/` | yes |
 
-To measure the rest, record the series at each height (`e2e/README.md`, "On a phone"; 2^26 and
-2^28 need a large machine) and run `make data`; each measured height replaces its composed
-bar. The two differ: at 2^20 the composed bar is 7.5 s, the measured one 9.0 s. The deployment
+To measure the rest on a phone, run `make phone HOST=<this machine's public name>` on a machine
+the phone can reach (2^26 and 2^28 need a large one, such as the c8i.96xlarge; see `e2e/README.md`,
+"On a phone"), open `https://suite.<HOST>` on the phone and press Start: it records every series
+the figures use, one after the other. Then `make data` (or `make compare`); each measured height
+replaces its composed bar. The two differ: at 2^20 the composed bar is 7.5 s, the measured one 9.0 s. The deployment
 generates the PIR parameters in the browser (0.80 s against 0.23 s natively), verifies both
 proof halves in the Node server (0.37 s against 0.04 s natively), and its PIR service runs on
 the laptop rather than the benchmark server.

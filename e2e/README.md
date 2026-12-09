@@ -104,9 +104,30 @@ Safari on a phone needs HTTPS for WebCrypto and passkeys. On a machine the phone
 `<ip with dashes>.sslip.io` does (e.g. `203-0-113-7.sslip.io`):
 
 ```bash
+node scripts/suite.js --external --device iphone17pro-safari --public-host 203-0-113-7.sslip.io
+caddy run --config Caddyfile.local          # in e2e/, in a second terminal
+```
+
+(`make phone HOST=203-0-113-7.sslip.io` from the repository root runs the first line.) Then open
+`https://suite.203-0-113-7.sslip.io` on the phone and press **Start**. That is the only step on
+the phone: the suite runs every series the figures use, 2^20, 2^22, 2^24, 2^26 and 2^28 through
+the Oblivious HTTP relay on the constrained link (`rebuttal`), and 2^28 also direct, 10 runs
+each. For every series the server starts the deployment at that height (2^26 and 2^28 take a few
+minutes), the suite page opens the benchmark page, which runs the checks and sends its results
+back, and returns to the suite page. A 5 s pause between runs and a 30 s cooldown between series
+keep the phone from heat throttling (`--pause-ms`, `--cooldown-s`). The page asks the phone to
+keep its screen on; keep Safari in front and the phone on power, and set Auto-Lock to Never if
+the screen still turns off. The results land in `results/iphone17pro-safari/h<height>-rebuttal-
+<transport>.json` as each series ends; the suite page shows each series' median. Fewer heights:
+`--heights 20,22` (`SERIES=--heights\ 20,22` with make); exact series: `--series 28:relay,28:direct`;
+`--skip-existing` resumes after an interruption. `node scripts/suite.js --help` lists the rest.
+Without `--external` the suite runs the same series in this machine's headless Chrome.
+
+One series by hand:
+
+```bash
 node scripts/bench.js --external --device iphone17pro-safari --height 28 \
   --profile rebuttal --transport relay --runs 10 --public-host 203-0-113-7.sslip.io
-caddy run --config Caddyfile.local          # in e2e/, in a second terminal
 ```
 
 `bench.js --external` starts the deployment, writes `Caddyfile.local` (HTTPS for the host,

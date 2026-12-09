@@ -47,7 +47,13 @@ From the root of this repository:
 make data       # scripts/plots/data/ from results/server/tables, results/ and e2e/results
 make figures    # scripts/plots/build/figures.pdf: every figure and table below, standalone
 make claims     # the numbers the paper states, checked against the data
+make compare    # scripts/plots/build/compare.pdf: each figure from data-paper/ next to data/
 ```
+
+`data-paper/` is the plot data as it went into the paper (`make paper` refreshes it when it
+copies `data/` there). `compare.py` builds every figure of `figures.tex` once from each folder
+and puts the two next to each other, marking the figures whose data differs, so after a run of
+your own you see your figures beside the paper's.
 
 `make data` reads the stored server tables. After a fresh benchmark run the tables are in
 `scripts/` and `zcash-pir/scripts/`; `scripts/run_all.sh` picks those up by itself, and by

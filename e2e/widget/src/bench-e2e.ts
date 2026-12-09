@@ -454,17 +454,38 @@ async function start() {
     console.log("[bench-e2e] " + JSON.stringify({ config, runs }));
     // ?report=1 (scripts/bench.js --external, e.g. on a phone): hand the result to the server, where
     // bench.js picks it up, instead of only showing it here.
-    if (params.get('report') === '1') {
-      setStatus('Sending the results to the server…');
-      const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config, runs }) });
-      setStatus(res.ok ? `Done: ${runs.filter(r => r.ok).length} of ${runs.length} runs verified, results sent` : `Sending the results failed (HTTP ${res.status}): use Download JSON`, !res.ok);
-    }
+    if (params.get('report') === '1') await report({ config, runs });
   } catch (e: any) {
     setStatus(e?.message || String(e), true);
+    // In a suite (scripts/suite.js) the series must still end: send what there is, with the error.
+    if (params.get('report') === '1' && params.get('suite')) await report({ config, runs, error: e?.message || String(e) }).catch(() => {});
   } finally {
     startBtn.disabled = false;
     stopBtn.disabled = true;
   }
+}
+
+// Hands the result to the server (scripts/bench.js --external picks it up there). In a suite
+// (?suite=ORIGIN, scripts/suite.js) the page then goes back to the suite's page for the next series.
+async function report(result: Record<string, unknown> & { runs: Run[] }) {
+  setStatus('Sending the results to the server…');
+  const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(result) });
+  const verified = result.runs.filter(r => r.ok).length;
+  setStatus(res.ok ? `Done: ${verified} of ${result.runs.length} runs verified, results sent` : `Sending the results failed (HTTP ${res.status}): use Download JSON`, !res.ok);
+  const suite = params.get('suite');
+  if (suite && res.ok) {
+    setStatus(`Done: ${verified} of ${result.runs.length} runs verified, results sent; back to the suite…`);
+    await new Promise(r => setTimeout(r, 1500));
+    location.href = `${suite}/?after=${encodeURIComponent(params.get('suiteJob') || '')}`;
+  }
+}
+
+// Keeps a phone's screen on during a series (a locked screen stops the runs); not everywhere.
+async function keepAwake() {
+  try {
+    const lock = await (navigator as any).wakeLock?.request('screen');
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && lock?.released) keepAwake(); }, { once: true });
+  } catch (_) { /* not supported or not allowed: set Auto-Lock to Never */ }
 }
 
 function download() {
@@ -489,6 +510,7 @@ function init() {
   $('#stop').addEventListener('click', () => { stopRequested = true; setStatus('Stopping after this run…'); });
   $('#export').addEventListener('click', download);
   $('#resetKey').addEventListener('click', () => { saveMockPasskey(null); showKey(null, ' (a new one is registered on the next start)'); });
+  if (params.get('report') === '1') keepAwake();
   if (params.get('autostart') === '1') start();
 }
 
