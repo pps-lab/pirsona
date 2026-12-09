@@ -30,7 +30,7 @@ Utilities:
 
 To try the deployed system first: `make local` builds it (the first time) and starts it on this machine at 2^20 credentials; open `http://localhost:3400/bench/e2e` and run presence checks with the software key, or register your own passkey or security key on the page and confirm each check yourself ([e2e/README.md](./e2e/README.md#with-your-own-passkey-or-security-key-on-this-machine)).
 
-There are three ways to evaluate the artifact, from a quick check on a laptop to the full reproduction on the paper's server. Each is one command; all three end by checking the results against the numbers in the paper and building the figures.
+The tiers below go from a quick check on a laptop to the full reproduction on the paper's server, and the measurements on a phone. Each is one command. Quick, reduced, full and maintenance end by checking the results against the numbers in the paper and building the figures.
 
 | Tier | Command | Machine | Time | What it runs |
 |---|---|---|---|---|
@@ -38,11 +38,31 @@ There are three ways to evaluate the artifact, from a quick check on a laptop to
 | Quick | `make quick` | Any laptop (no AVX512 needed) | about 5 minutes once built; the first build compiles the Rust and wasm code and takes longer | Builds everything, runs the tests, 2 presence checks per end-to-end configuration, the native Vega proofs; PIR and Zcash numbers come from the stored server runs |
 | Reduced | `make reduced` | x86-64 with AVX512, 32 GB RAM (our estimate, scaled from the measured peak at height 28) | under an hour | The PIR protocol at tree heights 20 and 22, the native Vega proofs, the tests and the end-to-end series |
 | Full | `make full` | AWS c8i.96xlarge (384 vCPU, 512 GB; about $18 per hour on demand) | about 1 to 2 hours (estimate) | The same, with the PIR protocol at heights 20 to 28 |
+| Phone | `make phone HOST=...` | A server the phone can reach, plus your phone; heights 26 and 28 need the c8i.96xlarge | about 1 hour, one button on the phone | The end-to-end series on the phone at heights 20 to 28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link: the data of the two end-to-end figures. See [Measuring on a phone](#measuring-on-a-phone) |
 | Maintenance | `make maintenance` | x86-64 with AVX512; up to 512 GB for height 28 | several hours | Database maintenance (insertion, removal, rescaling) and the Zcash comparison. The other tiers leave them out and use the stored runs in `results/server/` |
 
 Every benchmark is timed 20 times (one run per criterion sample, after one untimed warm-up).
 
 `make` targets call [scripts/run_all.sh](./scripts/run_all.sh); `scripts/run_all.sh --help` lists its parts and options (`--only`, `--skip`, `--heights`, `--threads`, `--dry-run`).
+
+### Measuring on a phone
+
+The two end-to-end figures show a presence check on a phone (iPhone 17 Pro, Safari). To measure them on your phone, you run the deployment on a server and press one button on the phone; the phone then runs every series by itself.
+
+1. **A server the phone can reach.** It needs a public IP address with ports 80 and 443 open to the internet (Caddy gets a Let's Encrypt certificate, which Safari needs for passkeys and WebCrypto), and SSH for you. For heights 26 and 28 it needs about 100 and 400 GB of memory: we used an AWS c8i.96xlarge (Ubuntu 24.04). A laptop with a public address is enough for `SERIES=--heights\ 20,22,24`.
+2. **Install and build** on the server: the Rust toolchain (`rustup`; `rust-toolchain.toml` pins the version), Node.js 22 or later, [Caddy](https://caddyserver.com/docs/install), then this repository and `cd e2e && npm install && npm run build`.
+3. **Start the suite**, with the server's public IP written with dashes (`sslip.io` resolves it, so no DNS is needed):
+   ```bash
+   make phone HOST=203-0-113-7.sslip.io
+   ```
+   and, in a second terminal, the HTTPS front:
+   ```bash
+   cd e2e && caddy run --config Caddyfile.local
+   ```
+4. **On the phone**, open `https://suite.203-0-113-7.sslip.io` in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs six series, 10 presence checks each, with 5 s between checks and 30 s between series against heat throttling. Before heights 26 and 28 the server needs a few minutes to start, and the page says so. The suite page lists each series and its median as it ends; the whole suite takes about an hour.
+5. **Collect the results.** They are written on the server as each series ends, to `e2e/results/iphone17pro-safari/h<height>-rebuttal-<transport>.json`. A series only counts once all its 10 checks are done; after an interruption, add `SERIES=--skip-existing` to run only the missing series. Copy the folder to your checkout and run `make compare`: the figures from your phone appear next to the paper's.
+
+`DEVICE=<name>` records a different phone under its own name. With `SERIES=--authenticator\ platform` the checks use the phone's own passkey: register it on the page first, and confirm every check with Face ID, so the times include your interaction. [e2e/README.md](./e2e/README.md#on-a-phone-https) has the other options.
 
 ### What a run prints
 
