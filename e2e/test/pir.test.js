@@ -1,7 +1,7 @@
 // End to end through the real PIR service: Node pushes a snapshot to pir-server, the wasm client
 // (pir/pkg/node) runs both PIR rounds for a seeded credential, the path reproduces /v1/merkle-root,
 // and a Vega proof built from it verifies on the server. Also checks that a credential added behind
-// the service's back reaches it through the reconcile loop. Prints timings at height 20.
+// while the service runs reaches it. Prints timings at height 20.
 //
 // Opt in (needs the release binary, the wasm clients and the vega prover):
 //   (cd pir && cargo build --release -p pir-server) && npm run build:pir && npm run build:vega
@@ -37,11 +37,12 @@ const pirBase = `http://127.0.0.1:${PIR_PORT}`;
 const TOKEN = 'e2e-admin-token-' + crypto.randomBytes(8).toString('hex');
 const HEIGHT = 20;
 
-process.chdir(dir); // db.js opens ./local.db
-const db = require('../db.js');
+process.chdir(dir); // credentials.js keeps ./credentials.json
+const db = require('../credentials.js');
 const { isoCBOR, isoBase64URL, cose } = require('@simplewebauthn/server/helpers');
 
-async function registerKey() {
+// Stores a fresh P-256 key: in the credential file before the server starts, or through `store`.
+async function registerKey(store = null) {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const x = Buffer.from(jwk.x, 'base64url');
@@ -55,7 +56,8 @@ async function registerKey() {
   ])));
   const point = Buffer.concat([Buffer.from([0x04]), x, y]);
   const id = isoBase64URL.fromBuffer(crypto.createHash('sha256').update(point).digest());
-  await db.saveCredential(id, isoBase64URL.toBuffer(id), cosePubKey, 0);
+  if (store) await store(id, x, y);
+  else db.saveCredential(id, isoBase64URL.toBuffer(id), cosePubKey, 0);
   return { id, privateKey, x, y };
 }
 
@@ -133,7 +135,7 @@ let pir, server;
   server = spawn(process.execPath, [path.join(root, 'server.js')], {
     cwd: dir,
     env: {
-      ...process.env, PORT: String(PORT), DATABASE_URL: '', PIR_URL: pirBase, PIR_INTERNAL_URL: pirBase, PIR_ADMIN_TOKEN: TOKEN,
+      ...process.env, PORT: String(PORT), PIR_URL: pirBase, PIR_INTERNAL_URL: pirBase, PIR_ADMIN_TOKEN: TOKEN,
       PIR_RECONCILE_MS: '1000', ALLOW_UNATTESTED_REGISTRATION: '1',
     },
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -200,8 +202,15 @@ let pir, server;
   const other = sign(creds[0].privateKey, challenge);
   await assert.rejects(retrieve(me, other), /no retrieved key verifies/);
 
-  // A credential inserted behind the service's back is picked up by the reconcile loop.
-  const late = await registerKey();
+  // A credential registered while the service runs is pushed to it.
+  const late = await registerKey(async (id, x, y) => {
+    const s = await (await fetch(`${base}/widget/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    const res = await fetch(`${base}/widget/${s.sessionId}/register/dev`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ x: x.toString('base64url'), y: y.toString('base64url') }),
+    });
+    assert.strictEqual((await res.json()).credentialId, id);
+  });
   const { root: newRoot } = await waitFor('new root', async () => {
     const m = await (await fetch(`${base}/v1/merkle-root`)).json();
     return m.leafCount === 6 ? m : null;
@@ -215,7 +224,7 @@ let pir, server;
   // Round 1 without parameters the service never saw is refused with 410.
   const orphan = new PirClient(HEIGHT);
   await assert.rejects(pirPost('/v1/pir/lookup', orphan.lookupRequest(Buffer.from(late.id, 'base64url'), false)), /410/);
-  console.log(`reconcile picked up the late credential (leaf ${lateRun.found.leafIndex}); pir-server rss=${rssMb(pir.pid)} MB`);
+  console.log(`the service has the late credential (leaf ${lateRun.found.leafIndex}); pir-server rss=${rssMb(pir.pid)} MB`);
 
   console.log(`ok (${path.basename(__filename)})`);
 })().catch((e) => {

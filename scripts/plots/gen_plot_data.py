@@ -89,7 +89,7 @@ FIELD_ALIASES = {
 HEIGHTS = (20, 22, 24, 26, 28)
 
 # The constrained link of the latency figure: 10 Mbit/s in each direction and a 100 ms round
-# trip, the link of the end-to-end measurements (e2e/scripts/bench.js --profile rebuttal).
+# trip, the link of the end-to-end measurements (e2e/scripts/bench.js --profile constrained).
 # Each request costs its bytes over the link plus one round trip; the requests go through the
 # Oblivious HTTP relay, whose encapsulation overhead is taken from those measurements.
 LINK_MBIT = 10.0
@@ -399,7 +399,7 @@ def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]
     print(f"Wrote {shown(path)}")
 
 
-def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
+def ohttp_overhead(e2e_results: Path, profile: str = "constrained") -> float:
     """Relative byte overhead of the Oblivious HTTP relay on the PIR and proof requests,
     from the end-to-end runs through the relay and direct (0 if they are missing)."""
     sums = {}
@@ -413,7 +413,7 @@ def ohttp_overhead(e2e_results: Path, profile: str = "rebuttal") -> float:
     return sums["relay"] / sums["direct"] - 1
 
 
-def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "rebuttal", transport: str = "relay") -> dict[int, dict[str, float]]:
+def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrained", transport: str = "relay") -> dict[int, dict[str, float]]:
     """Measured segments (seconds) per height from the end-to-end series with the split proof
     (scripts/e2e_to_csv.py), for the latency figure on the link. Per height, the first of
     ``devices`` with a series is used; its name is under "device". Heights no device measured
@@ -951,7 +951,7 @@ def main() -> None:
     parser.add_argument(
         "--e2e-device",
         default="iphone17pro-safari,laptop-chrome",
-        help="devices whose measured end-to-end series (rebuttal link, relay, split proof) replace the link "
+        help="devices whose measured end-to-end series (constrained link, relay, split proof) replace the link "
              "model in system-latency-link.csv, in order of preference per height (default: %(default)s); "
              "heights without a series keep the model",
     )

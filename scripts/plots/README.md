@@ -227,15 +227,15 @@ macros directly would draw every bar with the last row's values.
 `figure-system-latency-link.tex` (`data/system-latency-link.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
 round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
-overhead measured in `e2e/results/rebuttal-*.json`) over the link plus one round trip. The
+overhead measured in `e2e/results/constrained-*.json`) over the link plus one round trip. The
 parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
 (`net_treepir`) and the proof (`net_proof`) are separate columns. `check_claims.py`
 (`K-link-model`) compares the model with the transfers measured through the relay at 2^20.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
 A height measured end to end replaces that composition: `gen_plot_data.py` looks for a
-series with the split proof on the rebuttal link through the relay,
-`e2e/results/<device>/h<H>-rebuttal-relay.json`, trying the devices of `--e2e-device` in order
+series with the split proof on the constrained link through the relay,
+`e2e/results/<device>/h<H>-constrained-relay.json`, trying the devices of `--e2e-device` in order
 (default `iphone17pro-safari,laptop-chrome`), and takes its segments from `e2e_to_csv.py`. Such a
 row has `source` = `measured:<device>` and `measured` = 1, its `total` is the measured median
 from tap to verified, and the figure marks its total with a *. Heights without a series keep

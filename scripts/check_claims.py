@@ -121,9 +121,9 @@ def link_model_error() -> float:
     import json
     import statistics
 
-    path = ROOT / "e2e" / "results" / "rebuttal-relay.json"
+    path = ROOT / "e2e" / "results" / "constrained-relay.json"
     if not path.is_file():
-        raise Missing("e2e/results/rebuttal-relay.json not recorded")
+        raise Missing("e2e/results/constrained-relay.json not recorded")
     runs = json.loads(path.read_text())["runs"]
 
     def measured(route: str) -> float:
@@ -294,27 +294,27 @@ claim("X-cost-24", "derived", [24], True, "§Evaluation, End-to-End Latency",
 claim("X-cost-28", "derived", [28], True, "§Evaluation, End-to-End Latency", "Server cost per request at 2^28", "cent",
       lambda: 100 * SERVER_USD_PER_HOUR / 3600 * lat(28, "total"), eq(2, 1))
 
-# End-to-end deployment, tree height 20 (rebuttal; main evaluation of the final version).
+# End-to-end measurements, tree height 20.
 for transport in ("direct", "relay"):
     name = "direct" if transport == "direct" else "Oblivious HTTP relay"
-    for profile in ("unshaped", "rebuttal"):
+    for profile in ("unshaped", "constrained"):
         claim(f"E-verified-{profile}-{transport}", "e2e", [20], False, "End-to-end measurement",
               f"All presence checks verify ({profile} link, {name})", "",
               lambda p=profile, t=transport: e2e(p, t, "verified") == e2e(p, t, "runs") > 0, true())
-    claim(f"E-upload-{transport}", "e2e", [20], True, "End-to-end measurement; rebuttal",
-          f"Parameter upload at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("rebuttal", t, "upload_ms") / 1000, approx(5.5, 0.05))
-    claim(f"E-round1-{transport}", "e2e", [20], True, "End-to-end measurement; rebuttal",
-          f"Keyword-PIR round at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("rebuttal", t, "round1_ms") / 1000, approx(0.7, 0.1))
-    claim(f"E-round2-{transport}", "e2e", [20], True, "End-to-end measurement; rebuttal",
-          f"Merkle-path PIR round at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("rebuttal", t, "round2_ms") / 1000, approx(1.1, 0.1))
-claim("E-relay-bytes", "e2e", [20], False, "End-to-end measurement; rebuttal", "Oblivious HTTP adds to the bytes sent", "%",
+    claim(f"E-upload-{transport}", "e2e", [20], True, "End-to-end measurement",
+          f"Parameter upload at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("constrained", t, "upload_ms") / 1000, approx(5.5, 0.05))
+    claim(f"E-round1-{transport}", "e2e", [20], True, "End-to-end measurement",
+          f"Keyword-PIR round at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("constrained", t, "round1_ms") / 1000, approx(0.7, 0.1))
+    claim(f"E-round2-{transport}", "e2e", [20], True, "End-to-end measurement",
+          f"Merkle-path PIR round at 10 Mbit/s, 100 ms ({name})", "s", lambda t=transport: e2e("constrained", t, "round2_ms") / 1000, approx(1.1, 0.1))
+claim("E-relay-bytes", "e2e", [20], False, "End-to-end measurement", "Oblivious HTTP adds to the bytes sent", "%",
       lambda: 100 * (e2e("unshaped", "relay", "bytes_up") / e2e("unshaped", "direct", "bytes_up") - 1), le(1))
-claim("E-relay-latency", "e2e", [20], True, "End-to-end measurement; rebuttal",
+claim("E-relay-latency", "e2e", [20], True, "End-to-end measurement",
       "Oblivious HTTP adds to tap-to-verified, unshaped link, relay on the same machine", "ms",
       lambda: e2e("unshaped", "relay", "tapToVerified_ms") - e2e("unshaped", "direct", "tapToVerified_ms"), le(200))
 claim("E-after-interaction", "e2e", [20], True, "End-to-end measurement",
       f"Left after a {INTERACTION_S} s interaction at 10 Mbit/s, 100 ms, through the relay", "s",
-      lambda: e2e("rebuttal", "relay", "after_interaction_ms") / 1000, approx(3.5, 0.1))
+      lambda: e2e("constrained", "relay", "after_interaction_ms") / 1000, approx(3.5, 0.1))
 
 SOURCES = {
     "pir": "`scripts/plots/data/system-*.csv`, `database-maintenance.csv` ← `results/server/`",

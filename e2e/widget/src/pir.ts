@@ -1,7 +1,7 @@
 /**
  * Private key and Merkle-path retrieval (keyword PIR + TreePIR, see pir/). Drives the wasm client
  * in a module worker and talks to the PIR service directly; the server never learns which
- * credential is about to prove. Returns the same shape as the /v1/pubkeys directory lookup.
+ * credential is about to prove.
  *
  * The client's public parameters (~7 MB at height 20) are the slow part of the exchange, so
  * `upload()` sends them on their own (`/v1/pir/params`) as soon as the visitor touches the widget;

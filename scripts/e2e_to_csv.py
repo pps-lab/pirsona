@@ -4,7 +4,7 @@
 Inputs, written by e2e/scripts/bench.js:
   e2e/results/<device>/h<height>-<profile>-<transport>.json
       one series of presence checks on one device (e.g. laptop-chrome, iphone17pro-safari), at
-      one tree height (20 ... 28), over one link profile (unshaped, rebuttal = 10 Mbit/s and
+      one tree height (20 ... 28), over one link profile (unshaped, constrained = 10 Mbit/s and
       100 ms), sent directly or through the Oblivious HTTP relay
   e2e/results/<profile>-<transport>.json
       earlier series at height 20 on the laptop, with the combined proof after both PIR rounds
@@ -283,7 +283,7 @@ def main() -> None:
     p.add_argument("--out", type=Path, default=ROOT / "scripts" / "plots" / "data")
     p.add_argument("--interaction-ms", type=float, default=INTERACTION_MS,
                    help="authenticator interaction the preparation overlaps (default: %(default)s, Whalen et al.'s mean)")
-    p.add_argument("--figure-profile", default="rebuttal", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
+    p.add_argument("--figure-profile", default="constrained", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
     p.add_argument("--figure-device", default="iphone17pro-safari",
                    help="device of e2e-constrained.csv (default: %(default)s; laptop-chrome if it has no series)")
     p.add_argument("--figure-height", type=int, default=None, help="height of e2e-constrained.csv (default: the largest with both transports)")

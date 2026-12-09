@@ -5,7 +5,7 @@
 //   app server       server.js                         http://localhost:3400
 //   OHTTP relay      scripts/dev-ohttp-relay.js        http://localhost:3401
 //
-// The app server stores credentials in ./local.db (SQLite), pushes them to the PIR service, and
+// The app server keeps the credentials (credentials.json), pushes them to the PIR service, and
 // accepts the benchmark's software key (ALLOW_UNATTESTED_REGISTRATION=1). The gateway key and the
 // relay secret are random per start. Then open http://localhost:3400/bench/e2e, or run
 // scripts/bench.js, which starts this itself.
@@ -127,7 +127,6 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
       OHTTP_SEED: crypto.randomBytes(32).toString('hex'),
       OHTTP_RELAY_SECRET: relaySecret,
       OHTTP_RELAY_URL: relayUrl || localRelay,
-      METRICS_TOKEN: process.env.METRICS_TOKEN || 'local',
     });
     if (!relayUrl) {
       run('relay', process.execPath, ['scripts/dev-ohttp-relay.js', '--port', String(relayPort), '--gateway', `http://127.0.0.1:${port}/ohttp/gateway`],

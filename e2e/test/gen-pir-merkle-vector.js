@@ -1,6 +1,6 @@
-// Generates pir/core/tests/vectors/merkle.json: a small depth-20 tree built by merkle.js with
+// Generates ../tests/vectors/merkle.json (the repository root's tests): a small depth-20 tree built by merkle.js with
 // explicit leaf indices (holes and a non-P-256 slot included), its zero hashes, root and one
-// inclusion proof. The Rust PIR tree (pir/core/src/merkle.rs) must reproduce it bit for bit.
+// inclusion proof. The Rust PIR tree (../src/merkle.rs) must reproduce it bit for bit.
 //   node test/gen-pir-merkle-vector.js
 // Needs `npm run build:vega` (vega/pkg/node) for the Poseidon implementation.
 const fs = require('fs');
@@ -44,7 +44,7 @@ const hex = b => '0x' + Buffer.from(b).toString('hex');
     root: tree.root,
     proof: { index: proofIndex, pathElements: proof.pathElements, pathIndices: proof.pathIndices },
   };
-  const dest = path.join(__dirname, '..', 'pir', 'core', 'tests', 'vectors', 'merkle.json');
+  const dest = path.join(__dirname, '..', '..', 'tests', 'vectors', 'merkle.json');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(out, null, 2) + '\n');
   console.log(`wrote ${dest} root=${tree.root}`);

@@ -8,7 +8,7 @@
 //   [--direct-at 28]            heights that also get a direct series (the direct-vs-relay figure);
 //                               default the largest height, "none" for none
 //   [--series 20:relay,28:direct]   instead of the two above: exactly these series, in this order
-//   [--profile rebuttal] [--runs 10] [--pause-ms 5000] [--cooldown-s 30] [--suite-port 3399]
+//   [--profile constrained] [--runs 10] [--pause-ms 5000] [--cooldown-s 30] [--suite-port 3399]
 //   [--skip-existing]           leave out the series that already have a results file
 //   and bench.js's other options (--authenticator, --prover-threads, …), passed on to every series.
 //
@@ -39,7 +39,7 @@ const external = flag('external');
 const device = option(argv, 'device', external ? null : 'laptop-chrome');
 if (!device) throw new Error('--external needs --device NAME (e.g. iphone17pro-safari)');
 const publicHost = option(argv, 'public-host', null);
-const profile = option(argv, 'profile', 'rebuttal');
+const profile = option(argv, 'profile', 'constrained');
 const suitePort = Number(option(argv, 'suite-port', 3399));
 const cooldownMs = Number(option(argv, 'cooldown-s', 30)) * 1000;
 

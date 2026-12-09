@@ -190,6 +190,33 @@ impl CuckooTable {
     self.synthetic = Some(Synthetic { seed, bits: vec![0; words], count: 0 });
   }
 
+  /// The same entries in a table of another shape (rescaling to a new tree height): every
+  /// entry, real and synthetic, is hashed into the new table in leaf order.
+  pub fn rehashed(&self, params: CuckooParams) -> Result<CuckooTable, PirError> {
+    let mut out = CuckooTable::new(params);
+    let mut leaves: Vec<u32> = self.real.keys().copied().collect();
+    leaves.sort_unstable();
+    for leaf in leaves {
+      if leaf >> params.height != 0 {
+        return Err(PirError::IndexOutOfRange(leaf));
+      }
+      out.real.insert(leaf, self.real[&leaf]);
+      out.insert_handle(leaf, None)?;
+    }
+    if let Some(s) = &self.synthetic {
+      out.enable_synthetic(s.seed);
+      for (w, &word) in s.bits.iter().enumerate() {
+        let mut bits = word;
+        while bits != 0 {
+          let leaf = (w * 64) as u32 + bits.trailing_zeros();
+          bits &= bits - 1;
+          out.insert_synthetic(leaf, None)?;
+        }
+      }
+    }
+    Ok(out)
+  }
+
   fn find(&self, digest: &Digest) -> Option<(usize, u32, usize)> {
     for table in 0..self.params.num_tables as usize {
       let bucket = cuckoo_hash(table as u32, digest, self.params.table_size);

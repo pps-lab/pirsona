@@ -1,25 +1,30 @@
-//! Benchmarks each phase of the full protocol.
+//! Benchmarks each phase of one presence check's retrieval: the client's Spiral key generation,
+//! then the keyword-PIR round (credential id to leaf index and public key) and the TreePIR round
+//! (leaf index to Merkle path), each split into the client's query, the server's evaluation and
+//! the client's decoding. The database is a full tree of 2^height credentials: one with a real
+//! P-256 key, which the check retrieves, and a synthetic fill for the rest.
+//!
+//! The server side is timed as the service runs it, from request bytes to response bytes. The
+//! keyword round carries the client's public parameters and includes deserializing them; the
+//! TreePIR round reuses them.
 
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
+use p256::ecdsa::SigningKey;
 use zk_passkeys::client::Client;
-use zk_passkeys::server::Server;
-use zk_passkeys::spiral_db_utils::{get_spiral_kpir_params};
+use zk_passkeys::config::PirConfig;
+use zk_passkeys::database::{Entry, PirDatabase, SyntheticFill};
+use zk_passkeys::merkle::{DenseMerkleTree, leaf_hash};
+use zk_passkeys::{synthetic, wire};
 
-const TEST_HEIGHT_RANGE: [usize; 5] = [20, 22, 24, 26, 28];
+const TEST_HEIGHT_RANGE: [u8; 5] = [20, 22, 24, 26, 28];
 
 /// Heights to benchmark. Defaults to `TEST_HEIGHT_RANGE`; override with e.g.
 /// `PIR_BENCH_HEIGHTS="24 26"`.
-fn bench_heights() -> Vec<usize> {
+fn bench_heights() -> Vec<u8> {
     match std::env::var("PIR_BENCH_HEIGHTS") {
         Ok(spec) => {
-            let heights: Vec<usize> = spec
-                .split_whitespace()
-                .filter_map(|h| h.trim().parse().ok())
-                .collect();
-            assert!(
-                !heights.is_empty(),
-                "BENCH_HEIGHTS was set to {spec:?} but parsed to no heights"
-            );
+            let heights: Vec<u8> = spec.split_whitespace().filter_map(|h| h.trim().parse().ok()).collect();
+            assert!(!heights.is_empty(), "PIR_BENCH_HEIGHTS was set to {spec:?} but parsed to no heights");
             heights
         }
         Err(_) => TEST_HEIGHT_RANGE.to_vec(),
@@ -30,74 +35,82 @@ fn end_to_end_protocol(c: &mut Criterion) {
     let cores = rayon::current_num_threads();
 
     for height in bench_heights() {
-        let mut server = Server::random_db(1 << height);
-        let desired_item = server.get_random_element();
+        let cfg = PirConfig::for_height(height).expect("no parameters for this height");
+
+        // The credential the check retrieves, at a random leaf of an otherwise synthetic tree.
+        let key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap().verifying_key().to_encoded_point(false);
+        let (x, y): ([u8; 32], [u8; 32]) = (key.x().unwrap()[..].try_into().unwrap(), key.y().unwrap()[..].try_into().unwrap());
+        let leaf = fastrand::u32(..cfg.leaves());
+        let cred_id = b"the credential the benchmark retrieves".to_vec();
+        let wanted = Entry { leaf_index: leaf, credential_id: cred_id.clone(), key: Some((x, y)) };
+        let fill = SyntheticFill { target: cfg.leaves() as u64, seed: synthetic::DEFAULT_SEED };
+        let db = PirDatabase::from_entries_with_fill(cfg, [wanted], Some(fill)).unwrap();
+        assert_eq!(db.leaf_count(), cfg.leaves() as usize);
+
         let mut group = c.benchmark_group(format!("full_protocol_h_{height}_c_{cores}"));
 
-        let spiral_params = get_spiral_kpir_params(height);
         group.bench_function("pub_param_generation", |b| {
-            b.iter(|| Client::init(&spiral_params, height));
+            b.iter(|| Client::new(height).unwrap());
         });
 
         group.bench_function("kpir_query_generation", |b| {
-            b.iter_batched(|| {
-                Client::init(&spiral_params, height)
-            },
-            |mut client| client.make_kpir_query(black_box(desired_item.cred_id().clone())),
-            BatchSize::LargeInput)
+            b.iter_batched(
+                || Client::new(height).unwrap(),
+                |mut client| client.lookup_request(black_box(&cred_id), true),
+                BatchSize::LargeInput,
+            )
         });
 
         // Reuse one query for server evaluation so query generation is not timed again.
-        let mut client = Client::init(&spiral_params, height);
-        let kpir_query = client.make_kpir_query(desired_item.cred_id().clone());
-        group.bench_function("kpir_server_evaluation", |b| {
-            b.iter(|| black_box(server.process_keyword_pir_request(black_box(&kpir_query))))
-        });
+        let mut client = Client::new(height).unwrap();
+        let kpir_query = client.lookup_request(&cred_id, true);
+        let evaluate_kpir = |request: &[u8]| {
+            let request = wire::decode_lookup_request(cfg, request).unwrap();
+            let pub_params = db.deserialize_pub_params(request.pub_params.as_ref().unwrap());
+            wire::encode_lookup_response(height, &db.lookup(&pub_params, &request), cfg.cuckoo.entry_bytes())
+        };
+        group.bench_function("kpir_server_evaluation", |b| b.iter(|| black_box(evaluate_kpir(black_box(&kpir_query)))));
 
-        // Reuse the server output for response processing. Criterion performs the
-        // clone in its untimed setup closure because processing consumes a response.
-        let kpir_response = server.process_keyword_pir_request(&kpir_query);
+        let kpir_response = evaluate_kpir(&kpir_query);
         group.bench_function("kpir_response_processing", |b| {
-            b.iter_batched(
-                || kpir_response.clone(),
-                |response| black_box(client.process_kpir_response(response)),
-                BatchSize::LargeInput,
-            )
+            b.iter(|| black_box(client.finish_lookup(black_box(&kpir_response)).unwrap()))
         });
 
-        // In the real 
-        let candidates = client.process_kpir_response(kpir_response);
-        let (leaf_idx, public_key) = candidates
+        // The real client picks its candidate by verifying the passkey signature; here the key
+        // is known.
+        let candidates = client.finish_lookup(&kpir_response).unwrap();
+        let found = candidates
             .into_iter()
-            .find(|(leaf_idx, public_key)| {
-                *leaf_idx == desired_item.leaf_idx() && public_key == desired_item.p_key()
-            })
-            .expect("KPIR response did not contain the requested credential");
+            .find(|c| c.leaf == leaf && (c.x, c.y) == (x, y))
+            .expect("the keyword round did not return the requested credential");
 
         group.bench_function("treepir_query_generation", |b| {
-            b.iter(|| client.make_treepir_query(black_box(leaf_idx)))
+            b.iter(|| client.path_request(black_box(found.leaf), false).unwrap())
         });
 
-        let treepir_query = client.make_treepir_query(leaf_idx);
+        // The service keeps a client's public parameters from the keyword round to this one.
+        let pub_params = {
+            let request = wire::decode_lookup_request(cfg, &kpir_query).unwrap();
+            db.deserialize_pub_params(request.pub_params.as_ref().unwrap())
+        };
+        let treepir_query = client.path_request(found.leaf, false).unwrap();
+        let evaluate_treepir = |request: &[u8]| {
+            let request = wire::decode_path_request(cfg, request).unwrap();
+            wire::encode_path_response(height, &db.path(&pub_params, &request))
+        };
         group.bench_function("treepir_server_evaluation", |b| {
-            // NOTE: should always use the version without "no_remove" in production
-            // Storing public parameters indefinitely is a waste of space and 
-            b.iter(|| 
-                unsafe{server.process_tree_pir_request_no_remove(black_box(&treepir_query))}
-            )
+            b.iter(|| black_box(evaluate_treepir(black_box(&treepir_query))))
         });
 
-        let treepir_response = server.process_tree_pir_request(&treepir_query);
+        let treepir_response = evaluate_treepir(&treepir_query);
         group.bench_function("treepir_response_processing", |b| {
-            b.iter_batched(
-                || treepir_response.clone(),
-                |response| client.process_treepir_response(response),
-                BatchSize::LargeInput,
-            )
+            b.iter(|| black_box(client.finish_path(black_box(&treepir_response)).unwrap()))
         });
 
-        let merkle_path = client.process_treepir_response(treepir_response);
-        assert!(server.valid_tree_path(&merkle_path, &public_key, leaf_idx));
+        let path = client.finish_path(&treepir_response).unwrap();
+        let leaf_hash = leaf_hash(&x, &y).unwrap();
+        assert_eq!(path.root, db.root());
+        assert_eq!(DenseMerkleTree::root_from_path(height, leaf, &leaf_hash, &path.elements), db.root());
         group.finish();
     }
 }

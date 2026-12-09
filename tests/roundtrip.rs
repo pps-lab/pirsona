@@ -2,12 +2,12 @@
 //! rounds through the wire codec, and check the path against the root with Poseidon; then the
 //! same with a synthetic fill.
 
-use pop_pir::client::Client;
-use pop_pir::config::{PirConfig, TEST_HEIGHT, TEST_HEIGHT_N2};
-use pop_pir::database::SyntheticFill;
-use pop_pir::database::{Entry, PirDatabase};
-use pop_pir::merkle::{DenseMerkleTree, leaf_hash};
-use pop_pir::wire;
+use zk_passkeys::client::Client;
+use zk_passkeys::config::{PirConfig, TEST_HEIGHT, TEST_HEIGHT_N2};
+use zk_passkeys::database::SyntheticFill;
+use zk_passkeys::database::{Entry, PirDatabase};
+use zk_passkeys::merkle::{DenseMerkleTree, leaf_hash};
+use zk_passkeys::wire;
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 
 struct Cred {
@@ -167,8 +167,8 @@ fn synthetic_fill() {
     let part = PirDatabase::from_entries_with_fill(cfg, entries.clone(), Some(SyntheticFill { target: 100, seed })).unwrap();
     assert_eq!(part.leaf_count(), 100);
     assert_eq!(part.synthetic_count(), 80);
-    assert_eq!(part.tree().leaf(n - 80), pop_pir::synthetic::leaf_hash(seed, n - 80));
-    assert_eq!(part.tree().leaf(n - 81), pop_pir::merkle::EMPTY_LEAF);
+    assert_eq!(part.tree().leaf(n - 80), zk_passkeys::synthetic::leaf_hash(seed, n - 80));
+    assert_eq!(part.tree().leaf(n - 81), zk_passkeys::merkle::EMPTY_LEAF);
     check_synthetic_path(cfg, &part, seed, n - 1);
   }
 }
@@ -180,7 +180,7 @@ fn check_synthetic_path(cfg: &'static PirConfig, db: &PirDatabase, seed: u64, le
   let pp = db.deserialize_pub_params(pr.pub_params.as_ref().unwrap());
   let path = client.finish_path(&wire::encode_path_response(cfg.height, &db.path(&pp, &pr))).unwrap();
   assert_eq!(path.root, db.root());
-  let lh = pop_pir::synthetic::leaf_hash(seed, leaf);
+  let lh = zk_passkeys::synthetic::leaf_hash(seed, leaf);
   assert_eq!(DenseMerkleTree::root_from_path(cfg.height, leaf, &lh, &path.elements), db.root(), "synthetic leaf {leaf}");
 }
 
@@ -193,4 +193,47 @@ fn rejects_out_of_range_and_wrong_height() {
   let mut client = Client::new(cfg.height).unwrap();
   assert!(client.path_request(cfg.leaves(), false).is_err());
   assert!(client.finish_lookup(&[]).is_err());
+}
+
+/// Rescaling: a database grown from height 10 to 11 to 12 (the last step also changes Spiral's
+/// n from 1 to 2) serves every credential at its old leaf index, and its tree and real root are
+/// the ones a database built at the new height from the same entries has.
+#[test]
+fn grow_matches_a_fresh_build() {
+  let creds: Vec<Cred> = (0..40).map(cred).collect();
+  let entries = || creds.iter().enumerate().map(|(i, c)| entry(i as u32 * 7, c));
+  let seed = 11;
+  for fill in [None, Some(SyntheticFill { target: 600, seed })] {
+    let mut db = PirDatabase::from_entries_with_fill(PirConfig::for_height(TEST_HEIGHT).unwrap(), entries(), fill).unwrap();
+    let (leaves, synthetic) = (db.leaf_count(), db.synthetic_count());
+    for height in [11, TEST_HEIGHT_N2] {
+      let epoch = db.epoch();
+      db.grow().unwrap();
+      let cfg = PirConfig::for_height(height).unwrap();
+      assert_eq!(db.cfg().height, height);
+      assert_eq!(db.epoch(), epoch + 1);
+      assert_eq!((db.leaf_count(), db.synthetic_count()), (leaves, synthetic));
+      let old_leaves = 1u32 << TEST_HEIGHT;
+      let expected = DenseMerkleTree::from_leaf_fn(height, |l| {
+        if l % 7 == 0 && l / 7 < 40 {
+          leaf_hash(&creds[(l / 7) as usize].x, &creds[(l / 7) as usize].y).unwrap()
+        } else if fill.is_some() && l < old_leaves && l >= old_leaves - synthetic as u32 {
+          zk_passkeys::synthetic::leaf_hash(seed, l)
+        } else {
+          zk_passkeys::merkle::EMPTY_LEAF
+        }
+      });
+      assert_eq!(db.root(), expected.root(), "height {height}");
+      assert_eq!(db.real_root(), PirDatabase::from_entries(cfg, entries()).unwrap().root(), "height {height}");
+      for i in [0usize, 13, 39] {
+        assert_eq!(retrieve(cfg, &db, &creds[i], i as u32 * 7), db.root());
+      }
+      // Still a working database: updates land in the rebuilt sub-databases.
+      let extra = cred(1000 + height as u32);
+      db.upsert(entry(old_leaves + 3, &extra)).unwrap();
+      assert_eq!(retrieve(cfg, &db, &extra, old_leaves + 3), db.root());
+      assert!(db.remove(old_leaves + 3).unwrap());
+      assert_eq!(db.root(), expected.root());
+    }
+  }
 }

@@ -1,17 +1,15 @@
 import { startRegistration, startAuthentication } from '@simplewebauthn/browser';
-import QRCode from 'qrcode';
 import type { ProofStrategy, WebAuthnCredential } from './proof/types';
 import type { PirConfig, PirRetriever } from './pir';
-import { FlowMetrics, clientContext, resourceTimings, fromEpoch } from './metrics';
+import { FlowMetrics, resourceTimings, fromEpoch } from './metrics';
 import { installRelayFetch, type RelayTiming } from './core/ohttp';
 import { loadMockPasskey, mockAuthenticate } from './auth/mock-passkey';
 
 // Parse URL parameters
 const params = new URLSearchParams(window.location.search);
 const relayed = params.get('ohttp') === '1';
-// The session the page created (in the query, or in the fragment for a popup).
-let sessionId = params.get('session') || new URLSearchParams(location.hash.slice(1)).get('session');
-const mode = params.get('mode') || 'iframe';
+// The session the page created.
+const sessionId = params.get('session');
 const theme = params.get('theme') || 'light';
 const action = params.get('action') || '';
 
@@ -26,14 +24,12 @@ const benchNum = (name: string) => Math.max(0, Number(params.get(name)) || 0);
 // a fresh URL) instead of taking them from the HTTP cache.
 const workerSuffix = params.get('coldWasm') === '1' ? `?cold=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : '';
 
-// The benchmark's own record of every relayed call, metrics uploads included (bench-e2e.ts).
+// The benchmark's own record of every relayed call (bench-e2e.ts).
 const relayLog: RelayTiming[] = [];
-// The SDK sets this wherever a relay is available (see relayMode in core/session.ts).
 if (relayed) {
   installRelayFetch((timing) => {
     const path = timing.path.replace(/^\/widget\/[0-9a-f]{32}(?=\/|$)/, '/widget/:id');
     if (bench) relayLog.push({ ...timing, path });
-    if (path.endsWith('/metrics')) return; // Its own row would only keep the next flush busy.
     const { uploadMs, waitMs, downloadMs, bytesUp, bytesDown } = timing;
     metrics.mark('relay_request', {
       duration: uploadMs + waitMs + downloadMs,
@@ -46,23 +42,10 @@ if (relayed) {
 
 let baseUrl = '/widget/' + sessionId;
 let parentOrigin: string | null = null;
-// Latency instrumentation (metrics.ts): user steps, transfers and compute stages, posted to the
-// server per session. Flows: verify, register, handoff (QR to a phone), appclip (iOS).
-const metrics = new FlowMetrics({
-  source: 'web-widget',
-  sessionId,
-  context: clientContext({
-    mode, theme, prover: 'vega', inIframe: window.self !== window.top,
-    // Benchmark rows are tagged so they can be told apart from real visitors.
-    ...(bench || mockPasskey ? { bench, mockPasskey: Boolean(mockPasskey), promptMs: benchNum('promptMs'), thinkMs: benchNum('thinkMs'), coldWasm: Boolean(workerSuffix) } : {}),
-  }),
-});
+// Latency instrumentation (metrics.ts): user steps, transfers and compute stages of this page.
+const metrics = new FlowMetrics();
 let proverTimingsRecorded = false;
 let currentState = 'checkbox';
-let pollingInterval: ReturnType<typeof setInterval> | null = null;
-let pollTick: (() => void) | null = null;
-// The host page shows a large copy of the handoff QR outside the iframe while this is true.
-let hostQrShown = false;
 let proof: any = null;
 let passkeysSupported: boolean | null = null;
 let proofStrategy: ProofStrategy | null = null;
@@ -70,8 +53,7 @@ let stateBeforeError = 'form';
 // A passkey ceremony is in flight. A second click would start another WebAuthn request, which
 // aborts the first one and surfaces as "No passkey used" — so both buttons are off until it ends.
 let passkeyBusy = false;
-// Private retrieval of our key + Merkle path (see pir.ts); null when the server has no PIR service,
-// in which case the whole key directory is downloaded instead (fetchPubKey).
+// Private retrieval of our key + Merkle path (see pir.ts).
 let pirConfig: PirConfig | null = null;
 // The credential tree's height (from /config), for the prover's accumulator circuit.
 let treeDepth = 20;
@@ -92,32 +74,6 @@ let checkboxClicked = false;
 // (and stays inside Safari's user-activation window). One use only: the server keeps one challenge per
 // session, and /register/start replaces it.
 let verifyOptions: Promise<any> | null = null;
-
-// --- App Clip (iOS) ---
-// When the server has an App Clip configured and we're in iOS Safari, ticking the checkbox opens the
-// clip instead of showing passkeys. The clip authenticates THIS widget session (we're already on the
-// phone, so no handoff session is needed) — the invocation URL just carries our own id, and we poll
-// our own status. An iframe can't show the App Clip card itself, so the URL is opened as a new tab.
-let appClipEnabled = false;
-// Opened on the sibling app host (appClip.appLinkOrigin) when the server has one: iOS only opens an
-// installed app for a universal link to a different domain than the page's. Without the app, that
-// host redirects to our own /mobile, which shows the App Clip card.
-let appClipUrl = `${location.origin}/mobile?sessionId=${sessionId}`;
-
-// App Clip cards only render in Safari / SFSafariViewController; other iOS browsers and in-app
-// WKWebViews get passkeys.
-function isIOSSafari(): boolean {
-  const ua = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(ua)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPadOS masquerades as a Mac
-  return ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
-}
-
-// A session started with appClipRedirect: false (config.mobileWebPage) opens /mobile_demo the same way:
-// the phone page without the redirect to the App Clip link (banner and card stay).
-let mobileWebPage = false;
-
-const useAppClip = () => (appClipEnabled || mobileWebPage) && isIOSSafari();
 
 // --- ZK proof strategy (lazy-loaded) ---
 const PROVER = 'vega';
@@ -140,8 +96,7 @@ function getProofStrategy(): Promise<ProofStrategy> {
 }
 
 // Start of a stage reported after the fact, for mark(): from a worker's wall-clock start, or a page
-// performance.now() value. A worker from before these fields (cached) has none: the row is then
-// flagged so the dashboard leaves it off the timeline instead of placing it at the wrong time.
+// performance.now() value. A worker that reports none gets its row flagged.
 function placed(start: number | undefined, epoch = true): { start?: number } {
   return typeof start === 'number' && Number.isFinite(start) ? { start: epoch ? fromEpoch(start) : start } : {};
 }
@@ -183,42 +138,6 @@ function base64urlToBytes(b64url: string): Uint8Array {
   return bytes;
 }
 
-// --- Public key lookup ---
-// Downloads the whole key directory and picks our own entry locally, so the server can't tell
-// which credential is about to prove. A stand-in for PIR (cheaper than PIR up to ~2^16 keys).
-// The inclusion path is read straight from the served tree levels; no hashing happens here.
-interface KeyDirectory {
-  root: string;
-  depth: number;
-  zeros: string[];
-  keys: [string, string | null, string | null][];
-  levels: string[][];
-}
-
-async function fetchPubKey(credentialId: string) {
-  const res = await metrics.timeFetch('http', '/v1/pubkeys');
-  if (!res.ok) throw new Error('Could not load the key directory');
-  const dir: KeyDirectory = await res.json();
-  const index = dir.keys.findIndex(k => k && k[0] === credentialId);
-  if (index < 0) throw new Error('Public key not found');
-  const [, x, y] = dir.keys[index];
-  if (!x || !y) throw new Error('Not a P-256 key');
-
-  const merklePath: string[] = [];
-  const merklePathIndices: number[] = [];
-  for (let i = 0, idx = index; i < dir.depth; i++, idx >>= 1) {
-    merklePath.push(dir.levels[i][idx ^ 1] ?? dir.zeros[i]);
-    merklePathIndices.push(idx & 1);
-  }
-  return {
-    pubKeyX: base64urlToBytes(x),
-    pubKeyY: base64urlToBytes(y),
-    merkleRoot: dir.root,
-    merklePath,
-    merklePathIndices,
-  };
-}
-
 // --- Private key lookup (PIR) ---
 // Each presence check gets a fresh client (fresh Spiral keys), so two checks cannot be linked.
 function getPir(): Promise<PirRetriever> {
@@ -240,7 +159,7 @@ function getPir(): Promise<PirRetriever> {
 // the passkey has signed, round 1 only carries the queries. Once per retriever; a check that
 // discards the retriever (fresh keys) starts over on the next click.
 function startPirUpload(reason: string) {
-  if (!pirConfig || pirUploadStarted || useAppClip()) return;
+  if (!pirConfig || pirUploadStarted) return;
   pirUploadStarted = true;
   metrics.mark('pir_upload_start', { meta: { reason } });
   getPir().then(pir => pir.upload()).catch(() => {});
@@ -254,50 +173,39 @@ function bindPirUpload(el: Element | null) {
   for (const type of PIR_UPLOAD_EVENTS) el.addEventListener(type, () => startPirUpload(type), { passive: true });
 }
 
-// Key + path for the credential that just signed: through the PIR service when configured, else the
-// directory. The assertion signature picks our key among the (rare) fingerprint collisions.
+// Key + path for the credential that just signed, from the PIR service. The assertion signature
+// picks our key among the (rare) fingerprint collisions.
 async function fetchKeyData(
   credential: { id: string; response: { authenticatorData: string; clientDataJSON: string; signature: string } },
   onKey?: (key: { pubKeyX: Uint8Array; pubKeyY: Uint8Array }) => void,
 ) {
-  if (pirConfig) {
-    const pir = await getPir();
-    const endPir = metrics.span('pir_retrieve');
-    try {
-      const authData = base64urlToBytes(credential.response.authenticatorData);
-      const clientDataJSON = base64urlToBytes(credential.response.clientDataJSON);
-      const clientDataHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataJSON.buffer as ArrayBuffer));
-      const signedMessage = new Uint8Array(authData.length + clientDataHash.length);
-      signedMessage.set(authData);
-      signedMessage.set(clientDataHash, authData.length);
-      const keyData = await pir.retrieve(
-        { credentialId: base64urlToBytes(credential.id), signedMessage, signature: base64urlToBytes(credential.response.signature) },
-        status => setProgress(0.15, status),
-        onKey,
-      );
-      recordPirTimings(pir);
-      endPir({ ok: true, bytesUp: pir.timings.uploadBytes, meta: { candidates: pir.timings.candidates ?? null } });
-      return keyData;
-    } catch (e: any) {
-      // A key registered seconds ago may not have reached the service yet; the directory has it.
-      console.warn('[pirsona] PIR retrieval failed, falling back to the key directory:', e);
-      recordPirTimings(pir);
-      endPir({ ok: false, bytesUp: pir.timings.uploadBytes, meta: { error: String(e && e.message || e).slice(0, 200) } });
-    } finally {
-      pir.dispose();
-      pirRetriever = null;
-      pirRetrieverPromise = null;
-      pirUploadStarted = false;
-    }
-  }
-  const endDir = metrics.span('directory_lookup');
+  if (!pirConfig) throw new Error('This server has no PIR service');
+  const pir = await getPir();
+  const endPir = metrics.span('pir_retrieve');
   try {
-    const keyData = await fetchPubKey(credential.id);
-    endDir({ ok: true });
+    const authData = base64urlToBytes(credential.response.authenticatorData);
+    const clientDataJSON = base64urlToBytes(credential.response.clientDataJSON);
+    const clientDataHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataJSON.buffer as ArrayBuffer));
+    const signedMessage = new Uint8Array(authData.length + clientDataHash.length);
+    signedMessage.set(authData);
+    signedMessage.set(clientDataHash, authData.length);
+    const keyData = await pir.retrieve(
+      { credentialId: base64urlToBytes(credential.id), signedMessage, signature: base64urlToBytes(credential.response.signature) },
+      status => setProgress(0.15, status),
+      onKey,
+    );
+    recordPirTimings(pir);
+    endPir({ ok: true, bytesUp: pir.timings.uploadBytes, meta: { candidates: pir.timings.candidates ?? null } });
     return keyData;
   } catch (e: any) {
-    endDir({ ok: false, meta: { error: String(e && e.message || e).slice(0, 200) } });
+    recordPirTimings(pir);
+    endPir({ ok: false, bytesUp: pir.timings.uploadBytes, meta: { error: String(e && e.message || e).slice(0, 200) } });
     throw e;
+  } finally {
+    pir.dispose();
+    pirRetriever = null;
+    pirRetrieverPromise = null;
+    pirUploadStarted = false;
   }
 }
 
@@ -347,24 +255,9 @@ function announce(text: string) {
   if (el) el.textContent = text;
 }
 
-// --- Browser capability detection ---
-function canCreateInIframe() {
-  if (window.self === window.top) return true;
-  const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-  if (isSafari) return false;
-  const doc = document as any;
-  if (doc.permissionsPolicy && doc.permissionsPolicy.allowsFeature) {
-    return doc.permissionsPolicy.allowsFeature('publickey-credentials-create');
-  }
-  if (doc.featurePolicy && doc.featurePolicy.allowsFeature) {
-    return doc.featurePolicy.allowsFeature('publickey-credentials-create');
-  }
-  return true;
-}
-
 // --- postMessage helpers ---
 function postToParent(type: string, data: any) {
-  const target = mode === 'popup' ? window.opener : window.parent;
+  const target = window.parent;
   if (!target || !parentOrigin) return;
   target.postMessage({ type, data }, parentOrigin);
 }
@@ -384,10 +277,6 @@ function setState(state: string) {
   const el = document.querySelector('.state-' + state);
   if (el) el.classList.add('active');
   (document.querySelector('.widget-container') as HTMLElement).dataset.state = state;
-  if (state !== 'handoff' && hostQrShown) {
-    hostQrShown = false;
-    postToParent('pirsona:qr', { image: null });
-  }
   const title = el?.querySelector('.t, .s');
   if (title) announce(title.textContent || '');
   requestAnimationFrame(sendResize);
@@ -421,11 +310,6 @@ function clearError() {
   if (errorText) errorText.textContent = '';
 }
 
-function stopPolling() {
-  if (pollingInterval) { clearInterval(pollingInterval); pollingInterval = null; }
-  pollTick = null;
-}
-
 // --- Passkey support detection ---
 function supportsPasskeys(): Promise<boolean> {
   try {
@@ -442,19 +326,9 @@ function supportsPasskeys(): Promise<boolean> {
 
 function applyPasskeySupport(supported: boolean) {
   if (supported) return;
-  const signInBtn = document.querySelector('.sign-in-btn') as HTMLElement | null;
-  const createBtn = document.querySelector('.create-passkey-btn') as HTMLElement | null;
-  const phoneLink = document.querySelector('.use-phone-link') as HTMLElement | null;
   const title = document.querySelector('.widget-title') as HTMLElement | null;
-  if (signInBtn) signInBtn.style.display = 'none';
-  if (createBtn) createBtn.style.display = 'none';
-  if (title) title.textContent = useAppClip() && !mobileWebPage ? 'Verify in the Pirsona app' : 'Verify on your phone';
-  if (phoneLink) {
-    phoneLink.className = 'wbtn use-phone-link';
-    phoneLink.parentElement?.classList.add('is-single');
-    const label = phoneLink.querySelector('.phone-label');
-    if (label) label.textContent = useAppClip() && !mobileWebPage ? 'Open the Pirsona app' : 'Use your phone';
-  }
+  if (title) title.textContent = 'No passkey support in this browser';
+  document.querySelectorAll<HTMLElement>('.sign-in-btn, .create-passkey-btn').forEach(btn => { btn.style.display = 'none'; });
 }
 
 // Every route into the passkey form goes through here: detect platform-authenticator support once,
@@ -527,10 +401,6 @@ function handleSuccess(proofData: any) {
   proof = proofData;
   showVerified();
   postToParent('pirsona:verified', { proof });
-
-  if (mode === 'popup' && window.opener) {
-    setTimeout(() => { window.close(); }, 1500);
-  }
 }
 
 // --- WebAuthn handlers ---
@@ -568,7 +438,7 @@ function handleVerify() {
     const endPrompt = metrics.span('passkey_prompt');
     return authenticate(options).catch(err => {
       endPrompt({ ok: false, meta: { error: String(err && err.name || err).slice(0, 80) } });
-      showError('No passkey used', 'form', 'Create one, or use your phone.');
+      showError('No passkey used', 'form', 'Create one first.');
       metrics.end(false, { stage: 'passkey_prompt' });
       return null;
     }).then(credential => {
@@ -578,7 +448,7 @@ function handleVerify() {
       setProgress(0.1, 'Fetching your key');
       setState('loading');
 
-      // Our public key and Merkle path, retrieved privately when the server has a PIR service.
+      // Our public key and Merkle path, retrieved privately.
       // The proof is split: the signature half needs only the key, so it starts as soon as round 1
       // has it and runs while round 2 fetches the Merkle path; the accumulator half follows the path.
       const base = {
@@ -604,7 +474,7 @@ function handleVerify() {
         signatureHalf.catch(() => {});
       };
       return fetchKeyData(credential, startSignature).then(async (keyData) => {
-        // The directory fallback (or a key only round 2 confirmed) starts it here.
+        // A key only round 2 confirmed starts it here.
         startSignature({ pubKeyX: keyData.pubKeyX, pubKeyY: keyData.pubKeyY });
         setProgress(0.45, 'Generating your proof');
         const proofStart = performance.now();
@@ -671,14 +541,7 @@ function handleVerify() {
 function handleCreatePasskey() {
   if (passkeyBusy) return;
   clearError();
-  metrics.begin('register', 'create_click', { meta: { popup: !canCreateInIframe() } });
-
-  if (!canCreateInIframe()) {
-    postToParent('pirsona:need-popup', { sessionId });
-    metrics.mark('popup_requested');
-    metrics.flush();
-    return;
-  }
+  metrics.begin('register', 'create_click');
 
   setPasskeyBusy(true);
   verifyOptions = null; // register/start replaces the session's challenge
@@ -730,178 +593,38 @@ function handleCreatePasskey() {
   .finally(() => setPasskeyBusy(false));
 }
 
-// Subline for a passkey the server refused to add to the set (see registrationPolicyRejection).
+// Subline for a passkey the server refused to add to the set.
 const KEY_POLICY_HINTS: Record<string, string> = {
   no_attestation: 'Use a hardware-backed key.',
-  untrusted_attestation: 'Use a hardware-backed key.',
-  backup_eligible: 'Use a device-bound key.',
 };
-
-// --- Handoff: another device (QR) or the App Clip (iOS) completes a session while we poll it ---
-
-// Poll a session until it carries a proof. 'authenticated' is enough — the proof is on the session;
-// 'completed' is only the finishing page's UI acknowledgement (/done), which native clients may skip.
-function watchSession(id: string) {
-  stopPolling();
-  let polls = 0;
-  pollTick = () => {
-    polls++;
-    fetch('/widget/' + id + '/status')
-    .then(res => res.ok ? res.json() : null)
-    .then(data => {
-      if (!data || currentState !== 'handoff') return;
-
-      if (data.status === 'authenticated' || data.status === 'completed') {
-        stopPolling();
-        const p = data.proof || {};
-        const remoteProof = {
-          expiresAt: p.expiresAt || Math.floor(Date.now() / 1000) + 3600,
-        };
-
-        // The proof was generated on the other device — no "Masking identity" here.
-        handleSuccess(remoteProof);
-        metrics.end(true, { polls, remote: id === sessionId ? 'appclip' : 'phone' });
-      } else if (data.status === 'expired') {
-        stopPolling();
-        showError('Session expired. Please try again.', 'form');
-        metrics.end(false, { polls, error: 'expired' });
-      }
-    })
-    .catch(() => {});
-  };
-  pollingInterval = setInterval(pollTick, 2000);
-  pollTick();
-}
-
-// iOS pauses timers in background tabs; poll right away when the user comes back from the clip.
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && pollTick) pollTick();
-});
-
-// QR: "Open the camera, or use a passkey". App Clip: "Open again · Use a passkey".
-function setHandoffMode(mode: 'qr' | 'app', label: string) {
-  const el = document.querySelector('.state-handoff')!;
-  el.classList.toggle('mode-qr', mode === 'qr');
-  el.classList.toggle('mode-app', mode === 'app');
-  const labelEl = document.querySelector('.handoff-label');
-  if (labelEl) labelEl.textContent = label;
-  const sub = document.querySelector('.handoff-sublabel');
-  if (!sub) return;
-  const passkey = document.createElement('a');
-  passkey.addEventListener('click', e => { e.preventDefault(); stopPolling(); showForm(); });
-  if (mode === 'qr') {
-    passkey.textContent = 'use a passkey';
-    sub.replaceChildren('Open the camera, or ', passkey);
-  } else {
-    const open = document.createElement('a');
-    open.textContent = 'Open again';
-    open.href = appClipUrl;
-    open.target = '_blank';
-    open.rel = 'noopener';
-    passkey.textContent = 'Use a passkey';
-    sub.replaceChildren(open, ' \u00b7 ', passkey);
-  }
-}
-
-// Must be the first thing that runs on the tap: Safari drops any window.open that happens after an
-// await. Returns false when the popup was blocked — the handoff row's link is then the tap target.
-function openAppClipTab(): boolean {
-  return window.open(appClipUrl, '_blank') !== null;
-}
-
-// App Clip opened (or blocked) — wait here while it authenticates our own session.
-function startAppClipHandoff(opened: boolean) {
-  clearError();
-  metrics.begin('appclip', 'appclip_open', { ok: opened });
-  if (mobileWebPage) setHandoffMode('app', opened ? 'Continue in the new tab' : 'Open the verification page');
-  else setHandoffMode('app', opened ? 'Continue in the App Clip' : 'Open the App Clip');
-  setState('handoff');
-  watchSession(sessionId!);
-}
-
-// Desktop: mint a handoff session for the phone, show it as a QR, and poll it.
-function startQRHandoff() {
-  clearError();
-  metrics.begin('handoff', 'phone_click');
-
-  metrics.timeFetch('http', baseUrl + '/mobile-session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  })
-  .then(res => {
-    if (!res.ok) throw new Error('Failed to create mobile session');
-    return res.json();
-  })
-  .then(session => {
-    setHandoffMode('qr', 'Scan with your phone');
-    setState('handoff');
-    metrics.mark('qr_shown');
-
-    const canvas = document.querySelector('.qr-canvas') as HTMLCanvasElement | null;
-    if (canvas) {
-      // Dark on light with a quiet zone: inverted codes are refused by some phone cameras.
-      QRCode.toCanvas(canvas, session.url, { width: 120, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1a1816', light: '#ffffff' } });
-    }
-    // The row is too small to scan comfortably, so the host page draws a large copy outside the frame
-    // (widget/src/auth/iframe.ts). Hosts on an older SDK ignore the message and keep the small one.
-    QRCode.toDataURL(session.url, { width: 440, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#1a1816', light: '#ffffff' } })
-      .then(image => {
-        if (currentState !== 'handoff') return;
-        hostQrShown = true;
-        postToParent('pirsona:qr', { image });
-      })
-      .catch(() => {});
-
-    watchSession(session.sessionId);
-  })
-  .catch(error => {
-    showError(error.message || 'Failed to create mobile session', 'form');
-    metrics.end(false, { error: String(error && error.message || error).slice(0, 200) });
-  });
-}
 
 // --- Checkbox click ---
 function handleCheckboxClick() {
   if (checkboxClicked) return;
   checkboxClicked = true;
-  // The tap that starts the widget (to the passkey screen, or the App Clip / phone handoff), at the
-  // moment it happens, even while the session is still loading: where the dashboard's end-to-end
-  // view starts its clock. checkbox_click below keeps its old timing (after the session is known).
-  metrics.mark('first_click', { meta: { ready: isReady, appClip: useAppClip() } });
+  // The tap that starts the widget, at the moment it happens, even while the session is still
+  // loading. checkbox_click below is recorded once the session is known.
+  metrics.mark('first_click', { meta: { ready: isReady } });
   const check = document.querySelector('.checkbox-hit')!;
   check.classList.add('is-checked');
   check.setAttribute('aria-checked', 'true');
 
   if (!isReady) {
     // Clicked while the first request is still out: tick now, continue once the session is known.
-    // (An App Clip tab can then no longer open by itself; the handoff row's link takes over.)
     check.classList.add('is-pending');
     const clickedAt = performance.now();
     ready.then(() => {
       check.classList.remove('is-pending');
       if (currentState !== 'checkbox') return; // e.g. the session came back already verified
       startPirUpload('early_click');
-      metrics.mark('checkbox_click', { meta: { appClip: useAppClip(), earlyMs: Math.round(performance.now() - clickedAt) } });
-      if (useAppClip()) startAppClipHandoff(false);
-      else showForm();
+      metrics.mark('checkbox_click', { meta: { earlyMs: Math.round(performance.now() - clickedAt) } });
+      showForm();
     });
     return;
   }
 
-  // The visitor's first action; how long after the widget was ready they took it.
-  metrics.mark('checkbox_click', { meta: { appClip: useAppClip() } });
-
-  if (useAppClip()) {
-    startAppClipHandoff(openAppClipTab());
-    return;
-  }
+  metrics.mark('checkbox_click');
   showForm();
-}
-
-// The phone button: on iOS it means "hand off to the app", elsewhere "show a QR for my phone".
-function handlePhoneClick() {
-  if (useAppClip()) startAppClipHandoff(openAppClipTab());
-  else startQRHandoff();
 }
 
 // --- Event binding ---
@@ -923,9 +646,6 @@ function bindEvents() {
   const createBtn = document.querySelector('.create-passkey-btn');
   if (createBtn) createBtn.addEventListener('click', handleCreatePasskey);
 
-  const phoneLink = document.querySelector('.use-phone-link');
-  if (phoneLink) phoneLink.addEventListener('click', handlePhoneClick);
-
   const infoBtn = document.querySelector('.widget-info-btn');
   if (infoBtn) infoBtn.addEventListener('click', () => {
     setState('info');
@@ -939,21 +659,6 @@ function bindEvents() {
   const errorClose = document.querySelector('.error-close');
   if (errorClose) errorClose.addEventListener('click', dismissError);
 }
-
-// --- Listen for messages from parent ---
-window.addEventListener('message', e => {
-  if (!parentOrigin || e.origin !== parentOrigin) return;
-  const msg = e.data || {};
-
-  if (msg.type === 'pirsona:popup-result' && msg.data && msg.data.proof) {
-    proof = msg.data.proof;
-    showVerified();
-    metrics.end(true, { via: 'popup' });
-  } else if (msg.type === 'pirsona:popup-error') {
-    showError((msg.data && msg.data.error) || 'Popup verification failed');
-    metrics.end(false, { via: 'popup' });
-  }
-});
 
 // --- ResizeObserver ---
 const observer = new ResizeObserver(() => { sendResize(); });
@@ -1002,10 +707,8 @@ function benchResources(): Record<string, unknown>[] {
   return rows;
 }
 
-// Sent after the flow's result: the last metrics upload and /done are still on their way then.
+// Sent after the flow's result: /done is still on its way then.
 async function sendBenchTransfers() {
-  await new Promise(resolve => setTimeout(resolve, 0)); // end() starts its flush after onEnd
-  await metrics.idle();
   const deadline = performance.now() + 5000;
   for (let seen = -1; seen !== relayLog.length && performance.now() < deadline;) {
     seen = relayLog.length;
@@ -1045,7 +748,6 @@ async function init() {
   bindEvents();
   detectPasskeySupport();
   if (theme === 'auto') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-  if (mode === 'popup') document.body.classList.add('is-popup');
 
   if (!sessionId) {
     showFatal('Missing session ID');
@@ -1067,10 +769,6 @@ async function init() {
   })
   .then(config => {
     parentOrigin = config.origin;
-    appClipEnabled = Boolean(config.appClip);
-    mobileWebPage = Boolean(config.mobileWebPage);
-    appClipUrl = `${config.apiOrigin || location.origin}/${mobileWebPage ? 'mobile_demo' : 'mobile'}?sessionId=${sessionId}`;
-    if (config.appClip?.appLinkOrigin && !mobileWebPage) appClipUrl = `${config.appClip.appLinkOrigin}/mobile?sessionId=${sessionId}`;
     // Relay mode: same-origin paths, so PIR goes through the relay like every other API call.
     if (config.treeDepth) treeDepth = config.treeDepth;
     pirConfig = config.pir && config.pir.url ? { url: relayed ? '' : config.pir.url, height: config.pir.height } : null;
@@ -1079,7 +777,6 @@ async function init() {
     markReady();
 
     if (config.proof) {
-      // The visitor came back from the app on a new page, with this session in the URL.
       handleSuccess(config.proof);
     } else if (action === 'create') {
       setState('form');
@@ -1091,8 +788,7 @@ async function init() {
     const container = document.querySelector('.widget-container') as HTMLElement;
     postToParent('pirsona:ready', { height: container.offsetHeight });
     if (bench && !config.proof) runBench();
-    metrics.mark('widget_ready', { duration: metrics.now(), meta: { returned: Boolean(config.proof), appClip: appClipEnabled, pir: Boolean(pirConfig) } });
-    metrics.flush();
+    metrics.mark('widget_ready', { duration: metrics.now(), meta: { returned: Boolean(config.proof), pir: Boolean(pirConfig) } });
   })
   .catch(() => {
     showFatal('Session expired');

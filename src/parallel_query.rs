@@ -1,9 +1,8 @@
-//! Note: vibecoded file
 //! A drop-in replacement for `spiral_rs::server::process_query` that parallelises
 //! *inside* a single sub-database query.
 //!
 //! Upstream `process_query` parallelises only over `params.instances`, which is 1
-//! for every parameter set in `spiral_db_utils`. The `n*n` trial loop, the
+//! for every parameter set in `config`. The `n*n` trial loop, the
 //! first-dimension multiply and the folding tree all run sequentially, so one
 //! sub-database query never uses more than one core. Since KPIR and TreePIR fan
 //! out over only 11 and `height` sub-databases respectively, request latency on a
@@ -251,7 +250,7 @@ pub fn process_query(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spiral_db_utils::{get_spiral_kpir_params, get_spiral_treepir_params};
+    use crate::config::PirConfig;
     use spiral_rs::client::Client as SpiralClient;
     use spiral_rs::server::process_query as upstream_process_query;
 
@@ -297,9 +296,8 @@ mod tests {
     /// 26 and above allocate multiple GB per sub-database.
     #[test]
     fn equivalent_to_upstream() {
-        for height in [20, 21, 22, 23, 24] {
-            assert_matches_upstream(&get_spiral_treepir_params(height));
-            assert_matches_upstream(&get_spiral_kpir_params(height));
+        for height in [10, 12, 20, 21, 22, 23, 24] {
+            assert_matches_upstream(&PirConfig::for_height(height).unwrap().spiral);
         }
     }
 
@@ -308,6 +306,6 @@ mod tests {
     #[test]
     #[ignore = "allocates 2.1 GB; run with --ignored"]
     fn equivalent_to_upstream_large() {
-        assert_matches_upstream(&get_spiral_treepir_params(26));
+        assert_matches_upstream(&PirConfig::for_height(26).unwrap().spiral);
     }
 }

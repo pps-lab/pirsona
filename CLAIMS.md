@@ -39,23 +39,23 @@ Sources per part:
 
 | Id | Claim | Where in the paper | Expected | In the artifact | Kind | Part |
 |---|---|---|---|---|---|---|
-| L-20 | Latency of a presence check at 2^20 credentials | §Evaluation, End-to-End Latency; latency figure | 1.0 s | 0.9579 s | timing | pir |
-| L-22 | Latency of a presence check at 2^22 credentials | §Evaluation, End-to-End Latency; latency figure | 1.1 s | 1.138 s | timing | pir |
-| L-24 | Latency of a presence check at 2^24 credentials | §Evaluation, End-to-End Latency; latency figure | 1.5 s | 1.534 s | timing | pir |
-| L-26 | Latency of a presence check at 2^26 credentials | §Evaluation, End-to-End Latency; latency figure | 2.4 s | 2.36 s | timing | pir |
-| L-28 | Latency of a presence check at 2^28 credentials | §Evaluation, End-to-End Latency; latency figure | 4.2 s | 4.168 s | timing | pir |
-| L-below-2s | Latency stays below two seconds up to 2^24 credentials | §Evaluation, End-to-End Latency | ≤ 2 s | 1.534 s | timing | pir |
+| L-20 | Latency of a presence check at 2^20 credentials | §Evaluation, End-to-End Latency; latency figure | 1.0 s | 0.9678 s | timing | pir |
+| L-22 | Latency of a presence check at 2^22 credentials | §Evaluation, End-to-End Latency; latency figure | 1.1 s | 1.077 s | timing | pir |
+| L-24 | Latency of a presence check at 2^24 credentials | §Evaluation, End-to-End Latency; latency figure | 1.5 s | 1.364 s | timing | pir |
+| L-26 | Latency of a presence check at 2^26 credentials | §Evaluation, End-to-End Latency; latency figure | 2.4 s | 1.999 s | timing | pir |
+| L-28 | Latency of a presence check at 2^28 credentials | §Evaluation, End-to-End Latency; latency figure | 4.2 s | 4.277 s | timing | pir |
+| L-below-2s | Latency stays below two seconds up to 2^24 credentials | §Evaluation, End-to-End Latency | ≤ 2 s | 1.364 s | timing | pir |
 | L-sig-hidden | From 2^22 on, the signature proof finishes before the Merkle-path PIR | §Evaluation, End-to-End Latency | holds | yes | exact | pir |
-| K-20 | Latency at 2^20 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 7.5 s | 7.499 s | timing | pir |
-| K-22 | Latency at 2^22 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 8.6 s | 8.641 s | timing | pir |
-| K-24 | Latency at 2^24 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 9.2 s | 9.18 s | timing | pir |
-| K-26 | Latency at 2^26 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 10.6 s | 10.57 s | timing | pir |
-| K-28 | Latency at 2^28 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 12.6 s | 12.64 s | timing | pir |
+| K-20 | Latency at 2^20 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 7.5 s | 9.188 s | timing | pir |
+| K-22 | Latency at 2^22 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 8.6 s | 8.58 s | timing | pir |
+| K-24 | Latency at 2^24 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 9.2 s | 9.01 s | timing | pir |
+| K-26 | Latency at 2^26 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 10.6 s | 10.21 s | timing | pir |
+| K-28 | Latency at 2^28 credentials on 10 Mbit/s, 100 ms, Oblivious HTTP, iPhone proofs | §Evaluation, End-to-End Latency; latency figure on the link | 12.6 s | 12.75 s | timing | pir |
 | K-sig-hidden | The phone's signature proof finishes before the Merkle-path PIR round | §Evaluation, End-to-End Latency; latency figure on the link | holds | yes | exact | pir |
-| K-link-model | Link model (bytes over the link plus one round trip) against the transfers measured through the relay at 2^20 | §Evaluation, End-to-End Latency; latency figure on the link | ≤ 5 % | 3.765 % | timing | derived |
-| K-with-interaction-20 | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^20 | §Evaluation, End-to-End Latency; interaction timeline | 12.3 s | 12.33 s | timing | derived |
-| K-with-interaction | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^28 | §Evaluation, End-to-End Latency | 16.2 s | 16.22 s | timing | derived |
-| K-vs-captcha | On the link, faster than an hCaptcha (24.5 s) at 2^28 | §Evaluation, End-to-End Latency | 34 % | 33.8 % | timing | derived |
+| K-link-model | Link model (bytes over the link plus one round trip) against the transfers measured through the relay at 2^20 | §Evaluation, End-to-End Latency; latency figure on the link | ≤ 5 % | 4.373 % | timing | derived |
+| K-with-interaction-20 | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^20 | §Evaluation, End-to-End Latency; interaction timeline | 12.3 s | 13.33 s | timing | derived |
+| K-with-interaction | On the link, interaction (10.6 s) overlapping the parameter upload, then the check, at 2^28 | §Evaluation, End-to-End Latency | 16.2 s | 16.32 s | timing | derived |
+| K-vs-captcha | On the link, faster than an hCaptcha (24.5 s) at 2^28 | §Evaluation, End-to-End Latency | 34 % | 33.4 % | timing | derived |
 | N-params-20 | Spiral public parameters at 2^20 | Table: network costs | 6.8 MB | 6.8 MB | exact | pir |
 | N-total-20 | Total communication at 2^20 | Table: network costs | 7.7 MB | 7.699 MB | exact | pir |
 | N-params-22 | Spiral public parameters at 2^22 | Table: network costs | 7.8 MB | 7.8 MB | exact | pir |
@@ -97,20 +97,20 @@ Sources per part:
 | P-verify | Verifying both proofs, slowest height | §Evaluation, Proof Generation | ≤ 45 ms | 42.7 ms | timing | vega |
 | P-size | Both proofs together, largest | §Evaluation, Proof Generation; Table: zk | 154 KB | 154 KB | exact | vega |
 | X-network | Network time at 2^28 on 80 Mbit/s with 3 round trips of 50 ms | §Evaluation, End-to-End Latency | 1.1 s | 1.139 s | exact | derived |
-| X-under-16s | Interaction (10.6 s) + latency + network at 2^28 | §Evaluation, End-to-End Latency | ≤ 16 s | 15.91 s | timing | derived |
-| X-vs-captcha | Faster than an hCaptcha (24.5 s) at 2^28 | §Evaluation, End-to-End Latency | 35 % | 35.07 % | timing | derived |
-| X-cost-24 | Server cost per request at 2^24 ($18/h, one request at a time) | §Evaluation, End-to-End Latency | ≤ 1 cent | 0.7671 cent | timing | derived |
-| X-cost-28 | Server cost per request at 2^28 | §Evaluation, End-to-End Latency | 2 cent | 2.084 cent | timing | derived |
+| X-under-16s | Interaction (10.6 s) + latency + network at 2^28 | §Evaluation, End-to-End Latency | ≤ 16 s | 16.02 s | timing | derived |
+| X-vs-captcha | Faster than an hCaptcha (24.5 s) at 2^28 | §Evaluation, End-to-End Latency | 35 % | 34.63 % | timing | derived |
+| X-cost-24 | Server cost per request at 2^24 ($18/h, one request at a time) | §Evaluation, End-to-End Latency | ≤ 1 cent | 0.682 cent | timing | derived |
+| X-cost-28 | Server cost per request at 2^28 | §Evaluation, End-to-End Latency | 2 cent | 2.138 cent | timing | derived |
 | E-verified-unshaped-direct | All presence checks verify (unshaped link, direct) | End-to-end measurement | holds | yes | exact | e2e |
-| E-verified-rebuttal-direct | All presence checks verify (rebuttal link, direct) | End-to-end measurement | holds | yes | exact | e2e |
-| E-upload-direct | Parameter upload at 10 Mbit/s, 100 ms (direct) | End-to-end measurement; rebuttal | 5.5 ± 5% s | 5.513 s | timing | e2e |
-| E-round1-direct | Keyword-PIR round at 10 Mbit/s, 100 ms (direct) | End-to-end measurement; rebuttal | 0.7 ± 10% s | 0.694 s | timing | e2e |
-| E-round2-direct | Merkle-path PIR round at 10 Mbit/s, 100 ms (direct) | End-to-end measurement; rebuttal | 1.1 ± 10% s | 1.143 s | timing | e2e |
+| E-verified-constrained-direct | All presence checks verify (constrained link, direct) | End-to-end measurement | holds | yes | exact | e2e |
+| E-upload-direct | Parameter upload at 10 Mbit/s, 100 ms (direct) | End-to-end measurement | 5.5 ± 5% s | 5.769 s | timing | e2e |
+| E-round1-direct | Keyword-PIR round at 10 Mbit/s, 100 ms (direct) | End-to-end measurement | 0.7 ± 10% s | 0.8195 s | timing | e2e |
+| E-round2-direct | Merkle-path PIR round at 10 Mbit/s, 100 ms (direct) | End-to-end measurement | 1.1 ± 10% s | 1.3 s | timing | e2e |
 | E-verified-unshaped-relay | All presence checks verify (unshaped link, Oblivious HTTP relay) | End-to-end measurement | holds | yes | exact | e2e |
-| E-verified-rebuttal-relay | All presence checks verify (rebuttal link, Oblivious HTTP relay) | End-to-end measurement | holds | yes | exact | e2e |
-| E-upload-relay | Parameter upload at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement; rebuttal | 5.5 ± 5% s | 5.579 s | timing | e2e |
-| E-round1-relay | Keyword-PIR round at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement; rebuttal | 0.7 ± 10% s | 0.693 s | timing | e2e |
-| E-round2-relay | Merkle-path PIR round at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement; rebuttal | 1.1 ± 10% s | 1.125 s | timing | e2e |
-| E-relay-bytes | Oblivious HTTP adds to the bytes sent | End-to-end measurement; rebuttal | ≤ 1 % | 0.1025 % | exact | e2e |
-| E-relay-latency | Oblivious HTTP adds to tap-to-verified, unshaped link, relay on the same machine | End-to-end measurement; rebuttal | ≤ 200 ms | 73 ms | timing | e2e |
-| E-after-interaction | Left after a 10.6 s interaction at 10 Mbit/s, 100 ms, through the relay | End-to-end measurement | 3.5 ± 10% s | 3.524 s | timing | e2e |
+| E-verified-constrained-relay | All presence checks verify (constrained link, Oblivious HTTP relay) | End-to-end measurement | holds | yes | exact | e2e |
+| E-upload-relay | Parameter upload at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement | 5.5 ± 5% s | 5.573 s | timing | e2e |
+| E-round1-relay | Keyword-PIR round at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement | 0.7 ± 10% s | 0.7065 s | timing | e2e |
+| E-round2-relay | Merkle-path PIR round at 10 Mbit/s, 100 ms (Oblivious HTTP relay) | End-to-end measurement | 1.1 ± 10% s | 1.202 s | timing | e2e |
+| E-relay-bytes | Oblivious HTTP adds to the bytes sent | End-to-end measurement | ≤ 1 % | 0.1036 % | exact | e2e |
+| E-relay-latency | Oblivious HTTP adds to tap-to-verified, unshaped link, relay on the same machine | End-to-end measurement | ≤ 200 ms | 86.6 ms | timing | e2e |
+| E-after-interaction | Left after a 10.6 s interaction at 10 Mbit/s, 100 ms, through the relay | End-to-end measurement | 3.5 ± 10% s | 2.731 s | timing | e2e |

@@ -1,29 +1,28 @@
-# End-to-end deployment and benchmark
+# End to end: the complete system and its benchmark
 
 A complete presence check as a visitor's browser runs it: the widget signs a fresh challenge,
 retrieves its public key and Merkle witness in two PIR rounds, proves in the browser, and the
-server verifies the proof. This folder holds the deployment the end-to-end, constrained-link and
-Oblivious HTTP measurements were taken with, cut down to what a presence check needs, and a
-runner that repeats those measurements on one machine.
+server verifies the proof. This folder holds everything a presence check needs, and a runner that
+repeats the end-to-end, constrained-link and Oblivious HTTP measurements on one machine.
 
 | | |
 |---|---|
-| `server.js` | The app server: sessions, challenges, proof verification, the credential Merkle tree. |
-| `pir/` | The PIR service (Rust): keyword PIR, then TreePIR, on Spiral. `pir/README.md` describes the protocol and how it differs from the research prototype in `../src`. |
-| `widget/` | The browser client (TypeScript): the widget and the benchmark page. |
-| `public/` | `bench-e2e.html` (the benchmark page), `widget.html` (the iframe it loads) and the two workers. |
+| `server.js` | The app server (Node.js): sessions, challenges, registration, proof verification, the credential Merkle tree. |
+| `credentials.js` | The registered credentials, in memory and saved to `credentials.json`. |
+| `pir/` | The PIR service (Rust): keyword PIR, then TreePIR, on Spiral. See [The PIR service](#the-pir-service). |
+| `pir-sync.js` | Pushes credential changes from the app server to the PIR service. |
+| `widget/` | The browser client (TypeScript): the widget and the benchmark page. `widget/src/metrics.ts` records the time of every stage in the page; the benchmark reads its results from there. |
+| `public/` | `bench-e2e.html` (the benchmark page), `widget.html` (the iframe it loads) and the two workers (prover, PIR client). |
 | `ohttp.js`, `scripts/dev-ohttp-relay.js` | The Oblivious HTTP gateway (RFC 9458) and a local stand-in for the relay. |
-| `metrics*.js` | Latency instrumentation: each client and the server record every stage of a check. |
-| `scripts/run-local.js`, `scripts/bench.js` | Start everything locally; run the benchmark in headless Chrome. |
+| `scripts/run-local.js`, `scripts/bench.js`, `scripts/suite.js` | Start everything locally; run the benchmark in headless Chrome; run every series on a phone. |
 | `scripts/link-shaper.js` | The constrained link: a rate-limiting, delaying proxy in front of the services. |
 | `vega` | Link to the `../vega` submodule (prover and verifier). |
 
-The credential tree has height 20 (2^20 leaves) by default, as in the deployment; `--height` runs
-the whole deployment at 22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR
-service, app server and prover alike, see `pir/README.md`). The PIR service fills the tree with
-generated credentials up to 2^height leaves, so a check runs against a full credential set;
-`--no-fill` keeps only the registered ones. Memory of the PIR service: about 2 GB at 2^20, 6 at
-2^22, 20 at 2^24, 82 at 2^26 and 342 GiB at 2^28.
+The credential tree has height 20 (2^20 leaves) by default; `--height` runs the whole system at
+22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR service, app server and prover
+alike). The PIR service fills the tree with generated credentials up to 2^height leaves, so a
+check runs against a full credential set; `--no-fill` keeps only the registered ones. Memory of
+the PIR service: about 2 GB at 2^20, 6 at 2^22, 20 at 2^24, 82 at 2^26 and 342 GiB at 2^28.
 
 The proof is split, as in the paper: the signature half starts as soon as the first PIR round has
 returned the key, while the second round fetches the Merkle path, and the accumulator half
@@ -50,7 +49,7 @@ node scripts/bench.js --runs 10
 ```
 
 This starts the PIR service, the app server and the relay on local ports (3400, 8480, 3401), opens the benchmark
-page in headless Chrome, runs 10 presence checks and writes `results/unshaped-direct.json`: a
+page in headless Chrome, runs 10 presence checks and writes `results/laptop-chrome/h20-unshaped-direct.json`: a
 summary (median per stage) followed by every run with its stages, requests and downloads.
 
 Each run creates a session, loads a fresh widget, signs with a software P-256 key in place of the
@@ -71,16 +70,16 @@ client: the code chunk, its worker, the glue and the wasm (237 KB), alongside th
 `net_pir_client`) and counts it as data transfer in `e2e-constrained.csv`; the rest is the key
 generation.
 
-To watch it, start the deployment and open the page yourself:
+To watch it, start the system and open the page yourself:
 
 ```bash
 node scripts/run-local.js      # then http://localhost:3400/bench/e2e
 ```
 
-### With your own passkey or security key, on this machine
+### With your own passkey or security key
 
 `localhost` is a secure context, so a real authenticator works without HTTPS. Start the
-deployment at 2^20 (it fits a laptop) and open the page in Chrome or Safari:
+system at 2^20 (it fits a laptop) and open the page in Chrome or Safari:
 
 ```bash
 make local                     # in the repository root (builds e2e/ the first time); then http://localhost:3400/bench/e2e
@@ -92,11 +91,12 @@ Every run waits for you: tap *Use existing* in the widget and confirm with the s
 authenticator. The run's time then includes your own interaction, which the software key leaves
 out. The server asks for an attestation; an authenticator that gives none (synced passkeys such
 as iCloud Keychain or Google Password Manager send format "none") is stored anyway on this
-benchmark server, and the page says so: a deployment that requires hardware-backed keys would
-refuse it (code `no_attestation`). The registration's attestation format is kept in the results
+benchmark server, and the page says so: a server that requires hardware-backed keys would
+refuse it (code `no_attestation`). The registered credentials are kept in `credentials.json`, so
+the passkey still works after a restart; delete the file to start from an empty set. The registration's attestation format is kept in the results
 (`config.realKey`).
 
-### On a phone (HTTPS)
+### On a phone
 
 Safari on a phone needs HTTPS for WebCrypto and passkeys. On a machine the phone can reach (for
 2^26 and 2^28 a large instance: about 100 and 400 GB of memory), with ports 80 and 443 open and
@@ -111,13 +111,13 @@ caddy run --config Caddyfile.local          # in e2e/, in a second terminal
 (`make phone HOST=203-0-113-7.sslip.io` from the repository root runs the first line.) Then open
 `https://suite.203-0-113-7.sslip.io` on the phone and press **Start**. That is the only step on
 the phone: the suite runs every series the figures use, 2^20, 2^22, 2^24, 2^26 and 2^28 through
-the Oblivious HTTP relay on the constrained link (`rebuttal`), and 2^28 also direct, 10 runs
-each. For every series the server starts the deployment at that height (2^26 and 2^28 take a few
+the Oblivious HTTP relay on the constrained link (`constrained`), and 2^28 also direct, 10 runs
+each. For every series the server starts the system at that height (2^26 and 2^28 take a few
 minutes), the suite page opens the benchmark page, which runs the checks and sends its results
 back, and returns to the suite page. A 5 s pause between runs and a 30 s cooldown between series
 keep the phone from heat throttling (`--pause-ms`, `--cooldown-s`). The page asks the phone to
 keep its screen on; keep Safari in front and the phone on power, and set Auto-Lock to Never if
-the screen still turns off. The results land in `results/iphone17pro-safari/h<height>-rebuttal-
+the screen still turns off. The results land in `results/iphone17pro-safari/h<height>-constrained-
 <transport>.json` as each series ends; the suite page shows each series' median. Fewer heights:
 `--heights 20,22` (`SERIES=--heights\ 20,22` with make); exact series: `--series 28:relay,28:direct`;
 `--skip-existing` resumes after an interruption. `node scripts/suite.js --help` lists the rest.
@@ -127,13 +127,13 @@ One series by hand:
 
 ```bash
 node scripts/bench.js --external --device iphone17pro-safari --height 28 \
-  --profile rebuttal --transport relay --runs 10 --public-host 203-0-113-7.sslip.io
+  --profile constrained --transport relay --runs 10 --public-host 203-0-113-7.sslip.io
 ```
 
-`bench.js --external` starts the deployment, writes `Caddyfile.local` (HTTPS for the host,
+`bench.js --external` starts the system, writes `Caddyfile.local` (HTTPS for the host,
 `pir.` and `relay.` subdomains, in front of the shaped link) and prints the page's address. Open
 it on the phone: the runs start by themselves, and the page sends its results to the server,
-where `bench.js` writes them to `results/iphone17pro-safari/h28-rebuttal-relay.json`. Name the
+where `bench.js` writes them to `results/iphone17pro-safari/h28-constrained-relay.json`. Name the
 device with `--device` (model and browser). `--authenticator platform` uses the phone's own
 passkey instead of the software key (register it on the page first; every run then waits for
 your Face ID). The link profile shapes the server's side; the phone's own network adds its round
@@ -142,7 +142,7 @@ trip, so use a Wi-Fi network close to the server's region and keep it the same a
 ### Constrained link
 
 ```bash
-node scripts/bench.js --runs 10 --profile rebuttal     # 10 Mbit/s up and down, 100 ms round trip
+node scripts/bench.js --runs 10 --profile constrained     # 10 Mbit/s up and down, 100 ms round trip
 node scripts/bench.js --runs 10 --up 5 --down 20 --rtt 80
 ```
 
@@ -152,7 +152,7 @@ node scripts/bench.js --runs 10 --up 5 --down 20 --rtt 80
 | `paper` | 80 / 80 | 50 ms |
 | `fixed` | 50 / 50 | 50 ms |
 | `mobile` | 13.5 / 13.5 | 50 ms |
-| `rebuttal` | 10 / 10 | 100 ms |
+| `constrained` | 10 / 10 | 100 ms |
 | `slow` | 5 / 5 | 50 ms |
 
 The link is a shaping proxy between the browser and the three services
@@ -161,11 +161,11 @@ receives one downlink, each with a throughput cap, and half the round-trip time 
 direction. It needs no privileges and no second machine, and it works for any browser:
 
 ```bash
-node scripts/run-local.js --profile rebuttal     # then http://localhost:3400/bench/e2e
+node scripts/run-local.js --profile constrained     # then http://localhost:3400/bench/e2e
 ```
 
 The measurements reported for the 10 Mbit/s link were taken with Chrome's DevTools network
-throttling (Network panel, custom profile) against the unshaped deployment, which is the other
+throttling (Network panel, custom profile) against the unshaped system, which is the other
 way to constrain the link when opening the page by hand. The runner does not use it: driven
 through the DevTools protocol, Chrome 158 shapes downloads and small uploads correctly but stalls
 on uploads of several hundred kilobytes, and a presence check uploads 6.75 MB of PIR parameters.
@@ -176,7 +176,7 @@ On this link the proxy reproduces the reported request times: 5.5 s for the para
 
 ```bash
 node scripts/bench.js --runs 10 --transport relay
-node scripts/bench.js --runs 10 --transport relay --profile rebuttal
+node scripts/bench.js --runs 10 --transport relay --profile constrained
 ```
 
 With `--transport relay` the widget encrypts every request to the gateway's key (HPKE, Binary
@@ -195,13 +195,13 @@ must send in `X-Relay-Secret`.
 `bench.js` writes `results/<device>/h<height>-<profile>-<transport>.json`, by default with device
 `laptop-chrome`. Each file has the summary (median per stage, per request: time, the server's own
 time from Server-Timing, bytes), the configuration, and every run with its stages, requests and
-metric rows. `results/<profile>-<transport>.json` are earlier series at 2^20 on the laptop, with
+the widget's timing rows. `results/<profile>-<transport>.json` are earlier series at 2^20 on the laptop, with
 the whole proof after both PIR rounds; a series in the new layout supersedes them.
 
 ### All four configurations, the figure and the numbers for the text
 
 From the repository root, `scripts/run_all.sh --only e2e,tables,figures` builds, runs the
-unshaped and `rebuttal` profiles both direct and through the relay, and post-processes the
+unshaped and `constrained` profiles both direct and through the relay, and post-processes the
 results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
 
 | File | Content |
@@ -214,7 +214,7 @@ results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
 
 **User interaction.** The benchmark's software passkey answers at once, so a measured run does
 everything after the tap: it generates the Spiral parameters, uploads them, runs the two PIR
-rounds, proves and submits. The parameters do not depend on the query, so a deployment prepares
+rounds, proves and submits. The parameters do not depend on the query, so the widget prepares
 and uploads them while the user is busy with the authenticator. That overlap is added in
 post-processing, not measured: for an interaction of 10.6 s (the mean WebAuthn ceremony in
 Whalen et al., the paper's interaction time), the time left after the user confirms is
@@ -228,8 +228,8 @@ Every result file records where it was measured in `environment`: date, commit, 
 Node versions, operating system, CPU, cores and memory.
 
 **TODO: measure the phone series at every height, and the link series interleaved.** The
-deployment now runs at heights 20 to 28 with the split proof, and a measured series
-`results/iphone17pro-safari/h<H>-rebuttal-relay.json` replaces the model in the link latency
+system now runs at heights 20 to 28 with the split proof, and a measured series
+`results/iphone17pro-safari/h<H>-constrained-relay.json` replaces the model in the link latency
 figure at its height (`system-latency-link.csv`, column `source`). Still to do: the phone series
 at 20, 22 and 24 (a laptop-sized server), 26 and 28 (a large instance, about 100 and 400 GB of
 memory), each on the phone over HTTPS as above; and the direct and relayed series at 2^28 with
@@ -247,23 +247,118 @@ PIR endpoint on the PIR service's origin needs its own CORS preflight (one round
 parameters and both rounds; the relay has a single URL, preflighted with `/config` before the
 tap), and the proof submission opens a new connection after the upload.
 
-## Raw metrics
-
-Besides the page's own results, every client and the server record their stages in the app's
-database (`local.db`). `http://localhost:3400/metrics/local/export.ndjson` returns the rows and
-`…/demo.json?since=<ISO>&until=<ISO>` the verified runs of a time window. `node metrics-summary.js rows.ndjson` prints
-percentile tables per client, stage and route.
-
 ## Tests
 
 ```bash
-npm run test:ohttp && npm run test:bhttp && npm run test:metrics && npm run test:metrics-timeline
-(cd pir && cargo test --workspace --features pop-pir/server)
+npm run test:ohttp && npm run test:bhttp && npm run test:pir-sync && npm run test:vega
+(cd .. && cargo test --release)          # the protocol crate
+(cd pir && cargo test --release --workspace)
 PIR_E2E=1 npm run test:pir      # both PIR rounds and a proof against the real service
 ```
 
-## What is not here
+## The PIR service
 
-The deployment also served a phone handoff, an iOS App Clip client and Android hardware
-attestation. Those clients and their server routes are not part of this artifact; the widget
-still contains the code paths that offer them, which the benchmark never takes.
+The retrieval protocol has one implementation, the crate in the repository root (`../src`): the
+client, the database with insertion, removal and rescaling, and the query answering. The paper's
+PIR and database numbers come from its in-process benchmarks (`../benches`). `pir/` holds what a
+browser needs to talk to it: the same two rounds over HTTP, and the client compiled to
+WebAssembly.
+
+```
+../src       zk-passkeys   the protocol: client and, with the `server` feature (default), the database
+pir/server/  pir-server    HTTP service: the public PIR rounds and an internal sync API for the app server
+pir/wasm/    pop-pir-wasm  wasm-pack build of the client for the widget
+```
+
+Keyword PIR (a cuckoo table of credential id → leaf index and compressed key, 11 Spiral
+sub-databases) is followed by TreePIR (one Spiral sub-database per tree level, ancestral
+colouring), on crates.io `spiral-rs 0.2.0`. The Merkle hash is Vega's Poseidon over the P-256
+base field, so the path the client retrieves is the one the proof uses; the cuckoo hash is
+SipHash-1-3 over SHA-256 of the credential id. Every height has one Spiral parameter set for both
+rounds, so a client's public parameters serve both, and a cuckoo shape of 11 tables, 100 eviction
+attempts and no stash (`../src/config.rs`):
+
+| height | n | nu_1 | nu_2 | item bytes | hashes / item | cuckoo table × bucket | fingerprint bits | entry bits |
+|---|---|---|---|---|---|---|---|---|
+| 20 | 1 | 7 | 4 | 2048 | 64 | 2^11 × 55 | 20 | 297 |
+| 22 | 1 | 8 | 5 | 2048 | 64 | 2^13 × 54 | 20 | 299 |
+| 24 | 1 | 9 | 6 | 2048 | 64 | 2^15 × 54 | 20 | 301 |
+| 26 | 2 | 9 | 6 | 8192 | 256 | 2^15 × 213 | 24 | 307 |
+| 28 | 2 | 10 | 7 | 8192 | 256 | 2^17 × 212 | 24 | 309 |
+
+Heights 19, 21, 23, 25 and 27 have parameters too (a database is rescaled one level at a time);
+10, 11 and 12 are small sets for the tests.
+
+The service runs at one height (`PIR_HEIGHT`), which is also the depth of the tree in the proof
+circuit, so it inserts and removes credentials but does not rescale; rescaling
+(`PirDatabase::grow`) is measured by the `database` benchmark in the repository root.
+
+### Protocol
+
+Two rounds with binary bodies (`../src/wire.rs`), and one fresh client per presence check,
+so that checks cannot be linked:
+
+0. `POST /v1/pir/params` (204): a client id (32 random bytes) and the Spiral public parameters
+   (6.75 MB at height 20). The widget sends them on the visitor's first touch of the checkbox, so
+   the upload overlaps the passkey prompt.
+1. `POST /v1/pir/lookup`: the client id and 11 keyword queries (and the parameters, if they did
+   not go ahead; HTTP 410 if the service no longer has them) → 11 responses. The client keeps the
+   entries whose fingerprint matches and picks the one whose key verifies the assertion signature.
+2. `POST /v1/pir/path`: one TreePIR query per tree level → as many responses and the current
+   root. The service keeps the parameters between the rounds and drops them after round 2.
+
+`GET /v1/pir/info` returns `{ height, ready, root, realRoot, synthetic, leafCount, epoch, shape }`;
+`shape` lists the parameters and the size of every message.
+
+Message sizes in bytes:
+
+| height | query | public params | response | round 1 up (params inline) / down | round 2 up (no params) / down |
+|---|---|---|---|---|---|
+| 20 | 16,416 | 6,750,240 | 7,680 | 6,930,913 / 84,575 | 328,449 / 153,761 |
+| 22 | 16,416 | 7,798,816 | 7,680 | 7,979,489 / 84,575 | 361,289 / 169,129 |
+| 24 | 16,416 | 7,929,888 | 7,680 | 8,110,561 / 84,575 | 394,129 / 184,497 |
+| 26 | 16,416 | 8,126,496 | 20,480 | 8,307,169 / 225,375 | 426,969 / 532,665 |
+| 28 | 16,416 | 8,257,568 | 20,480 | 8,438,241 / 225,375 | 459,809 / 573,633 |
+
+The app server stays the source of truth for the credential set and pushes changes through the
+service's internal API (`pir-sync.js`, bearer `PIR_ADMIN_TOKEN`): `PUT /internal/snapshot`,
+`POST /internal/credentials`, `DELETE /internal/credentials/{leafIndex}`, `GET /internal/status`.
+A snapshot is refused if the root the service rebuilds differs from the app server's.
+
+### Memory
+
+| height | Spiral (11 + h sub-databases) | tree nodes | colouring | keyword plaintext | cuckoo handles | total |
+|---|---|---|---|---|---|---|
+| 20 | 31 × 32 MiB = 0.97 GiB | 64 MiB | 8 MiB | 44 MiB | 5 MiB | ~1.1 GiB |
+| 22 | 33 × 128 MiB = 4.1 GiB | 256 MiB | 32 MiB | 176 MiB | 19 MiB | ~4.6 GiB |
+| 24 | 35 × 512 MiB = 17.5 GiB | 1 GiB | 128 MiB | 704 MiB | 74 MiB | ~19.4 GiB |
+| 26 | 37 × 2 GiB = 74 GiB | 4 GiB | 512 MiB | 2.75 GiB | 293 MiB | ~82 GiB |
+| 28 | 39 × 8 GiB = 312 GiB | 16 GiB | 2 GiB | 11 GiB | 1.14 GiB | ~342 GiB |
+
+Building the database and answering queries add to this for a short time; the public parameters
+are cached per client (6.75 to 8.3 MB each).
+
+### Synthetic fill
+
+`PIR_SYNTHETIC_FILL=<count>|full` fills the tree to `count` occupied leaves (`full` = 2^height)
+with pseudo-random leaves derived from `PIR_SYNTHETIC_SEED` (`../src/synthetic.rs`): a
+random field element as the leaf hash and a matching keyword entry. `run-local.js` sets `full`
+unless `--no-fill` is given. Registered credentials keep their leaves and are found as usual;
+paths verify against the filled tree's root (`root` in `/v1/pir/info`), which the app server
+accepts next to its own.
+
+### Running it alone
+
+```bash
+(cd pir && cargo build --release -p pir-server)
+PIR_ADMIN_TOKEN=<16+ chars> PIR_HEIGHT=20 pir/target/release/pir-server
+```
+
+Environment: `PIR_HEIGHT` (20), `PIR_BIND` (`0.0.0.0:8080`), `PIR_ADMIN_TOKEN` (required),
+`PIR_THREADS` and `PIR_MAX_CONCURRENT_QUERIES` (cores), `PIR_QUEUE_TIMEOUT_MS` (10000),
+`PIR_PUBPARAMS_CACHE_MAX` (32), `PIR_PUBPARAMS_TTL_SECS` (600), `PIR_SYNTHETIC_FILL`,
+`PIR_SYNTHETIC_SEED`, `RUST_LOG`. `pir/.cargo/config.toml` turns on AVX2 and FMA for x86-64
+builds, which spiral-rs needs for its fast NTT. `../tests/heights.rs` (ignored by default)
+times a build, an insertion, a removal and both rounds in process at one height, from the
+repository root:
+`PIR_BENCH_HEIGHT=20 PIR_BENCH_FILL=full cargo test --release --test heights -- --ignored --nocapture`.

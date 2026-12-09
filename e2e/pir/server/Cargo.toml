@@ -14,7 +14,7 @@ name = "pir-server"
 path = "src/main.rs"
 
 [dependencies]
-pop-pir = { path = "../core", features = ["server"] }
+pop-pir = { package = "zk-passkeys", path = "../../..", features = ["server"] }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "io-util"] }
 tokio-util = { version = "0.7", features = ["io"] }

@@ -1,9 +1,7 @@
-// Presence-check server for the end-to-end benchmark (bench page at /bench/e2e).
+// Presence-check server of the end-to-end measurements (benchmark page at /bench/e2e).
 //
-// A cut of the deployment's server to what one presence check needs: sessions, the widget's
-// verify routes, the software-key registration the benchmark uses, the credential Merkle tree and
-// its sync to the PIR service, the Oblivious HTTP gateway and the latency metrics. Accounts, the
-// product pages, the phone handoff and the native-app routes are not part of this artifact.
+// What one presence check needs: sessions, the widget's registration and verify routes, the
+// credential Merkle tree and its sync to the PIR service, and the Oblivious HTTP gateway.
 const express = require('express');
 const { generateAuthenticationOptions, generateRegistrationOptions, verifyRegistrationResponse } = require('@simplewebauthn/server');
 const { decodeCredentialPublicKey, cose, isoBase64URL, isoCBOR } = require('@simplewebauthn/server/helpers');
@@ -16,9 +14,8 @@ const fs = require('fs');
 // each verify are CPU-bound, so they run in a worker thread (vega-verifier-worker.js); the main thread
 // only uses the wasm module for cheap calls (expectedPublicValues, and Poseidon in merkle.js).
 //
-// The client names its circuit in the `x-pirsona-circuit` header; this artifact has the one the
-// rebuttal measurements used (clientDataJSON must start with
-// {"type":"webauthn.get","challenge":"<challenge>", flags must have UP and UV).
+// The client names its circuit in the `x-pirsona-circuit` header. The statement: clientDataJSON
+// starts with {"type":"webauthn.get","challenge":"<challenge>", and the flags have UP and UV.
 // Version 3 is the same statement as a split proof (proofType zk-webauthn-split): a signature half,
 // which the client proves while the Merkle path is still on its way, and an accumulator half, joined
 // by a blinded link. That is the form the paper measures.
@@ -69,13 +66,6 @@ const app = express();
 // Behind a local HTTPS proxy (run-local.js --public-host: Caddy), take the scheme from it.
 if (process.env.TRUST_PROXY) app.set('trust proxy', 'loopback');
 
-
-// Latency instrumentation (metrics.js): times every widget / registry request and asset the widget
-// loads; the clients post their own timings to /widget/:id/metrics. Mounted before the body parsers,
-// so a request's time starts when its headers arrive, not once a slow upload has finished.
-const metrics = require('./metrics');
-app.use(metrics.requestTimer());
-
 // Oblivious HTTP gateway (ohttp.js): off unless configured. Before the parsers, so it reads raw bytes.
 app.use(require('./ohttp').router({ port: process.env.PORT || 3000 }));
 
@@ -125,9 +115,9 @@ app.get('/vega-mt/', (req, res) => res.type('text/javascript').sendFile(require(
 app.use('/vega-mt', express.static('vega/pkg/web-mt', { maxAge: '1d' }));
 // PIR browser client (wasm-pack --target web output of pir/wasm, built by `npm run build:pir`)
 app.use('/pir', express.static('pir/pkg/web', { maxAge: '1d' }));
-// Public URL of the PIR service (pir/): when set, clients fetch their own key and Merkle path from it
-// privately instead of downloading the whole /v1/pubkeys directory. Node pushes credential changes to
-// its internal API via pir-sync.js (PIR_INTERNAL_URL + PIR_ADMIN_TOKEN).
+// Public URL of the PIR service (pir/), from which clients fetch their own key and Merkle path
+// privately. This server pushes credential changes to its internal API via pir-sync.js
+// (PIR_INTERNAL_URL + PIR_ADMIN_TOKEN).
 const PIR_URL = process.env.PIR_URL || '';
 // End-to-end benchmark: N verifications in a row with a mock passkey (widget/src/bench-e2e.ts).
 app.get(['/', '/bench/e2e', '/bench-e2e.html'], (req, res) => {
@@ -136,8 +126,8 @@ app.get(['/', '/bench/e2e', '/bench-e2e.html'], (req, res) => {
 // The two workers the widget starts (prover and PIR client).
 app.get(['/pir-worker.js', '/vega-worker.js'], (req, res) => res.sendFile(req.path.slice(1), { root: 'public' }));
 
-// Persistent credential storage (SQLite in local.db, or PostgreSQL with DATABASE_URL)
-const db = require('./db');
+// The registered credentials (in memory, saved to credentials.json).
+const db = require('./credentials');
 const merkle = require('./merkle');
 const pirSync = require('./pir-sync');
 
@@ -153,25 +143,18 @@ setInterval(() => {
   }
 }, 2 * 60 * 1000);
 
-function createSession({ origin = '', returnUrl = null, parentId = null, webOnly = false }) {
+function createSession({ origin = '' }) {
   const id = crypto.randomBytes(16).toString('hex');
   const session = {
     id,
-    kind: parentId ? 'handoff' : 'widget',
     status: 'pending',
     createdAt: Date.now(),
     expiresAt: Date.now() + SESSION_TTL_MS,
     origin,
-    returnUrl,
-    parentId,
-    webOnly,
-    mobileSessionId: null,
-    visitorId: null,
     currentChallenge: null,
     proof: null,
   };
   sessions.set(id, session);
-  metrics.record({ sessionId: id, source: 'server', flow: 'session', event: 'session_created', meta: { kind: session.kind, parentId, origin: origin || null } });
   return session;
 }
 
@@ -187,29 +170,15 @@ function getLiveSession(id) {
 }
 
 // The one place a session becomes 'authenticated'. Returns the proof for the response body.
-// `via` names the endpoint that completed it (metrics: time from session creation to authentication,
-// as the server sees it, i.e. including every user step in between).
-async function markAuthenticated(session, via = 'unknown') {
+function markAuthenticated(session) {
   const expiresAt = Math.floor(Date.now() / 1000) + 3600;
   session.currentChallenge = null;
   session.status = 'authenticated';
   session.proof = { verified: true, expiresAt };
-  metrics.record({
-    sessionId: session.id, source: 'server', flow: 'session', event: 'session_authenticated', ok: true,
-    durationMs: Date.now() - session.createdAt, meta: { kind: session.kind, via, parentId: session.parentId },
-  });
-  // The visitor still has to get back to the return URL, however late in the TTL they verified.
   session.expiresAt = Date.now() + SESSION_TTL_MS;
   return session.proof;
 }
 
-// Poll body for a session: its status and, once authenticated, the proof. Gone/expired sessions report
-// 'expired' with a 200 so pollers stop instead of spinning on a 404.
-function sessionStatusBody(id) {
-  const session = getLiveSession(id);
-  if (!session) return { status: 'expired' };
-  return { status: session.status, proof: session.proof };
-}
 function getWidgetRPConfig(req) {
   if (process.env.WIDGET_RP_ID) {
     return { rpID: process.env.WIDGET_RP_ID, rpName: 'Pirsona', origin: process.env.WIDGET_ORIGIN };
@@ -233,33 +202,10 @@ app.options('/widget/session', (req, res) => {
   res.status(204).end();
 });
 
-// The page that embedded the widget. Only kept when it is on the session's own origin.
-function sameOriginUrl(url, origin) {
-  if (typeof url !== 'string' || !origin) return null;
-  try {
-    const u = new URL(url);
-    return u.origin === origin && /^https?:$/.test(u.protocol) ? u.href : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-// The session's return URL with the session id attached.
-function returnUrlWithSession(session) {
-  if (!session.returnUrl) return null;
-  const url = new URL(session.returnUrl);
-  url.searchParams.set('pirsona_session', session.id);
-  return url.href;
-}
-
 // Create widget session
 app.post('/widget/session', (req, res) => {
   const origin = req.get('origin') || '';
-  const session = createSession({
-    origin,
-    returnUrl: sameOriginUrl(req.body?.returnUrl, origin),
-    webOnly: req.body?.appClipRedirect === false,
-  });
+  const session = createSession({ origin });
 
   console.log(`[widget] Created session ${session.id} (map size: ${sessions.size})`);
 
@@ -280,23 +226,12 @@ app.get('/widget/:id/config', (req, res) => {
   res.json({
     origin: session.origin,
     status: session.status,
-    kind: session.kind,
     proof: session.proof,
-    returnUrl: returnUrlWithSession(session),
-    appClip: null,
-    mobileWebPage: Boolean(session.webOnly),
     pir: PIR_URL ? { url: PIR_URL, height: merkle.TREE_DEPTH } : null,
     treeDepth: merkle.TREE_DEPTH,
     // This server's origin, for a widget served from another host.
     apiOrigin: getWidgetRPConfig(req).origin,
   });
-});
-
-// Poll a session: { status, proof }.
-app.get('/widget/:id/status', (req, res) => {
-  const origin = getLiveSession(req.params.id)?.origin;
-  if (origin) res.set('Access-Control-Allow-Origin', origin);
-  res.json(sessionStatusBody(req.params.id));
 });
 
 function parseSubmittedP256(body) {
@@ -358,7 +293,7 @@ app.post('/widget/:id/register/dev', async (req, res) => {
     pirSync.enqueueUpsert({ leafIndex, credentialId, x: isoBase64URL.fromBuffer(submitted.x), y: isoBase64URL.fromBuffer(submitted.y) });
     console.warn(`[pirsona] ⚠️  DEV registered UNATTESTED credential ${credentialId}`);
 
-    const proof = await markAuthenticated(session, 'register/dev');
+    const proof = markAuthenticated(session);
     res.json({ verified: true, dev: true, credentialId, proof });
   } catch (error) {
     console.error('Dev registration error:', error.message);
@@ -422,7 +357,7 @@ app.post('/widget/:id/register/complete', async (req, res) => {
     const { leafIndex } = await db.saveCredential(credentialId, Buffer.from(info.credentialID), Buffer.from(info.credentialPublicKey), info.counter);
     pushCredentialToPir(leafIndex, credentialId, Buffer.from(info.credentialPublicKey));
     console.log(`[pirsona] registered ${attested ? `attested (${info.fmt})` : 'UNATTESTED'} credential ${credentialId} (aaguid ${info.aaguid})`);
-    const proof = await markAuthenticated(session, 'register/complete');
+    const proof = markAuthenticated(session);
     res.json({ verified: true, credentialId, attested, fmt: info.fmt, aaguid: info.aaguid, proof });
   } catch (error) {
     console.error('Registration error:', error.message);
@@ -454,17 +389,10 @@ app.post('/widget/:id/verify/start', async (req, res) => {
   }
 });
 
-async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, publicInputs, expectedChallenge, clientProofTimeMs, sessionId = null, circuitVersion = VEGA_CIRCUIT_VERSION }) {
+async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expectedChallenge, clientProofTimeMs, circuitVersion = VEGA_CIRCUIT_VERSION }) {
   if (!expectedChallenge) return { ok: false, status: 400, error: 'No challenge issued' };
   if (!proof) return { ok: false, status: 400, error: 'Missing proof' };
   if (circuitVersion === null) return { ok: false, status: 400, error: 'Unsupported x-pirsona-circuit version' };
-  // One row per verification attempt: the verifier's own time, the proof size and the prover's
-  // self-reported time, so client and server halves of the same proof can be joined by session.
-  const recordVerify = (verifyMs, ok, error) => metrics.record({
-    sessionId, source: 'server', flow: 'verify', event: 'proof_verified', ok, durationMs: verifyMs,
-    bytesUp: proof.length, meta: { proofType, circuitVersion, clientProofTimeMs: clientProofTimeMs ?? null, error: error || null },
-  });
-
   const split = proofType === 'zk-webauthn-split';
   if (split !== (circuitVersion === VEGA_SPLIT_CIRCUIT_VERSION)) return { ok: false, status: 400, error: 'proofType does not match x-pirsona-circuit' };
   if (proofType === 'zk-webauthn-v2' || split) {
@@ -485,21 +413,17 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, publi
         second ? new Uint8Array(Buffer.from(second, 'base64')) : null);
     } catch (e) {
       console.log(`[pirsona] Vega v${circuitVersion} proof rejected in ${Date.now() - verifyStart}ms: ${e.message}`);
-      recordVerify(Date.now() - verifyStart, false, 'invalid');
       return { ok: false, status: 400, error: 'ZK proof verification failed' };
     }
     const verifyMs = Date.now() - verifyStart;
     console.log(`[pirsona] Vega v${circuitVersion} proof verified in ${verifyMs}ms (client proof generation: ${clientProofTimeMs || '?'}ms)`);
     if (publicValues[0] !== expected[0] || publicValues[1] !== expected[1]) {
-      recordVerify(verifyMs, false, 'challenge');
       return { ok: false, status: 400, error: 'Challenge mismatch' };
     }
     const rootOk = roots.some((root, i) => publicValues[2] === (i === 0 ? expected[2] : vega.expectedPublicValues(expectedChallenge, root)[2]));
     if (!rootOk) {
-      recordVerify(verifyMs, false, 'root');
       return { ok: false, status: 400, error: 'Merkle root mismatch' };
     }
-    recordVerify(verifyMs, true);
     return { ok: true, verifyMs };
   }
 
@@ -514,15 +438,15 @@ app.post('/widget/:id/verify/proof', async (req, res) => {
     if (!session) {
       return res.status(400).json({ error: 'Session expired' });
     }
-    const { proofType, proof, publicInputs, clientProofTimeMs } = req.body;
+    const { proofType, proof, clientProofTimeMs } = req.body;
     const circuitVersion = parseCircuitVersion(req.get('x-pirsona-circuit'));
     const handlerStart = performance.now();
-    const result = await verifyInclusionProof({ proofType, proof, publicInputs, expectedChallenge: session.currentChallenge, clientProofTimeMs, sessionId: session.id, circuitVersion });
+    const result = await verifyInclusionProof({ proofType, proof, expectedChallenge: session.currentChallenge, clientProofTimeMs, circuitVersion });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     // The server's share of the submission (the benchmark splits it from the time on the link).
     res.set('Server-Timing', `verify;dur=${result.verifyMs}, total;dur=${(performance.now() - handlerStart).toFixed(1)}`);
 
-    res.json({ verified: true, proof: await markAuthenticated(session, 'verify/proof') });
+    res.json({ verified: true, proof: markAuthenticated(session) });
   } catch (error) {
     console.error('Widget ZK proof verification error:', error);
     res.status(500).json({ error: error.message });
@@ -543,14 +467,14 @@ function credentialP256Coords(publicKey) {
 }
 
 // Build the Poseidon Merkle tree (P-256 field, see merkle.js) from all stored credentials, each at
-// its stable leaf_index (db.js). Returns the tree, the leaf commitments and public keys index-aligned
+// its stable leaf index (credentials.js). Returns the tree, the leaf commitments and public keys index-aligned
 // with the tree (`leaves[i]`, `keys[i] = { id, x, y }` with x/y raw bytes or null for non-P-256 keys;
 // `null` in `keys` marks a hole left by a deleted credential), and a map from credential ID to leaf
 // index. Hashing is ~40µs per node, so the result is cached until a credential, its index or its key
 // changes.
 let merkleCache = null;
 // Roots that were current recently, root → time they were replaced. A client that fetched its path
-// from the PIR service (or the /v1/pubkeys directory) just before a registration or deletion proves
+// from the PIR service just before a registration or deletion proves
 // against the previous root; verifyInclusionProof accepts those for ROOT_WINDOW_MS.
 const ROOT_WINDOW_MS = Number(process.env.ROOT_WINDOW_MS) || 10 * 60 * 1000;
 const recentRoots = new Map();
@@ -561,7 +485,6 @@ async function buildCredentialMerkleTree() {
   const fingerprint = fp.digest('hex');
   if (merkleCache && merkleCache.fingerprint === fingerprint) return merkleCache;
 
-  const buildStart = Date.now();
   const size = allCreds.length ? allCreds[allCreds.length - 1].leaf_index + 1 : 0;
   const leaves = new Array(size).fill(merkle.EMPTY_LEAF);
   const keys = new Array(size).fill(null);
@@ -583,8 +506,7 @@ async function buildCredentialMerkleTree() {
     recentRoots.set(merkleCache.tree.root, now);
     for (const [root, replacedAt] of recentRoots) if (now - replacedAt > ROOT_WINDOW_MS) recentRoots.delete(root);
   }
-  merkleCache = { fingerprint, tree, leaves, keys, idToIndex, directory: null };
-  metrics.record({ source: 'server', flow: 'registry', event: 'merkle_build', durationMs: Date.now() - buildStart, meta: { credentials: idToIndex.size, leaves: size } });
+  merkleCache = { fingerprint, tree, leaves, keys, idToIndex };
   return merkleCache;
 }
 
@@ -668,45 +590,8 @@ app.get('/v1/pubkey/:credentialId', async (req, res) => {
   }
 });
 
-// Public key directory: every registered (credentialId, x, y) plus the populated nodes of every
-// Merkle level. The client finds its own credential and reads its inclusion path locally, so the
-// server never learns which key is about to prove (a stand-in for PIR; downloading everything is
-// cheaper than PIR up to ~2^16 keys). No hashing is needed client-side: the path element at level
-// i is levels[i][(index >> i) ^ 1], or zeros[i] where that node is unpopulated.
-//   { root, depth, leafCount, zeros: [depth+1 hex],
-//     keys: [[credentialId, x, y], ...]   // keys[i] is leaf i; x/y base64url, null for non-P-256
-//                                        // keys; the entry is null where a deleted credential was
-//     levels: [[hex, ...] × depth] }      // levels[0] = leaf commitments; index-aligned from 0, null
-//                                        // where a node is unpopulated (read it as zeros[i])
-app.get('/v1/pubkeys', async (req, res) => {
-  try {
-    const cache = await buildCredentialMerkleTree();
-    if (!cache.directory) {
-      const { tree, keys } = cache;
-      const levels = [];
-      for (let i = 0; i < merkle.TREE_DEPTH; i++) {
-        const length = keys.length ? ((keys.length - 1) >> i) + 1 : 0;
-        levels.push(Array.from({ length }, (_, j) => tree.levels[i].get(j) ?? null));
-      }
-      cache.directory = JSON.stringify({
-        root: tree.root,
-        depth: merkle.TREE_DEPTH,
-        leafCount: keys.length,
-        zeros: await merkle.getZeroHashes(),
-        keys: keys.map(k => k && [k.id, k.x && isoBase64URL.fromBuffer(k.x), k.y && isoBase64URL.fromBuffer(k.y)]),
-        levels,
-      });
-    }
-    res.set('Cache-Control', 'no-cache');
-    res.type('json').send(cache.directory);
-  } catch (error) {
-    console.error('Pubkey directory error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-
-// Where clients fetch their key and Merkle path privately (see pir/ and pir-sync.js). 404 when no
-// PIR service is configured, so clients fall back to /v1/pubkeys.
+// Where clients fetch their key and Merkle path privately (see pir/ and pir-sync.js), and how far
+// the sync to the PIR service is.
 app.get('/v1/pir', (req, res) => {
   if (!PIR_URL) return res.status(404).json({ error: 'PIR not configured' });
   res.set('Cache-Control', 'no-cache');
@@ -798,8 +683,7 @@ app.post('/v1/credentials/:credentialId/delete', async (req, res) => {
   }
 });
 
-// Widget done — UI acknowledgement: the page that finished the ceremony has shown its success state.
-// Pollers already advance on 'authenticated', so this is optional; native clients need not call it.
+// Widget done: the page that finished the check has shown its success state.
 app.post('/widget/:id/done', (req, res) => {
   const session = getLiveSession(req.params.id);
   if (!session) {
@@ -809,121 +693,7 @@ app.post('/widget/:id/done', (req, res) => {
     return res.status(400).json({ error: 'Session not authenticated' });
   }
   session.status = 'completed';
-  metrics.record({ sessionId: session.id, source: 'server', flow: 'session', event: 'session_completed', durationMs: Date.now() - session.createdAt, meta: { kind: session.kind } });
   res.json({ ok: true });
-});
-
-// --- Latency metrics ---
-// Clients post their timings for a session here (metrics.js ingestHandler). The host-page SDK is on
-// the integrator's origin, so the session's origin gets CORS; the body may be text/plain so a
-// sendBeacon / keepalive fetch needs no preflight. Any session the server still remembers counts,
-// expired or not: the flush often happens after the page's work is done.
-function metricsCors(req, res, next) {
-  const session = sessions.get(req.params.id);
-  const origin = req.get('origin');
-  if (session && origin && (origin === session.origin || origin === `${req.protocol}://${req.get('host')}`)) {
-    res.set({
-      'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': 'POST',
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Max-Age': '86400',
-    });
-  }
-  if (req.method === 'OPTIONS') return res.status(204).end();
-  next();
-}
-app.options('/widget/:id/metrics', metricsCors);
-app.post('/widget/:id/metrics', metricsCors, express.text({ type: ['text/plain', 'application/octet-stream'], limit: '256kb' }),
-  metrics.ingestHandler((id) => sessions.get(id)));
-
-// Export, behind a shared token in the URL (METRICS_TOKEN; off when unset):
-//   GET /metrics/<token>/summary.json     the aggregates it shows (?days=7)
-//   GET /metrics/<token>/session.json     one session's steps in order (?id=<session id or prefix>)
-//   GET /metrics/<token>/demo.json        the verified runs of a time window (?since=ISO&until=ISO)
-//   GET /metrics/<token>/export.ndjson    every row, oldest first (?since=ISO&until=ISO&after=<id>&limit=N)
-//   GET /metrics/<token>/export.csv       the same as CSV
-const METRICS_TOKEN = process.env.METRICS_TOKEN || '';
-if (!METRICS_TOKEN) console.warn('[metrics] METRICS_TOKEN not set — the metrics export is off.');
-function requireMetricsToken(req, res, next) {
-  const given = Buffer.from(req.params.token || '');
-  const want = Buffer.from(METRICS_TOKEN);
-  if (!METRICS_TOKEN || given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
-    return res.status(404).send('Not found');
-  }
-  next();
-}
-app.get('/metrics/:token/summary.json', requireMetricsToken, async (req, res) => {
-  try {
-    const days = Math.min(365, Math.max(1, Number(req.query.days) || 7));
-    const since = new Date(Date.now() - days * 86400 * 1000).toISOString();
-    const rows = [];
-    for await (const r of metrics.exportRows({ since, limit: 200000 })) rows.push(r);
-    res.set('Cache-Control', 'no-store');
-    res.json({ windowDays: days, ...metrics.summarize(rows) });
-  } catch (error) {
-    console.error('Metrics summary error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-// The verified runs that started in [since, until), first touch → verified.
-app.get('/metrics/:token/demo.json', requireMetricsToken, async (req, res) => {
-  try {
-    const parse = (v) => (v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : null);
-    const since = parse(req.query.since) ?? Date.now() - 86400 * 1000;
-    const until = parse(req.query.until);
-    if (until != null && until <= since) return res.status(400).json({ error: 'until must be after since' });
-    // Ten minutes either side: a session is created before its start tap, and its last rows
-    // (the widget's own batch) arrive after the proof.
-    const margin = 10 * 60 * 1000;
-    const rows = [];
-    for await (const r of metrics.exportRows({
-      since: new Date(since - margin).toISOString(), until: until == null ? null : new Date(until + margin).toISOString(), limit: 200000,
-    })) rows.push(r);
-    res.set('Cache-Control', 'no-store');
-    res.json(metrics.demoRuns(rows, { since: new Date(since).toISOString(), until: until == null ? null : new Date(until).toISOString() }));
-  } catch (error) {
-    console.error('Metrics demo error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-// One session's steps on a time axis (?id=<session id or unique prefix>), with its handoff sessions.
-app.get('/metrics/:token/session.json', requireMetricsToken, async (req, res) => {
-  try {
-    const out = await metrics.sessionTimeline(String(req.query.id || '').trim());
-    res.set('Cache-Control', 'no-store');
-    if (out.error === 'bad_id') return res.status(400).json({ error: 'Give a session id (hex, at least 6 characters)' });
-    if (out.error === 'not_found') return res.status(404).json({ error: 'No metrics for that session' });
-    if (out.error === 'ambiguous') return res.status(409).json({ error: 'Several sessions start with that prefix', matches: out.matches });
-    res.json(out);
-  } catch (error) {
-    console.error('Metrics session error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-app.get('/metrics/:token/export.:format(ndjson|csv)', requireMetricsToken, async (req, res) => {
-  try {
-    const parseDate = (v) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
-    const opts = {
-      since: parseDate(req.query.since),
-      until: parseDate(req.query.until),
-      afterId: Number(req.query.after) || 0,
-      limit: Number(req.query.limit) || Infinity,
-    };
-    const csv = req.params.format === 'csv';
-    res.set('Cache-Control', 'no-store');
-    res.type(csv ? 'text/csv' : 'application/x-ndjson');
-    if (csv) res.write(metrics.CSV_COLUMNS.join(',') + '\n');
-    for await (const r of metrics.exportRows(opts)) {
-      if (!res.write((csv ? metrics.csvLine(r) : JSON.stringify(r)) + '\n')) {
-        await new Promise((resolve) => res.once('drain', resolve));
-      }
-    }
-    res.end();
-  } catch (error) {
-    console.error('Metrics export error:', error);
-    if (!res.headersSent) res.status(500).json({ error: 'Internal error' });
-    else res.end();
-  }
 });
 
 // Serve widget page with correct headers for iframe embedding
@@ -935,18 +705,12 @@ app.get('/widget', (req, res) => {
   res.sendFile('widget.html', { root: 'public' });
 });
 
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.once(signal, () => {
-    metrics.flush().catch(() => {}).finally(() => process.exit(0));
-  });
-}
-
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`Proof of Person server running on port ${PORT}`);
+  console.log(`Pirsona server running on port ${PORT}`);
   // Start deriving the Vega verifier key in its worker so the first proof doesn't wait for it.
   getVegaWorker();
-  // Bring the PIR service in line with the database (full snapshot if it is empty or disagrees),
+  // Bring the PIR service in line with the credential set (full snapshot if it is empty or disagrees),
   // then keep checking while idle. No-op unless PIR_INTERNAL_URL and PIR_ADMIN_TOKEN are set.
   pirSync.start({
     cachedRoot: () => (merkleCache ? merkleCache.tree.root : null),

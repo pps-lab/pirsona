@@ -17,7 +17,7 @@ const PROFILES = {
   paper: { up: 80, down: 80, rtt: 50 },          // the paper's network estimate
   fixed: { up: 50, down: 50, rtt: 50 },          // global fixed-broadband median uplink
   mobile: { up: 13.5, down: 13.5, rtt: 50 },     // global mobile median uplink
-  rebuttal: { up: 10, down: 10, rtt: 100 },      // the link of the rebuttal measurement
+  constrained: { up: 10, down: 10, rtt: 100 },      // the constrained link of the end-to-end figures
   slow: { up: 5, down: 5, rtt: 50 },
 };
 
