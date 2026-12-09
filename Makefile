@@ -11,13 +11,14 @@ TOLERANCE ?= 0
 
 HEIGHT ?= 20
 
-.PHONY: help local quick reduced full laptop data claims claims-table figures paper docker docker-quick clean
+.PHONY: help local quick reduced full maintenance laptop data claims claims-table figures paper docker docker-quick clean
 
 help:
 	@echo "make local      start the deployment on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
 	@echo "make quick      ~15 min, laptop: build, tests, short end-to-end and Vega runs, tables, claims, figures"
-	@echo "make reduced    a few hours, AVX512 machine: everything at tree heights 20 and 22"
-	@echo "make full       ~8 hours, c8i.96xlarge: everything"
+	@echo "make reduced    AVX512 machine: the PIR protocol, Vega, end to end, at tree heights 20 and 22"
+	@echo "make full       c8i.96xlarge: the PIR protocol at heights 20 to 28, Vega, end to end"
+	@echo "make maintenance  AVX512: database maintenance and the Zcash comparison (stored runs otherwise)"
 	@echo "make laptop     the parts that need no server, with full run counts"
 	@echo "make data       regenerate scripts/plots/data/ from the results in the repository"
 	@echo "make claims     check the paper's numbers against that data (TOLERANCE=0.25 after a re-run)"
@@ -41,6 +42,9 @@ reduced:
 
 full:
 	scripts/run_all.sh
+
+maintenance:
+	scripts/run_all.sh --maintenance
 
 laptop:
 	scripts/run_all.sh --laptop

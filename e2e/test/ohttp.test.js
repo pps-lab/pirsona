@@ -79,10 +79,6 @@ async function createClient() {
 
 async function main() {
   const db = require(path.join(root, 'db.js'));
-  const siteKey = `site_${crypto.randomBytes(16).toString('hex')}`;
-  const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
-  await db.createUser('u1', 'test@example.com');
-  await db.createApiKey('k1', 'u1', hash(siteKey), siteKey.slice(0, 8), hash('sk_test'), 'sk_test', 'test', 'https://shop.example');
 
   // Stand-in PIR service: 204 for the early parameter upload (like pir-server), 410 for a lookup
   // it has no parameters for, and the body size otherwise.
@@ -131,23 +127,12 @@ async function main() {
     assert.strictEqual(root_.status, 200);
     assert.ok((await root_.json()).root !== undefined);
 
-    // A POST body and an inner API key reach the handler. An unknown key is refused by requireApiKey.
-    const session = await client.send(new Request(url('/widget/session'), {
+    // A POST body and inner headers reach the handler: x-pirsona-origin stands in for Origin.
+    const created = await client.send(new Request(url('/widget/session'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': 'site_unknown' },
-      body: '{}',
-    }));
-    assert.strictEqual(session.status, 401);
-
-    // The widget creates the session: x-pirsona-origin stands in for Origin, for the key's allowed origins.
-    const createSession = (headers) => client.send(new Request(url('/widget/session'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': siteKey, ...headers },
+      headers: { 'Content-Type': 'application/json', 'x-pirsona-origin': 'https://shop.example' },
       body: JSON.stringify({ returnUrl: 'https://shop.example/page' }),
     }));
-    assert.strictEqual((await createSession({})).status, 403);
-    assert.strictEqual((await createSession({ 'x-pirsona-origin': 'https://other.example' })).status, 403);
-    const created = await createSession({ 'x-pirsona-origin': 'https://shop.example' });
     assert.strictEqual(created.status, 200);
     const { sessionId } = await created.json();
     const widgetConfig = await (await client.send(new Request(url(`/widget/${sessionId}/config`)))).json();

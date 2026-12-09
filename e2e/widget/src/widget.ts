@@ -9,7 +9,7 @@ import { loadMockPasskey, mockAuthenticate } from './auth/mock-passkey';
 // Parse URL parameters
 const params = new URLSearchParams(window.location.search);
 const relayed = params.get('ohttp') === '1';
-// In relay mode the id is in the fragment (popup) or comes later from createSessionThroughRelay.
+// The session the page created (in the query, or in the fragment for a popup).
 let sessionId = params.get('session') || new URLSearchParams(location.hash.slice(1)).get('session');
 const mode = params.get('mode') || 'iframe';
 const theme = params.get('theme') || 'light';
@@ -430,6 +430,8 @@ function stopPolling() {
 function supportsPasskeys(): Promise<boolean> {
   try {
     if (mockPasskey) return Promise.resolve(true);
+    // The benchmark with a security key: a desktop without a built-in authenticator still uses it.
+    if (params.get('bench') === '1' && params.get('authenticator') === 'cross-platform') return Promise.resolve(true);
     if (typeof window === 'undefined' || typeof window.PublicKeyCredential === 'undefined') return Promise.resolve(false);
     if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
       return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
@@ -628,7 +630,7 @@ function handleVerify() {
         console.log(`[pirsona] split proof: signature ${sig.half.proveMs}ms, accumulator ${acc.proveMs}ms`);
         const proofEncoded = encodeProof('zk-webauthn-v2', sig.half.proof) + '.' + encodeProof('zk-webauthn-v2', acc.proof);
 
-        // Submit ZK proof to server — token is only issued after verification
+        // Submit the ZK proof to the server, which verifies it.
         setProgress(0.85, 'Checking the proof');
         const verifyRes = await metrics.timeFetch('proof_submit', baseUrl + '/verify/proof', {
           method: 'POST',
@@ -645,7 +647,6 @@ function handleVerify() {
         const serverResult = await verifyRes.json();
 
         return {
-          token: serverResult.proof.token,
           type: zkProof.type,
           proof: proofEncoded,
           publicInputs: zkProof.publicInputs,
@@ -754,7 +755,6 @@ function watchSession(id: string) {
         stopPolling();
         const p = data.proof || {};
         const remoteProof = {
-          token: p.token || '',
           expiresAt: p.expiresAt || Math.floor(Date.now() / 1000) + 3600,
         };
 
@@ -973,48 +973,6 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 
-// --- Relay mode: open the session from here ---
-// The host page makes no call to Pirsona, so the widget creates the session. It asks the embedding page
-// for the site key, and reads which site that is from e.origin, which the browser sets.
-function waitForSiteConfig(): Promise<{ origin: string; siteKey: string; returnUrl: string; returnedSession: string | null; appClipRedirect?: boolean }> {
-  return new Promise(resolve => {
-    window.addEventListener('message', function onInit(e) {
-      if (e.source !== window.parent || e.data?.type !== 'pirsona:init') return;
-      window.removeEventListener('message', onInit);
-      resolve({ ...e.data.data, origin: e.origin });
-    });
-    window.parent.postMessage({ type: 'pirsona:frame-ready' }, '*');
-  });
-}
-
-async function createSessionThroughRelay() {
-  const { origin, siteKey, returnUrl, returnedSession, appClipRedirect } = await waitForSiteConfig();
-
-  // Back from the app with a verified session: pick that up rather than starting over.
-  if (returnedSession) {
-    const res = await fetch(`/widget/${encodeURIComponent(returnedSession)}/status`).catch(() => null);
-    if (res?.ok && (await res.json()).proof) return returnedSession;
-  }
-
-  const res = await fetch('/widget/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': siteKey, 'x-pirsona-origin': origin },
-    body: JSON.stringify({ returnUrl, appClipRedirect: appClipRedirect !== false }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw Object.assign(new Error(data.error || 'Failed to create widget session'), { code: data.code as string | undefined });
-  }
-  return (await res.json()).sessionId as string;
-}
-
-function useSession(id: string) {
-  sessionId = id;
-  baseUrl = '/widget/' + id;
-  appClipUrl = `${location.origin}/mobile?sessionId=${id}`;
-  metrics.attach(id);
-}
-
 // --- Benchmark autorun ---
 // Every download of this page (resource timing), for the benchmark's communication table. The relayed
 // calls are left out: relayLog has them exactly, where a cross-origin entry shows no sizes.
@@ -1085,20 +1043,7 @@ async function init() {
   if (theme === 'auto') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   if (mode === 'popup') document.body.classList.add('is-popup');
 
-  const createdHere = relayed && !sessionId;
-  if (createdHere) {
-    try {
-      useSession(await createSessionThroughRelay());
-    } catch (e: any) {
-      // A misconfigured key is the integrator's to fix: say what is wrong, here and in the console.
-      if (e?.code === 'origin_not_allowed') showFatal('Site key not allowed on this site', 'Add this origin to the key’s allowed origins.');
-      else if (e?.code === 'invalid_key') showFatal('Invalid site key', 'Check the siteKey passed to Pirsona.init().');
-      else showFatal('Could not start verification');
-      if (e?.code) console.error('[pirsona] ' + e.message);
-      window.parent.postMessage({ type: 'pirsona:error', data: { error: e?.message || 'Session failed' } }, '*');
-      return;
-    }
-  } else if (!sessionId) {
+  if (!sessionId) {
     showFatal('Missing session ID');
     return;
   }
@@ -1128,8 +1073,6 @@ async function init() {
 
     isReady = true;
     markReady();
-
-    if (createdHere) postToParent('pirsona:session', { sessionId, returned: Boolean(config.proof) });
 
     if (config.proof) {
       // The visitor came back from the app on a new page, with this session in the URL.

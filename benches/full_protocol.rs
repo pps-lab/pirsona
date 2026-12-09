@@ -102,9 +102,20 @@ fn end_to_end_protocol(c: &mut Criterion) {
     }
 }
 
+/// Every benchmark is timed exactly SAMPLES times, once per sample (after one untimed warm-up
+/// run): with targets this short, criterion takes flat sampling with one iteration per sample,
+/// instead of its default of 55 to 210 iterations for a slow benchmark.
+const SAMPLES: usize = 20;
+fn twenty_runs() -> Criterion {
+    Criterion::default()
+        .sample_size(SAMPLES)
+        .warm_up_time(std::time::Duration::from_millis(1))
+        .measurement_time(std::time::Duration::from_millis(1))
+}
+
 criterion_group!(
     name = server_benches;
-    config = Criterion::default().sample_size(20);
+    config = twenty_runs();
     targets = end_to_end_protocol
 );
 criterion_main!(server_benches);

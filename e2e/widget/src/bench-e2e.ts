@@ -11,15 +11,11 @@
 
 import { createMockPasskey, loadMockPasskey, saveMockPasskey, type MockPasskey } from './auth/mock-passkey';
 import type { MetricEvent } from './metrics';
-import { relayMode } from './core/session';
 import { startRegistration } from '@simplewebauthn/browser';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const params = new URLSearchParams(location.search);
 
-function siteKey(): string {
-  return ($<HTMLInputElement>('#siteKey').value || '').trim();
-}
 
 // --- The mock passkey ---
 
@@ -30,7 +26,7 @@ async function createSession(): Promise<string> {
   const body = JSON.stringify({ returnUrl: location.href });
   const res = await fetch('/widget/session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': siteKey() },
+    headers: { 'Content-Type': 'application/json' },
     body,
   });
   const text = await res.text();
@@ -258,9 +254,8 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
     // The workers fetch their wasm past the HTTP cache (cache: 'reload'). Not Clear-Site-Data: Chrome
     // can hold that response for minutes while it wipes a large cache.
     if (opts.coldCache) q.set('coldWasm', '1');
-    // Through the relay wherever a visitor's widget would be (relayMode, as the SDK decides it):
-    // ?pirsona_ohttp=0 on this page measures the direct path instead.
-    if (relayMode(location.origin)) q.set('ohttp', '1');
+    // ?pirsona_ohttp=1 on this page sends every request of the widget through the Oblivious HTTP relay.
+    if (params.get('pirsona_ohttp') === '1') q.set('ohttp', '1');
     frame.src = `/widget?${q}`;
     const result = waitForMessage(frame, 'pirsona:bench', opts.timeoutMs);
     // The widget's requests and downloads follow the result, once its last upload is through.
@@ -439,7 +434,6 @@ async function start() {
   const coldCache = $<HTMLInputElement>('#coldCache').checked;
   const startBtn = $<HTMLButtonElement>('#start');
   const stopBtn = $<HTMLButtonElement>('#stop');
-  if (!siteKey()) { setStatus('A site key allowed on this origin is needed to create sessions.', true); return; }
   startBtn.disabled = true;
   stopBtn.disabled = false;
   stopRequested = false;
@@ -483,9 +477,6 @@ function download() {
 }
 
 function init() {
-  const key = $<HTMLInputElement>('#siteKey');
-  const injected = key.dataset.injected || '';
-  key.value = params.get('siteKey') || (injected.startsWith('__') ? '' : injected);
   for (const id of ['runs', 'promptMs', 'thinkMs', 'pauseMs']) if (params.get(id)) $<HTMLInputElement>('#' + id).value = params.get(id)!;
   if (params.has('coldCache')) $<HTMLInputElement>('#coldCache').checked = params.get('coldCache') !== '0';
   showKey(loadMockPasskey());

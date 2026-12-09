@@ -6,9 +6,12 @@
 #
 #   scripts/run_all.sh --quick      # ~15 min, any laptop: build, tests, 2 end-to-end runs per
 #                                   #   configuration, native Vega proofs, tables, claims, figures
-#   scripts/run_all.sh --reduced    # a few hours, AVX512 machine with 32 GB: everything, with the
-#                                   #   PIR and Zcash sweeps at tree heights 20 and 22
-#   scripts/run_all.sh              # ~8 hours, c8i.96xlarge (512 GB): everything, all heights
+#   scripts/run_all.sh --reduced    # AVX512 machine with 32 GB: everything but the database
+#                                   #   maintenance and Zcash comparison, at tree heights 20 and 22
+#   scripts/run_all.sh              # c8i.96xlarge (512 GB): everything but the database
+#                                   #   maintenance and Zcash comparison, all heights
+#   scripts/run_all.sh --maintenance  # the database maintenance and the Zcash comparison
+#                                   #   (AVX512), then the tables, the check and the figures
 #
 # Other selections:
 #
@@ -18,13 +21,17 @@
 #   scripts/run_all.sh --skip zcash          # all but some parts
 #
 # Parts, in the order they run:
-#   pir         cargo bench full_protocol and database                  (AVX512; RAM grows with height)
-#   zcash       cargo bench in zcash-pir                                (AVX512)
+#   pir         cargo bench full_protocol: the PIR protocol per height  (AVX512; RAM grows with height)
+#   database    cargo bench database: insertion, removal, rescaling     (AVX512; only with --maintenance)
+#   zcash       cargo bench in zcash-pir                                (AVX512; only with --maintenance)
 #   vega        native Vega proofs -> results/native_vega_results.json
 #   test        tests of the end-to-end deployment and its PIR service
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (Chrome, wasm-pack)
-#   tables      LaTeX tables and plot data (scripts/plots/data/). PIR and Zcash numbers come from
-#               this run if those parts ran (or with --fresh), otherwise from results/server/
+#   tables      LaTeX tables and plot data (scripts/plots/data/). PIR, database and Zcash numbers
+#               come from this run if those parts ran (or with --fresh), otherwise from the
+#               stored runs in results/server/
+#
+# Every benchmark is timed 20 times (criterion, one iteration per sample).
 #   check       scripts/check_claims.py: every number the paper states, against the data
 #   figures     scripts/plots/build/figures.pdf (needs latexmk; skipped without it)
 #
@@ -48,10 +55,12 @@
 
 set -euo pipefail
 
-ALL_PARTS="pir zcash vega test e2e tables check figures"
+ALL_PARTS="pir database zcash vega test e2e tables check figures"
+FULL_PARTS="pir vega test e2e tables check figures"
+MAINTENANCE_PARTS="database zcash tables check figures"
 LAPTOP_PARTS="vega test e2e tables check figures"
 
-parts="$ALL_PARTS"
+parts="$FULL_PARTS"
 skip=""
 heights=""
 threads=""
@@ -69,7 +78,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --quick) parts="$LAPTOP_PARTS"; runs=2; vega_runs=2 ;;
     --laptop) parts="$LAPTOP_PARTS" ;;
-    --reduced) parts="$ALL_PARTS"; [ -n "$heights" ] || heights="20 22" ;;
+    --reduced) parts="$FULL_PARTS"; [ -n "$heights" ] || heights="20 22" ;;
+    --maintenance) parts="$MAINTENANCE_PARTS" ;;
     --only) parts="${2//,/ }"; shift ;;
     --skip) skip="${2//,/ }"; shift ;;
     --heights) heights="$2"; shift ;;
@@ -124,6 +134,7 @@ failed=()
 # The PIR and Zcash tables are regenerated from this checkout's Criterion output when those
 # benchmarks ran now (or --fresh says an earlier run should be used).
 fresh_pir=$fresh; wanted pir && fresh_pir=1
+fresh_database=$fresh; wanted database && fresh_database=1
 fresh_zcash=$fresh; wanted zcash && fresh_zcash=1
 
 # ---- preflight --------------------------------------------------------------------------
@@ -153,19 +164,26 @@ build_e2e() {
 # ---- benchmarks -------------------------------------------------------------------------
 
 if wanted pir; then
-  section "pir: full protocol and database"
+  section "pir: full protocol"
+  env_heights=()
+  [ -n "$heights" ] && env_heights=("PIR_BENCH_HEIGHTS=$heights")
+  run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
+    cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+  done_parts+=(pir)
+fi
+
+if wanted database; then
+  section "database: maintenance"
   env_heights=()
   if [ -n "$heights" ]; then
     # Rescaling builds two databases per height; the sweep given here replaces both of its
     # groups, so no height beyond the ones asked for is built.
-    env_heights=("PIR_BENCH_HEIGHTS=$heights" "PIR_MUTATION_HEIGHTS=$heights" "PIR_REMOVAL_HEIGHTS=$heights"
+    env_heights=("PIR_MUTATION_HEIGHTS=$heights" "PIR_REMOVAL_HEIGHTS=$heights"
                  "PIR_RESCALING_HEIGHTS_SMALL=$heights" "PIR_RESCALING_HEIGHTS_LARGE=")
   fi
   run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
-    cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
-  run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
     cargo bench --package zk-passkeys --features parallel-query --bench database
-  done_parts+=(pir)
+  done_parts+=(database)
 fi
 
 if wanted zcash; then
@@ -247,9 +265,13 @@ if wanted tables; then
       run "$py" scripts/full_protocol_to_latex.py --pir-only --cores "$cores"
     fi
     tables="scripts"
-    database=(--criterion-dir target/criterion)
   else
     echo "PIR numbers: stored run in results/server/ (run the pir part, or pass --fresh, to use this machine's)"
+  fi
+  if [ "$fresh_database" = 1 ]; then
+    database=(--criterion-dir target/criterion)
+  else
+    echo "Database maintenance numbers: stored run in results/server/ (scripts/run_all.sh --maintenance measures them)"
   fi
 
   if [ "$fresh_zcash" = 1 ]; then
@@ -259,7 +281,7 @@ if wanted tables; then
     run "$py" zcash-pir/scripts/zcash_pir_to_latex.py ${zcash_heights[@]+"${zcash_heights[@]}"}
     zcash_tables="zcash-pir/scripts"
   else
-    echo "Zcash numbers: stored run in results/server/"
+    echo "Zcash numbers: stored run in results/server/ (scripts/run_all.sh --maintenance measures them)"
   fi
 
   run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables"

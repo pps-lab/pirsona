@@ -35,10 +35,10 @@ async function waitForServer() {
   throw new Error('server did not start');
 }
 
-async function createSession(siteKey) {
+async function createSession() {
   const res = await fetch(`${base}/widget/session`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': siteKey, Origin: ORIGIN },
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
     body: JSON.stringify({}),
   });
   assert.strictEqual(res.status, 200);
@@ -79,9 +79,6 @@ async function exportRows(query = '') {
 
 (async () => {
   await new Promise((r) => setTimeout(r, 300)); // db.init()
-  await db.createUser('u1', 'u1@example.com');
-  const siteKey = 'site_' + crypto.randomBytes(20).toString('hex');
-  await db.createApiKey('k1', 'u1', crypto.createHash('sha256').update(siteKey).digest('hex'), 'site_..', null, null, 'test', '');
 
   const server = spawn(process.execPath, [path.join(root, 'server.js')], {
     cwd: dir,
@@ -101,7 +98,7 @@ async function exportRows(query = '') {
     assert.deepStrictEqual(metrics.stats([5, 1, 3]).p50, 3);
 
     // --- server rows: session created, request timed, authenticated ---
-    const id = await createSession(siteKey);
+    const id = await createSession();
     await verify(id);
     await fetch(`${base}/widget/${id}/done`, { method: 'POST' });
     await new Promise((r) => setTimeout(r, 1200)); // buffered insert
@@ -117,7 +114,7 @@ async function exportRows(query = '') {
     assert(!http.some((r) => r.meta.route.includes(id)), 'route must not carry the session id');
     assert(!rows.some((r) => r.event === 'http' && r.meta.route.endsWith('/metrics')), 'own ingest is not timed');
     // A slow upload counts from its first byte: the timer runs before the body parser.
-    const slowId = await createSession(siteKey);
+    const slowId = await createSession();
     const { publicKey: slowKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const { x: sx, y: sy } = slowKey.export({ format: 'jwk' });
     assert.strictEqual(await slowPost(`${base}/widget/${slowId}/register/dev`, JSON.stringify({ x: sx, y: sy }), 400), 200);

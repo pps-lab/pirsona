@@ -70,7 +70,6 @@ fn bench_stages(c: &mut Criterion, split: TierSplit, occupancy: Occupancy, label
     let (_root, levels) = Snapshot::stage_levels(leaves.clone(), &empty, &split);
 
     let mut group = c.benchmark_group(format!("zcash pir rebuild {label}"));
-    group.sample_size(10);
 
     group.bench_function("ranges_rebuild", |b| {
         b.iter(|| Snapshot::stage_ranges(&nullifiers))
@@ -110,7 +109,6 @@ fn ypir_setup(c: &mut Criterion) {
         let params = params_for_split(&split, DEPLOYED_POLY_LEN);
 
         let mut group = c.benchmark_group(format!("zcash pir ypir height {height}"));
-        group.sample_size(10);
 
         // Encoding rows into 14-bit plaintext words is part of loading a new
         // snapshot, so it is reported separately rather than hidden.
@@ -147,9 +145,20 @@ fn minimal_update(c: &mut Criterion) {
     }
 }
 
+/// Every benchmark is timed exactly SAMPLES times, once per sample (after one untimed warm-up
+/// run): with targets this short, criterion takes flat sampling with one iteration per sample,
+/// instead of its default of 55 to 210 iterations for a slow benchmark.
+const SAMPLES: usize = 20;
+fn twenty_runs() -> Criterion {
+    Criterion::default()
+        .sample_size(SAMPLES)
+        .warm_up_time(std::time::Duration::from_millis(1))
+        .measurement_time(std::time::Duration::from_millis(1))
+}
+
 criterion_group!(
     name = insertion_benches;
-    config = Criterion::default().sample_size(10);
+    config = twenty_runs();
     targets = rebuild_stages, deployed_occupancy, minimal_update, ypir_setup
 );
 criterion_main!(insertion_benches);

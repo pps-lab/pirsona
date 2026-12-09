@@ -40,13 +40,19 @@ Utilities:
 
 ## Evaluating the artifact
 
+To try the deployed system first: `make local` builds it (the first time) and starts it on this machine at 2^20 credentials; open `http://localhost:3400/bench/e2e` and run presence checks with the software key, or register your own passkey or security key on the page and confirm each check yourself ([e2e/README.md](./e2e/README.md#with-your-own-passkey-or-security-key-on-this-machine)).
+
 There are three ways to evaluate the artifact, from a quick check on a laptop to the full reproduction on the paper's server. Each is one command; all three end by checking the results against the numbers in the paper and building the figures.
 
 | Tier | Command | Machine | Time | What it runs |
 |---|---|---|---|---|
+| Try it | `make local` | Any laptop | a few minutes to build the first time, then seconds | The deployment on localhost at 2^20 (`HEIGHT=22` for more): the benchmark page with the software key, or your own passkey or security key; nothing is recorded or checked |
 | Quick | `make quick` | Any laptop (no AVX512 needed) | about 5 minutes once built; the first build compiles the Rust and wasm code and takes longer | Builds everything, runs the tests, 2 presence checks per end-to-end configuration, the native Vega proofs; PIR and Zcash numbers come from the stored server runs |
-| Reduced | `make reduced` | x86-64 with AVX512, 32 GB RAM (our estimate, scaled from the measured peak at height 28) | a few hours | Everything, with the PIR, database and Zcash sweeps at tree heights 20 and 22 |
-| Full | `make full` | AWS c8i.96xlarge (384 vCPU, 512 GB; about $18 per hour on demand) | about 8 hours | Everything at heights 20 to 28 |
+| Reduced | `make reduced` | x86-64 with AVX512, 32 GB RAM (our estimate, scaled from the measured peak at height 28) | under an hour | The PIR protocol at tree heights 20 and 22, the native Vega proofs, the tests and the end-to-end series |
+| Full | `make full` | AWS c8i.96xlarge (384 vCPU, 512 GB; about $18 per hour on demand) | about 1 to 2 hours (estimate) | The same, with the PIR protocol at heights 20 to 28 |
+| Maintenance | `make maintenance` | x86-64 with AVX512; up to 512 GB for height 28 | several hours | Database maintenance (insertion, removal, rescaling) and the Zcash comparison. The other tiers leave them out and use the stored runs in `results/server/` |
+
+Every benchmark is timed 20 times (one run per criterion sample, after one untimed warm-up).
 
 `make` targets call [scripts/run_all.sh](./scripts/run_all.sh); `scripts/run_all.sh --help` lists its parts and options (`--only`, `--skip`, `--heights`, `--threads`, `--dry-run`).
 
@@ -222,7 +228,7 @@ python3 ./zcash-pir/scripts/zcash_pir_to_latex.py
 python3 ./scripts/plots/gen_plot_data.py
 ```
 
-The appropriate figures and tables will appear in the [scripts](./scripts) folder. Note that this should take roughly 8 hours. The `bench_split` line measures the native Vega proofs (setup, proving and verification per tree height) and needs no AVX512. The client-device proving times in [results](./results/) were recorded with [browser-prover](./browser-prover/) on the devices themselves and are not re-measured by these commands; [scripts/plots/README.md](./scripts/plots/README.md) describes how they enter the tables.
+The appropriate figures and tables will appear in the [scripts](./scripts) folder. The `database` and `zcash-pir` lines take the longest (the database maintenance and the Zcash comparison, `make maintenance`). The `bench_split` line measures the native Vega proofs (setup, proving and verification per tree height) and needs no AVX512. The client-device proving times in [results](./results/) were recorded with [browser-prover](./browser-prover/) on the devices themselves and are not re-measured by these commands; [scripts/plots/README.md](./scripts/plots/README.md) describes how they enter the tables.
 
 
 If using a machine with under 512GB of RAM, you can reproduce the results for our smaller database sizes by using the following syntax instead of the first three lines above
