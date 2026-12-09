@@ -1,16 +1,5 @@
 # Pirsona: Privacy-Preserving User Presence Verification for the Web
 
-## Abstract
-
-CAPTCHAs have been the primary defence against automated abuse on the web for the past decade,
-but advances in AI are rapidly eroding their effectiveness as machines become increasingly capable of solving them.
-Client-side trusted hardware offers a promising alternative, in which an authenticator provides cryptographic evidence that a physical user interaction occurred.
-However, using attestation directly for repeated presence checks undermines unlinkability, because attestation can expose device-specific information that links users across sessions.
-We present Pirsona, a system that decouples one-time credential attestation from subsequent user-presence checks. At enrollment, the server verifies an attestation once and adds the corresponding public key to an accumulator. To demonstrate presence, a client proves in zero knowledge that it holds an authenticator signature on a fresh challenge under a key contained in the accumulator, without revealing which key. 
-To support stateless browser clients, Pirsona needs to privately retrieve their public key and a fresh membership witness from the large, dynamic credential set for every presence check.
-We formalize this requirement as keyed blind witness retrieval and construct an efficient two-round protocol for dynamic Merkle-tree accumulators that combines keyword private information retrieval with private Merkle-path retrieval, while supporting incremental insertion without globally re-encoding the database.
-Pirsona is compatible with standard WebAuthn authentication as well as alternative attestation mechanisms. Our evaluation shows that, even with stateless clients and credential sets containing hundreds of millions of entries, a presence check completes in 4.2 s and insertion takes 3.1 ms.
-
 ## Artifact Contents
 
 PIR and database design:
