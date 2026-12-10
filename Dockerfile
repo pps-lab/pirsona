@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv python3-matplotlib chromium \
     && if [ "$WITH_TEX" = 1 ]; then apt-get install -y --no-install-recommends \
       latexmk texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-pictures \
-      texlive-science texlive-fonts-recommended; fi \
+      texlive-science texlive-fonts-recommended poppler-utils; fi \
     && rm -rf /var/lib/apt/lists/*
 
 # Node
