@@ -350,9 +350,90 @@ async function sample(iterations, operation) {
   };
 }
 
+// --- A series of heights, without a click (scripts/proofs.js --prover noir, scripts/suite.js) ---
+//
+// Query: autostart=1 heights=20,22,24,26,28 iterations=10 threads=N device=NAME
+//        report=1 (post the result to /bench/results), suite=ORIGIN&suiteJob=N (then back to the suite)
+// One record per height, with the WebCrypto key, in the shape scripts/plots/gen_plot_data.py reads
+// (prover "noir"). As on the Vega page, a reload in the middle (iOS Safari, short of memory) takes
+// up the heights already measured from localStorage; `pageLoads` says how often that happened.
+const SAVE_KEY = 'pirsona-noir-progress:' + location.pathname + location.search;
+const resumable = params.get('report') === '1';
+function loadProgress() {
+  if (!resumable) return { done: [], pageLoads: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (saved && Array.isArray(saved.done)) return saved;
+  } catch { /* start afresh */ }
+  return { done: [], pageLoads: 0 };
+}
+function saveProgress(done, pageLoads) {
+  if (resumable) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ done, pageLoads })); } catch { /* storage off */ }
+}
+
+async function runHeights() {
+  const heights = (params.get('heights') || HEIGHTS.join(',')).split(',').map(Number).filter(h => HEIGHTS.includes(h));
+  const iterations = Number(params.get('iterations')) || 10;
+  const threads = defaultThreads();
+  const device = params.get('device');
+  const progress = loadProgress();
+  const pageLoads = progress.pageLoads + 1;
+  const done = progress.done;
+  saveProgress(done, pageLoads);
+  let error = null;
+  try {
+    if (threads > 1 && !crossOriginIsolated) throw new Error('not cross-origin isolated, so barretenberg cannot use threads');
+    for (const height of heights) {
+      if (done.some(r => r.merklePathLength === height)) continue;   // measured before a reload
+      heightInput.value = String(height);
+      let stayedVisible = document.visibilityState === 'visible';
+      const track = () => { if (document.visibilityState !== 'visible') stayedVisible = false; };
+      document.addEventListener('visibilitychange', track);
+      try {
+        const measured = await proveNoir({ mode: 'synthetic', threads, iterations, verifyLocally: shouldVerify(), height });
+        done.push({
+          prover: 'noir', ...(device ? { device } : {}), mode: 'synthetic', ...measured,
+          crossOriginIsolated, stayedVisible, hardwareConcurrency: navigator.hardwareConcurrency,
+          userAgent: navigator.userAgent, date: new Date().toISOString(),
+        });
+      } finally {
+        document.removeEventListener('visibilitychange', track);
+      }
+      saveProgress(done, pageLoads);
+      results.textContent = JSON.stringify(done, null, 2);
+    }
+    write(`Series done: ${heights.length} height(s), ${iterations} proofs each.`);
+  } catch (e) {
+    error = `${phase}: ${e?.message ?? e}`;
+    write(`ERROR: ${error}`);
+  }
+  console.log('[bench-noir] ' + JSON.stringify({ results: done, error }));
+  if (params.get('report') === '1') await reportSeries({ results: done, error, pageLoads });
+}
+
+async function reportSeries(body) {
+  const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  if (!res?.ok) { write('Could not send the results to the server.'); return; }
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept */ }
+  const suite = params.get('suite');
+  if (suite) {
+    write('Results sent; back to the suite…');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    location.href = `${suite}/?after=${encodeURIComponent(params.get('suiteJob') || '')}`;
+  } else {
+    write('Results sent to the server.');
+  }
+}
+
+async function keepAwake() {
+  try { await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
+}
+
 copyButton.addEventListener('click', copyResults);
 results.addEventListener('click', selectResults);
 document.querySelector('#run-synthetic').addEventListener('click', () => run('synthetic'));
 document.querySelector('#run-passkey').addEventListener('click', () => run('passkey'));
 window.__runPirsona = run;
 reportEnvironment();
+if (params.get('report') === '1') keepAwake();
+if (params.get('autostart') === '1') runHeights();

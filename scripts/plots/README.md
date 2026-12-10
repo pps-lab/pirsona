@@ -60,9 +60,9 @@ inputs are not all there is not written, and `compare.pdf` shows its figure as n
 paper's runs are kept in `results/paper/` (same layout: `server/tables/`, the device files,
 `e2e/`); point the scripts at them with their options (`--benchmarks`, `--device-results`,
 `--vega-native`, `--e2e-results`, `--zcash-tables`, and `database_to_csv.py --insertion-dir`
-and `--maintenance-dir`) to remake the paper's data. A `make noir` run without a server run
-fills its rows into a copy of the paper's tables; `scripts/.paper-pir-rows` then marks the PIR
-rows as the paper's, and only the Noir table is made from them.
+and `--maintenance-dir`) to remake the paper's data. A laptop run without a server run
+starts from a copy of the paper's tables; `scripts/.paper-pir-rows` then marks the PIR rows as
+the paper's, and only the proof tables are made from them.
 
 `figures.tex` is a small standalone document that loads the same packages as the paper,
 `plotstyle.tex` and every figure and table source in this folder. The sources are the ones the
@@ -273,7 +273,7 @@ macros directly would draw every bar with the last row's values.
 `figure-system-latency-link-server.tex` (`data/system-latency-link-server.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
 round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
-overhead measured in `e2e/results/laptop-chrome/h20-constrained-*.json`) over the link plus one round trip. The
+overhead measured by a pair of direct and relayed series, a phone's at 2^28 first, else the laptop's at 2^20) over the link plus one round trip. The
 parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
 (`net_treepir`) and the proof (`net_proof`) are separate columns.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.

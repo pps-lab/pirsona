@@ -11,7 +11,8 @@
 # compare.pdf:
 #
 #   e2e/results/<device>/h<height>-constrained-<transport>.json   the presence checks
-#   results/<device>_vega_prove_results.json                      the proofs alone
+#   results/<device>_vega_prove_results.json                      the Vega proofs alone
+#   results/<device>_noir_prove_results.json                      the Noir proofs alone (appendix)
 #   results/phone-run.log, results/phone-machine-info.json        the suite's log and the server
 #
 # The machine needs a public address with ports 80 and 443 open to the internet (HTTPS for the
@@ -58,7 +59,7 @@ fetch() {
   say "fetching the results from $host"
   mkdir -p e2e/results results
   # tar over ssh: no rsync is needed on either side. Nothing measured yet: nothing to unpack.
-  if remote "cd $dir && ls -d e2e/results/$device results/${device}_vega_prove_results.json 2>/dev/null | tar cf - -T -" \
+  if remote "cd $dir && ls -d e2e/results/$device results/${device}_vega_prove_results.json results/${device}_noir_prove_results.json 2>/dev/null | tar cf - -T -" \
       > "$ROOT/results/.phone-results.tar" && tar tf results/.phone-results.tar | grep -q .; then
     tar xf results/.phone-results.tar
     tar tf results/.phone-results.tar | grep -v '/$' | sed 's/^/  /'
@@ -146,7 +147,7 @@ rm -f "$ROOT/.git/pirsona-commit.bundle"
   scripts/setup-ubuntu.sh
   . \$HOME/.cargo/env
   mkdir -p results && python3 scripts/machine_info.py --out results/machine-info.json > /dev/null 2>&1 || true
-  cd e2e && npm install && npm run build"
+  cd e2e && npm install && npm run build && npm run build:noir"
 
 say "starting the phone suite on $host"
 # Without options there is nothing to quote (printf would still print one empty argument, '').

@@ -9,14 +9,13 @@ help:
 	@echo "Try it:"
 	@echo "  make local     start the system on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
 	@echo "Reproduce, one command per place:"
-	@echo "  make laptop    any laptop, ~15 min: tests, Vega proofs natively and in Chrome (RUNS=2 for a short run)"
-	@echo "  make server REMOTE=ubuntu@<address>   on a remote AVX512 Ubuntu server, set up over SSH: the PIR protocol, database"
-	@echo "                 maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB), then end-to-end presence checks against it"
-	@echo "                 in this machine's headless Chrome (ports 80, 443 open); results fetched here"
-	@echo "  make server    the benchmarks alone, on the server itself"
-	@echo "  make phone REMOTE=ubuntu@<address>   end-to-end series on a phone, against that server (set up over SSH, HTTPS, results fetched here)"
+	@echo "  make laptop    any laptop, ~20 min: Vega and Noir proofs in headless Chrome, Vega natively, tests (RUNS=2 for a short run)"
+	@echo "  make server REMOTE=ubuntu@<address>   on a remote AVX512 Ubuntu server, set up over SSH: the PIR protocol per height,"
+	@echo "                 database maintenance and rescaling, Zcash insertion (HEIGHTS=\"20 22\" on 32 GB); results fetched here"
+	@echo "  make server    the same, on the server itself"
+	@echo "  make phone REMOTE=ubuntu@<address>   on a phone, against that server (set up over SSH, HTTPS; results fetched here):"
+	@echo "                 Vega and Noir proofs in the browser, then presence checks end to end on the constrained link"
 	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   the same, started on the server itself"
-	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
 	@echo "Look at the results:"
 	@echo "  make compare   scripts/plots/build/compare.pdf: each figure from the paper's data next to this checkout's"
 	@echo "  make data      only regenerate scripts/plots/data/ from your own runs"
@@ -30,6 +29,7 @@ local:
 	  || (cd e2e && npm install && npm run build)
 	cd e2e && node scripts/run-local.js --height $(HEIGHT)
 
+COMMA := ,
 # Options of scripts/run_all.sh as variables: HEIGHTS="20 22", THREADS=12, RUNS=2, SKIP=database,zcash.
 RUN_ARGS = $(if $(HEIGHTS),--heights "$(HEIGHTS)") $(if $(THREADS),--threads $(THREADS)) \
            $(if $(RUNS),--runs $(RUNS) --vega-runs $(RUNS)) $(if $(SKIP),--skip $(SKIP))
@@ -38,11 +38,12 @@ laptop:
 	scripts/run_all.sh --laptop $(RUN_ARGS)
 
 # REMOTE=ubuntu@<address>: on that Ubuntu machine instead, set up over SSH, with the results
-# fetched back here, followed by the end-to-end series: the system on that machine, headless Chrome
-# on this one (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options; SKIP=e2e leaves
-# them out, SKIP=pir,database,zcash runs only them).
+# fetched back here (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options).
+# E2E=1 adds end-to-end series at 2^20 from this machine's headless Chrome against the server
+# (not in the paper; E2E=1 SKIP=pir,database,zcash runs only them).
 server:
-	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS)
+	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS) \
+	  $(if $(and $(REMOTE),$(if $(E2E),,1)),--skip $(if $(SKIP),$(SKIP)$(COMMA))e2e)
 
 # Every end-to-end series the figures use (2^20 to 2^28 through the relay, 2^28 also direct) on
 # a phone: open https://suite.$(HOST) on it and press Start. HOST resolves to this machine (e.g.
@@ -61,6 +62,7 @@ else
 	cd e2e && node scripts/suite.js --external --public-host $(HOST) --device $(DEVICE) $(SERIES)
 endif
 
+# Only the Noir proofs of the appendix, in headless Chrome (part of make laptop).
 noir:
 	scripts/run_all.sh --only noir,tables,figures
 
@@ -99,7 +101,7 @@ paper-data:
 	python3 scripts/database_to_csv.py --insertion-dir $(P)/server/m8i-24x-zcash/pirsona-criterion \
 	  --maintenance-dir $(P)/server/c8i-96x-2026-12-10/criterion --rescaling-dir $(P)/server/c8i-96x-database/criterion \
 	  --out $(PD)/database-maintenance.csv
-	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD)
+	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD) --figure-height 28
 	python3 scripts/numbers_to_tex.py --data $(PD)
 	@# Not the paper's figures: the link figure composed from the server run, and the laptop's series alone.
 	rm -f $(PD)/system-latency-link-server.csv $(PD)/system-latency-link-laptop.csv

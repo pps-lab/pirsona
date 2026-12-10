@@ -255,9 +255,13 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
     )
     write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total", "total_sd"], seg_rows)
     write(out / "e2e-requests.csv", key_cols + ["request", "per_run", "ms", "server_ms", "bytes_up", "bytes_down"], requests)
-    if figure:
-        both = sorted({h for h, _, _ in figure if sum(1 for g, _, _ in figure if g == h) == 2})
-        height = figure_height if figure_height is not None else (both[-1] if both else None)
+    both = sorted({h for h, _, _ in figure if sum(1 for g, _, _ in figure if g == h) == 2})
+    height = figure_height if figure_height is not None else (both[-1] if both else None)
+    if height not in both:
+        # The figure compares the two transports at one height; the phone suite measures both at 2^28.
+        print(f"no e2e-constrained.csv: {figure_device} has no direct and relayed series on the {figure_profile} link"
+              + (f" at 2^{height}" if height is not None else " at a common height") + " (make phone runs both at 2^28)")
+    else:
         rows = [[t, "Direct" if t == "direct" else "Oblivious HTTP", h] + v for h, t, v in figure if h == height]
         if rows:
             print(f"e2e-constrained.csv: {figure_device}, height {height}, {figure_profile}")
@@ -284,7 +288,8 @@ def main() -> None:
     p.add_argument("--figure-profile", default="constrained", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
     p.add_argument("--figure-device", default="iphone17pro-safari",
                    help="device of e2e-constrained.csv (default: %(default)s; laptop-chrome if it has no series)")
-    p.add_argument("--figure-height", type=int, default=None, help="height of e2e-constrained.csv (default: the largest with both transports)")
+    p.add_argument("--figure-height", type=int, default=None,
+                   help="height of e2e-constrained.csv (default: the largest with both transports; the paper's is 28)")
     a = p.parse_args()
     e2e(a.e2e_results, a.out, a.interaction_ms, a.figure_profile, a.figure_device, a.figure_height)
 

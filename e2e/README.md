@@ -294,6 +294,9 @@ npm run build:noir             # once; fetches the proving keys' reference strin
 The running system then serves it at `/bench/noir/` (the benchmark page links to it). It proves
 the signature circuit and the accumulator circuit on a synthetic credential and shows the times;
 `?height=20&iterations=5` choose the tree height (20 to 28) and the number of proofs.
+`node scripts/proofs.js --prover noir` runs it at every height in headless Chrome (`make laptop`)
+or, with `--external`, on another device (the phone suite), and writes
+`../results/<device>_noir_prove_results.json` for the Noir table of the appendix.
 
 ## Tests
 

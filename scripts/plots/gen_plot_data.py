@@ -683,14 +683,27 @@ def ohttp_overhead_bytes(e2e_results: Path, profile: str = "constrained") -> Opt
     """Bytes the Oblivious HTTP relay adds to one authentication's messages (parameters, both PIR
     requests, proof; up and down), from the end-to-end runs through the relay and direct: its
     encapsulation, a constant per request. None if those runs are missing."""
-    sums = {}
-    for transport in ("relay", "direct"):
-        path = e2e_results / "laptop-chrome" / f"h20-{profile}-{transport}.json"
-        if not path.is_file():
-            return None
-        requests = json.loads(path.read_text(encoding="utf-8"))["summary"]["requests"]
-        sums[transport] = sum(requests[r]["bytesUp"] + requests[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in requests)
+    pair = relay_pair_requests(e2e_results, profile)
+    if pair is None:
+        return None
+    sums = {t: sum(req[r]["bytesUp"] + req[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in req) for t, req in pair.items()}
     return sums["relay"] - sums["direct"]
+
+
+def relay_pair_requests(e2e_results: Path, profile: str = "constrained") -> Optional[dict[str, dict]]:
+    """{"relay": requests, "direct": requests} of one device and height measured both ways on this
+    link: the largest such height on a phone (the paper's: 2^28), else on the laptop. None if
+    there is no such pair."""
+    pairs = {}
+    for path in sorted(e2e_results.glob(f"*/h*-{profile}-relay.json")) if e2e_results.is_dir() else []:
+        direct = path.with_name(path.name.replace("-relay.json", "-direct.json"))
+        if direct.is_file():
+            device, height = path.parent.name, int(path.name[1:].split("-")[0])
+            pairs[(device != E2E_LAPTOP, height)] = (path, direct)
+    if not pairs:
+        return None
+    relay, direct = pairs[max(pairs)]
+    return {t: json.loads(f.read_text(encoding="utf-8"))["summary"]["requests"] for t, f in (("relay", relay), ("direct", direct))}
 
 
 # A message of the network table on the wire: (CSV column, end-to-end request, direction).
@@ -707,9 +720,9 @@ E2E_MESSAGES = (
 def e2e_message_bytes(e2e_results: Path, devices: list[str], profile: str = "constrained") -> dict[int, dict[str, float]]:
     """{height: {column: megabytes}}: the messages of one authentication as the end-to-end series
     sent them (median bytes per request). Per height the first of ``devices`` with a series
-    through the relay; what the relay's encapsulation adds to each message (the laptop's relay
-    series minus its direct one, a constant per request) is taken off, since the table has a
-    row for it. The proof's row is the proof submission: the request carrying both proofs (the
+    through the relay; what the relay's encapsulation adds to each message (a relayed series
+    minus the direct one of the same device and height, ``relay_pair_requests``; a constant per
+    request) is taken off, since the table has a row for it. The proof's row is the proof submission: the request carrying both proofs (the
     WebAuthn assertion is a private input of the proof and is not sent). Heights without a series
     are absent."""
     import sys
@@ -720,11 +733,11 @@ def e2e_message_bytes(e2e_results: Path, devices: list[str], profile: str = "con
     if not e2e_results.is_dir():
         return {}
     series = [s for s in e.load(e2e_results) if s["profile"] == profile]
-    laptop = {s["transport"]: s["data"]["summary"]["requests"] for s in series if s["device"] == E2E_LAPTOP and s["height"] == 20}
+    pair = relay_pair_requests(e2e_results, profile) or {}
     def relay_adds(request: str, direction: str) -> float:
-        if "relay" not in laptop or "direct" not in laptop:
+        if "relay" not in pair or "direct" not in pair:
             return 0.0
-        return laptop["relay"].get(request, {}).get(direction, 0) - laptop["direct"].get(request, {}).get(direction, 0)
+        return pair["relay"].get(request, {}).get(direction, 0) - pair["direct"].get(request, {}).get(direction, 0)
     rank = {d: i for i, d in enumerate(devices)}
     out: dict[int, dict[str, float]] = {}
     for s in sorted(series, key=lambda s: rank.get(s["device"], len(rank))):
