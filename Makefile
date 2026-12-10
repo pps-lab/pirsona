@@ -103,8 +103,8 @@ paper-data:
 	  --out $(PD)/database-maintenance.csv
 	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD) --figure-height 28
 	python3 scripts/numbers_to_tex.py --data $(PD)
-	@# Not the paper's figures: the link figure composed from the server run, and the laptop's series alone.
-	rm -f $(PD)/system-latency-link-server.csv $(PD)/system-latency-link-laptop.csv
+	@# Not the paper's figure: the link figure composed from the server run.
+	rm -f $(PD)/system-latency-link-server.csv
 
 docker:
 	docker build -t pirsona-artifact .

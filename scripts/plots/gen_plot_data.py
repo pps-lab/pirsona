@@ -483,7 +483,7 @@ def build_latency(
     rtt_s: float = LINK_RTT_S,
     overhead: float = 0.0,
     measured: Optional[dict[int, dict[str, float]]] = None,
-    link_name: str = "system-latency-link.csv",
+    link_name: str = "system-latency-link-server.csv",
 ) -> None:
     """Per-stage authentication latency, in seconds.
 
@@ -492,10 +492,9 @@ def build_latency(
     Without ``link_mbit`` this is the computation alone (``system-latency.csv``).
     With it, every request adds its transfer over that link (``transfer_s``), from
     the message sizes in network.tex (the proof's from ``proof_kb`` when given),
-    written to ``system-latency-link.csv``. ``measured`` (height -> segments in seconds, from
-    the end-to-end deployment, ``e2e_segments``) replaces the model at the heights it has:
-    the column ``source`` says which each row is. ``link_name`` is the file written with
-    ``link_mbit`` (``system-latency-link-server.csv`` is the composition alone, no ``measured``).
+    written to ``link_name``. ``measured`` (height -> segments in seconds, from the end-to-end
+    deployment, ``e2e_segments``) replaces the model at the heights it has: the column
+    ``source`` says which each row is (the paper's data passes none).
     """
     net_path = benchmarks / "network.tex"
     net_rows = parse_table(net_path)
@@ -648,12 +647,10 @@ MEASURED_COLUMNS = ("pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_r
                     "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify")
 
 
-def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]], name: str = "system-latency-link.csv") -> None:
+def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]], name: str = "system-latency-link-phone.csv") -> None:
     """The latency figure on the link from the measured end-to-end series alone: every height
     keeps its row, and one with no series has missing = 1 and zeros, which the figure leaves
-    empty. Written as ``name``: system-latency-link.csv for a checkout without a server run (the
-    composed heights need the server's tables), and the per-device variants
-    system-latency-link-laptop.csv and -phone.csv."""
+    empty. Written as ``name``, system-latency-link-phone.csv."""
     fieldnames = ["h", "label", "credentials", "prover", *MEASURED_COLUMNS, "net_kpir", "net_treepir", "compute_total",
                   "total", "total_sd", "source", "measured", "missing"]
     records = []
@@ -1177,10 +1174,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--e2e-device",
-        default="iphone17pro-safari,laptop-chrome",
-        help="devices whose measured end-to-end series (constrained link, relay, split proof) replace the link "
-             "model in system-latency-link.csv, in order of preference per height (default: %(default)s); "
-             "heights without a series keep the model",
+        default="iphone17pro-safari",
+        help="phones whose end-to-end series (constrained link, relay, split proof) make "
+             "system-latency-link-phone.csv, in order of preference per height (default: %(default)s; "
+             "then any other device in --e2e-results but the laptop)",
     )
     parser.add_argument(
         "--e2e-results",
@@ -1292,39 +1289,23 @@ def main() -> None:
     native_need = (native_ok, "native Vega run (make laptop)")
     if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
         build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
+    # The latency figure on the link, once per place the numbers come from, never mixed: measured
+    # end to end on a phone (the paper's), and composed from the server's PIR tables, the client's
+    # proving times and the native verifier with a link model.
     link_needs = [server_need, (bool(link_runs), "device proving run (make laptop)"), native_need]
-    if all(ok for ok, _ in link_needs):
+    if not skip("system-latency-link-server.csv", link_needs):
         overhead = ohttp_overhead(args.e2e_results.expanduser())
         print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
-        for height in HEIGHTS:
-            print(f"  link figure, 2^{height}: " + (f"measured end to end ({measured[height]['device']})" if height in measured
-                                                   else "composed (no end-to-end series yet)"))
-        build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
-                      args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
-    elif measured:
-        # Without them the composed heights cannot be made; the measured ones still can.
-        print("  system-latency-link.csv: only the heights measured end to end ("
-              + ", ".join(f"2^{h}" for h in sorted(measured)) + "); the others need "
-              + ", ".join(what for ok, what in link_needs if not ok))
-        build_latency_measured(args.out, measured)
-    else:
-        skip("system-latency-link.csv", link_needs)
-    # The same figure once per place the numbers come from, never mixed: composed from the
-    # server's PIR tables and the device's proofs alone, and measured end to end on the laptop
-    # and on a phone (any other device with end-to-end series).
-    if not skip("system-latency-link-server.csv", link_needs):
         build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
                       args.link_mbit, args.link_rtt_ms / 1000, overhead, None, "system-latency-link-server.csv")
     e2e_results = args.e2e_results.expanduser()
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
     phones = [d for d in preferred + found if d != E2E_LAPTOP]
-    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make server REMOTE=... E2E=1"), ("phone", phones, "make phone")):
-        series = e2e_segments(e2e_results, devices_of_variant)
-        if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
-            print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
-            build_latency_measured(args.out, series, f"system-latency-link-{variant}.csv")
+    series = e2e_segments(e2e_results, phones)
+    if not skip("system-latency-link-phone.csv", [(bool(series), "end-to-end series on the constrained link (make phone)")]):
+        print("  link figure (phone): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
+        build_latency_measured(args.out, series, "system-latency-link-phone.csv")
     if not skip("system-network.csv", [server_need, native_need]):
         ohttp_bytes = ohttp_overhead_bytes(args.e2e_results.expanduser())
         print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None

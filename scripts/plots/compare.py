@@ -46,15 +46,13 @@ TO_RUN = {
     "system-latency-link-phone.csv": PHONE,
     "e2e-constrained.csv": PHONE + " (2^28, direct and through the relay)",
     "system-latency-link-server.csv": f"{SERVER} and make laptop",
-    "system-latency-link-laptop.csv": f"{SERVER} E2E=1 (not in the paper)",
-    "system-latency-link.csv": f"{SERVER} and make laptop, or {PHONE}",
     "zk-table.tex": f"make laptop (the phone's rows: {PHONE})",
     "zk-table-noir.tex": f"make laptop (the phone's rows: {PHONE})",
     "zcash-insertion.csv": SERVER,
     "system-latency.csv": f"{SERVER} and make laptop",
     "latency-table.tex": f"{SERVER} and make laptop",
     "system-network.csv": f"{SERVER} and make laptop",
-    "network-table.tex": f"{SERVER} and make laptop (the messages as sent: {PHONE})",
+    "network-table.tex": f"{SERVER} and make laptop; for the Oblivious HTTP row and the message sizes as measured end to end: {PHONE}",
 }
 
 
@@ -291,7 +289,7 @@ def main():
         doc = work / "compare.tex"
         doc.write_text(
             "\\documentclass[10pt]{article}\n\\usepackage[letterpaper,landscape,margin=0.5in]{geometry}\n"
-            "\\usepackage{graphicx}\n\\usepackage{longtable,booktabs}\n\\pagestyle{empty}\n\\begin{document}\n"
+            "\\usepackage[T1]{fontenc}\n\\usepackage{graphicx}\n\\usepackage{longtable,booktabs}\n\\pagestyle{empty}\n\\begin{document}\n"
             "\\section*{Figures: the paper's data next to yours}\n"
             "Left: \\texttt{scripts/plots/data-paper/}, the data behind the paper's figures. "
             "Right: \\texttt{scripts/plots/data/}, made only from your own runs (\\texttt{make data}); "
