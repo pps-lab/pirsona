@@ -144,6 +144,7 @@ They are in [results/paper](./results/paper/); `make data` never reads them, and
 - **Native Vega proofs** (`results/paper/native_vega_results.json`): recorded with an earlier version of the Vega circuit. The pinned version, which the end-to-end system uses and which accepts a longer `clientDataJSON`, has a signature proof of 84.4 KB instead of 79.9 KB.
 - **End-to-end runs from the laptop** (`results/paper/e2e/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials, with the system on the same laptop (no network between browser and server) and the app server verifying proofs in WebAssembly, about 0.3 s slower than the native verifier it uses now. The appendix's laptop figure has its 2^20 bar from these. The relay's overhead is not taken from them: it needs the phone's run of 2^28 direct and relayed.
 - **End-to-end runs on the phone** (`results/paper/e2e/iphone17pro-safari/`): iPhone 17 Pro, Safari, against a c8i.96xlarge, 2^20 to 2^24 through the relay, with the app server verifying proofs in WebAssembly (about 0.6 s per check on that server, against tens of milliseconds natively). 2^26, 2^28 and 2^28 direct have no stored run, so the paper's data has no `e2e-constrained.csv` yet.
+- Both sets of end-to-end runs were recorded with the relay and the gateway on one machine and no delay between them. The relay now reaches the gateway over a hop of 20 ms round trip ([e2e/README.md](./e2e/README.md#oblivious-http)), so a fresh relayed series is slower by that much per request.
 
 ## Contents
 

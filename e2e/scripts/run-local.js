@@ -13,6 +13,7 @@
 //   node scripts/run-local.js [--port 3400] [--pir-port 8480] [--relay-port 3401]
 //                             [--profile NAME | --up MBIT --down MBIT --rtt MS]   a constrained link
 //                             [--relay-url URL]   an external relay in front of this gateway
+//                             [--relay-rtt 20]    round trip (ms) between the local relay and the gateway; 0: none
 //                             [--height 20]       credential tree height (20, 22, 24, 26, 28)
 //                             [--no-fill]         only the registered credentials, not 2^height
 //                             [--public-host HOST]  serve over HTTPS at HOST for another device
@@ -29,6 +30,10 @@
 //
 // With a link, the three services move to the next hundred (3500, 8580, 3501) and the ports above
 // are the link's end (scripts/link-shaper.js): what a browser sends to them is shaped.
+//
+// The local relay reaches the gateway over a hop of its own, on any link profile: --relay-rtt ms
+// of round trip (default 20, a relay run by another party close to the server) and no throughput
+// cap, through a second link-shaper proxy on the app's port plus 200 (3600).
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -36,6 +41,9 @@ const { spawn } = require('child_process');
 const { shape, linkFromArgs, describe } = require('./link-shaper');
 
 const root = path.join(__dirname, '..');
+// Round trip between the local relay and the gateway, ms: a relay run by another party close to
+// the server. No throughput cap on that hop.
+const RELAY_RTT_MS = 20;
 
 function option(argv, name, fallback) {
   const i = argv.indexOf(`--${name}`);
@@ -66,9 +74,12 @@ function writeCaddyfile({ publicHost, port = 3400, pirPort = 8480, relayPort = 3
 
 // Starts the three processes and resolves once a presence check can run:
 // { url, relayUrl, stop() }. `quiet` keeps the children's output off the terminal.
-async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, link = null, quiet = false, height = 20, fill = true, publicHost = null, suitePort = null } = {}) {
+async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, relayRtt = RELAY_RTT_MS, link = null, quiet = false, height = 20, fill = true, publicHost = null, suitePort = null } = {}) {
   // The ports the browser uses, and the ones the services listen on behind the link.
   const pub = { port, pirPort, relayPort };
+  // Where the local relay sends its requests: the gateway behind the relay's own hop, if any.
+  const relayHop = !relayUrl && relayRtt > 0 ? { up: null, down: null, rtt: relayRtt } : null;
+  const relayHopPort = pub.port + 200;
   if (link) [port, pirPort, relayPort] = [port + 100, pirPort + 100, relayPort + 100];
   const pirBinary = path.join(root, 'pir', 'target', 'release', 'pir-server');
   for (const f of [pirBinary, path.join(root, 'pir/pkg/web/pop_pir.js'), path.join(root, 'vega/pkg/node/pop_vega.js'),
@@ -108,9 +119,11 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   let stopping = false;
   let dead = null;
   let shaper = null;
+  let relayShaper = null;
   const stop = () => {
     stopping = true;
     if (shaper) shaper.close();
+    if (relayShaper) relayShaper.close();
     for (const c of children) c.kill('SIGTERM');
   };
 
@@ -133,7 +146,8 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
       OHTTP_RELAY_URL: relayUrl || localRelay,
     });
     if (!relayUrl) {
-      run('relay', process.execPath, ['scripts/dev-ohttp-relay.js', '--port', String(relayPort), '--gateway', `http://127.0.0.1:${port}/ohttp/gateway`],
+      if (relayHop) relayShaper = await shape(relayHop, [{ listenPort: relayHopPort, targetPort: port }]);
+      run('relay', process.execPath, ['scripts/dev-ohttp-relay.js', '--port', String(relayPort), '--gateway', `http://127.0.0.1:${relayHop ? relayHopPort : port}/ohttp/gateway`],
         { OHTTP_RELAY_SECRET: relaySecret });
     } else if (!quiet) {
       console.error(`[relay] external relay ${relayUrl}: configure it with header X-Relay-Secret: ${relaySecret}`);
@@ -153,14 +167,14 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
         ...(relayUrl ? [] : [{ listenPort: pub.relayPort, targetPort: relayPort }]),
       ]);
     }
-    return { url, relayUrl: relayUrl || localRelay, stop, height, appPort: port, publicHost };
+    return { url, relayUrl: relayUrl || localRelay, relayHop, stop, height, appPort: port, publicHost };
   } catch (e) {
     stop();
     throw e;
   }
 }
 
-module.exports = { start, option, writeCaddyfile };
+module.exports = { start, option, writeCaddyfile, RELAY_RTT_MS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -171,11 +185,12 @@ if (require.main === module) {
     pirPort: Number(option(argv, 'pir-port', 8480)),
     relayPort: Number(option(argv, 'relay-port', 3401)),
     relayUrl: option(argv, 'relay-url', null),
+    relayRtt: Number(option(argv, 'relay-rtt', RELAY_RTT_MS)),
     height: Number(option(argv, 'height', 20)),
     fill: !argv.includes('--no-fill'),
     publicHost: option(argv, 'public-host', null),
-  }).then(({ url, stop, height }) => {
-    console.log(`\nLink: ${describe(link)}; tree height ${height}`);
+  }).then(({ url, stop, height, relayHop }) => {
+    console.log(`\nLink: ${describe(link)}; relay to gateway: ${relayHop ? `${relayHop.rtt} ms round trip` : 'no added delay'}; tree height ${height}`);
     if (argv.includes('--public-host')) console.log('HTTPS: run "caddy run --config Caddyfile.local" in e2e/ (ports 80 and 443 open)');
     console.log(`Ready. Bench page: ${url}/bench/e2e   (through the relay: ${url}/bench/e2e?pirsona_ohttp=1)`);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stop(); setTimeout(() => process.exit(0), 300); });

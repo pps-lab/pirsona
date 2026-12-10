@@ -194,10 +194,13 @@ rounds go the same way. The result lists every relayed call with its bytes each 
 to send it, wait and receive the answer. Comparing with `--transport direct` on the same link
 gives the overhead of the encapsulation and the extra hop.
 
-The local relay runs on the same machine, so it adds the encapsulation and one more connection
-but no network distance. To measure through a relay elsewhere, put this machine's gateway
-(`/ohttp/gateway`) behind it and pass `--relay-url`; `run-local.js` prints the secret the relay
-must send in `X-Relay-Secret`.
+The local relay runs on the same machine as the gateway. Between the two is a hop of its own:
+20 ms of round trip and no throughput cap, for a relay run by another party close to the server
+(`--relay-rtt MS` changes it, `--relay-rtt 0` removes it; a second `link-shaper.js` proxy on the
+app's port plus 200). Every relayed request pays it once, on top of the browser's link to the
+relay, and a relayed series records it as `relayHop`. To measure through a relay elsewhere, put
+this machine's gateway (`/ohttp/gateway`) behind it and pass `--relay-url`; `run-local.js` prints
+the secret the relay must send in `X-Relay-Secret`.
 
 ### Results
 

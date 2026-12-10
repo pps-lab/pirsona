@@ -12,6 +12,8 @@
 //                                                server of make server REMOTE=...; its link is shaped
 //                                                there, --profile only names the results
 //                         [--relay-url URL]          an external relay (see run-local.js)
+//                         [--relay-rtt 20]           round trip (ms) between the local relay and the gateway
+//                                                    (no throughput cap; 0: none; with --url, the deployment's)
 //                         [--port 3400] [--pir-port 8480] [--relay-port 3401]   of the local deployment
 //                         [--pause-ms 500]           between runs
 //                         [--chrome PATH] [--headful] [--verbose]
@@ -34,7 +36,7 @@
 // --device names the device in the results path; record what it is (model, browser) with --device.
 const fs = require('fs');
 const path = require('path');
-const { start, option } = require('./run-local');
+const { start, option, RELAY_RTT_MS } = require('./run-local');
 const { PROFILES, linkFromArgs, describe } = require('./link-shaper');
 const { launchChrome, environment } = require('./chrome');
 
@@ -55,6 +57,7 @@ const height = Number(option(argv, 'height', 20));
 const device = option(argv, 'device', flag('external') ? null : 'laptop-chrome');
 if (!device) throw new Error('--external needs --device NAME (e.g. iphone17pro-safari)');
 const proverThreads = Number(option(argv, 'prover-threads', 4));
+const relayRtt = Number(option(argv, 'relay-rtt', RELAY_RTT_MS));
 // --suite-port PORT: scripts/suite.js runs this, its page on the device waits at that port for the
 // next series: hand it this series' address instead of only printing it.
 const suitePort = option(argv, 'suite-port', null);
@@ -128,7 +131,7 @@ async function main() {
     if (!given) {
       console.error('Starting the local deployment…');
       deployment = await start({
-        quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), link,
+        quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), relayRtt, link,
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
         height, fill: !flag('no-fill'), publicHost: option(argv, 'public-host', null),
         suitePort: suitePort ? Number(suitePort) : null,
@@ -147,7 +150,8 @@ async function main() {
       authenticator: option(argv, 'authenticator', 'mock'),
     });
     if (given && link) console.error(`Note: --url is given, so the link is not shaped here: the deployment at ${given} must shape it (run-local.js --profile ${profileName}).`);
-    console.error(`${runs} runs, ${transport}, height ${height}, link: ${describe(link)}`);
+    console.error(`${runs} runs, ${transport}, height ${height}, link: ${describe(link)}`
+      + (transport === 'relay' && !option(argv, 'relay-url', null) ? `, relay to gateway: ${relayRtt} ms round trip` : ''));
 
     let result;
     let browserName = null;
@@ -184,6 +188,9 @@ async function main() {
 
     const output = {
       device, height, profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
+      // The hop between the relay and the gateway (round trip in ms, no throughput cap); null for
+      // direct series, an external relay, or --relay-rtt 0. With --url it is the deployment's, as --relay-rtt names it.
+      relayHop: transport === 'relay' && !option(argv, 'relay-url', null) && relayRtt > 0 ? { rtt: relayRtt } : null,
       // Where the system ran: this machine, or the deployment given with --url (make server REMOTE=...).
       deployment: given ? { url: given, linkShapedThere: Boolean(link) } : { url: 'local' },
       // The host this ran on; for --external the page's own device is in config (userAgent, cores).
