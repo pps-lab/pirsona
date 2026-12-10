@@ -12,6 +12,8 @@
       bar width=13pt,
       xlabel={Enrolled credentials},
       ylabel={Communication (\si{\mega\byte})},
+      % Every height keeps its slot; one without data (empty cells) has no bar.
+      xmin=-0.5, xmax=4.5, xtick={0,...,4}, enlarge x limits=false,
       xticklabels from table={\systemnetwork}{label},
       enlarge y limits={upper, value=0.1},
       every axis plot/.append style={evalbar},
