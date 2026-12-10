@@ -477,7 +477,6 @@ function handleVerify() {
         // A key only round 2 confirmed starts it here.
         startSignature({ pubKeyX: keyData.pubKeyX, pubKeyY: keyData.pubKeyY });
         setProgress(0.45, 'Generating your proof');
-        const proofStart = performance.now();
         const sig = await signatureHalf!;
         const webauthnCred: WebAuthnCredential = {
           ...base,
@@ -490,7 +489,6 @@ function handleVerify() {
         const endAcc = metrics.span('prove_accumulator');
         const acc = await sig.strategy.proveAccumulator(webauthnCred, sig.blind);
         endAcc({ ok: true, meta: { prover: PROVER, proofBytes: acc.proof.length, workerProveMs: acc.proveMs, depth: keyData.merklePath.length } });
-        const proofTimeMs = Math.round(performance.now() - proofStart);
         const strategy = sig.strategy;
         const zkProof = {
           type: strategy.splitType,
@@ -499,16 +497,22 @@ function handleVerify() {
         };
         console.log(`[pirsona] split proof: signature ${sig.half.proveMs}ms, accumulator ${acc.proveMs}ms`);
         const proofEncoded = encodeProof('zk-webauthn-v2', sig.half.proof) + '.' + encodeProof('zk-webauthn-v2', acc.proof);
+        // On the wire the proofs go as raw bytes (base64 would add a third): the signature half's
+        // length (4 bytes, big-endian), that half, then the accumulator half.
+        const body = new Uint8Array(4 + sig.half.proof.length + acc.proof.length);
+        new DataView(body.buffer).setUint32(0, sig.half.proof.length);
+        body.set(sig.half.proof, 4);
+        body.set(acc.proof, 4 + sig.half.proof.length);
 
         // Submit the ZK proof to the server, which verifies it.
         setProgress(0.85, 'Checking the proof');
         const verifyRes = await metrics.timeFetch('proof_submit', baseUrl + '/verify/proof', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
+            'Content-Type': 'application/octet-stream',
             'x-pirsona-circuit': String(strategy.splitCircuitVersion),
           },
-          body: JSON.stringify({ proofType: zkProof.type, proof: proofEncoded, publicInputs: zkProof.publicInputs, clientProofTimeMs: proofTimeMs }),
+          body,
         });
         if (!verifyRes.ok) {
           const d = await verifyRes.json();
