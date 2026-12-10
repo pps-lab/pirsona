@@ -20,7 +20,7 @@
 #
 # Started again while the suite is going, it follows it again instead of starting another one;
 # --fetch-only fetches what has been measured so far (also while the suite runs). Options after the
-# host go to suite.js: --heights 20,22,24 on a small server, --skip-existing after an interruption,
+# host go to suite.js: --heights 20,22,24 on a small server, --skip-existing after an interruption, --from 26 to start further down the list,
 # --series 28:relay,28:direct for exactly these. DEVICE=<name> (default iphone17pro-safari) names
 # the phone. SSH_OPTS="-i key.pem" passes options to ssh; REMOTE_DIR (default zk-passkeys, in the
 # remote home) is where the clone goes.

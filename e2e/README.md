@@ -127,7 +127,8 @@ keep its screen on; keep Safari in front and the phone on power, and set Auto-Lo
 the screen still turns off. The results land in `results/iphone17pro-safari/h<height>-constrained-
 <transport>.json` as each series ends; the suite page shows each series' median. Fewer heights:
 `--heights 20,22` (`SERIES=--heights\ 20,22` with make); exact series: `--series 28:relay,28:direct`;
-`--skip-existing` resumes after an interruption. `node scripts/suite.js --help` lists the rest.
+`--skip-existing` resumes after an interruption, and `--from 26` (or `--from 28:direct`,
+`--from proofs`) starts further down the list. `node scripts/suite.js --help` lists the rest.
 Without `--external` the suite runs the same series in this machine's headless Chrome.
 
 One series by hand:
