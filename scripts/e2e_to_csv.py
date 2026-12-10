@@ -35,6 +35,10 @@ the prover's wasm), which on a slow link takes longer than the key generation it
 from the tap until the PIR wasm has arrived (the worker's pir_wasm_load and the wasm's resource
 timing), is net_pir_client and setup_load_ms, and e2e-constrained.csv counts it as data transfer.
 
+A slower link than the shaped one. The shaper runs on the server, after the device's own
+connection; a series whose requests take clearly longer on the link than the shaped link predicts
+gets a warning (link_check): the device's network added to it.
+
 Interaction. The benchmark's software passkey answers at once, so the measured runs do the
 whole check after the tap. The parameters do not depend on the query, so a deployment prepares
 and uploads them while the user is busy with the authenticator. That overlap is added here, not
@@ -188,6 +192,45 @@ def segments(s: dict, m: dict) -> dict[str, float] | None:
     }
 
 
+# A series' requests may take this much longer on the link than the shaped link predicts before
+# the plot data warns that the device's own connection added to it.
+SLOW_LINK_TOLERANCE = 0.20
+
+
+def link_check(s: dict) -> str | None:
+    """A warning if the requests of a shaped series took clearly longer on the link than the
+    shaped link alone explains, else None.
+
+    The shaper runs on the server, in series with the device's own connection: the link a series
+    measures has the shaper's round trip plus the device's own, and the lower of the two
+    throughputs. Per request with the server's time (the two PIR rounds and the proof), the time
+    on the link (round trip minus the server's time) is compared with the shaped link's (bytes
+    each way at its throughput, plus one round trip). On the same machine as the server the two
+    agree within a few percent; a device behind a slow or distant connection exceeds it."""
+    d = s["data"]
+    link, req = d.get("link") or {}, d["summary"].get("requests", {})
+    up, down, rtt = link.get("up"), link.get("down"), link.get("rtt")
+    if not (up and down and rtt is not None):
+        return None
+    measured = modelled = 0.0
+    excess = []
+    for route in ("lookup", "path", "proof"):
+        r = req.get(ROUTES[route]) or {}
+        if r.get("serverMs") is None or r.get("ms") is None:
+            continue
+        wire = r["ms"] - r["serverMs"]
+        model = r.get("bytesUp", 0) * 8 / (up * 1e3) + r.get("bytesDown", 0) * 8 / (down * 1e3) + rtt
+        measured, modelled = measured + wire, modelled + model
+        excess.append(wire - model)
+    if not modelled or measured <= modelled * (1 + SLOW_LINK_TOLERANCE):
+        return None
+    return (f"warning: {s['device']} 2^{s['height']} {s['profile']} {s['transport']}: its requests took "
+            f"{measured / modelled - 1:.0%} longer on the link than the shaped {up:g} Mbit/s, {rtt:g} ms link "
+            f"predicts ({round(measured)} against {round(modelled)} ms; +{round(median(excess))} ms per request, median). "
+            f"The device's own connection to the server added to the shaped link, so this series measures a "
+            f"slower link than {up:g} Mbit/s and {rtt:g} ms (a slow or distant network, or a phone on mobile data).")
+
+
 def camel(*words: str) -> str:
     return "".join(w[:1].upper() + w[1:] for w in words)
 
@@ -211,6 +254,9 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         summ, link = d["summary"], d.get("link") or {}
         ms, req = summ["medianMs"], summ.get("requests", {})
         m = interaction_model(d["runs"], interaction_ms)
+        warning = link_check(s)
+        if warning:
+            print(warning)
         key = [s["device"], s["height"], s["profile"], s["transport"]]
         per_route = []
         for route in ROUTES.values():
