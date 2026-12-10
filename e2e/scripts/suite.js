@@ -9,12 +9,15 @@
 //                               default the largest height, "none" for none
 //   [--series 20:relay,28:direct]   instead of the two above: exactly these series, in this order
 //   [--profile constrained] [--runs 10] [--pause-ms 5000] [--cooldown-s 30] [--suite-port 3399]
+//   [--no-proofs]               leave out the proving series (first by default: the Vega proofs alone,
+//                               2^20 to 2^28, scripts/proofs.js -> results/<device>_vega_prove_results.json)
 //   [--skip-existing]           leave out the series that already have a results file
 //   [--no-caddy]                --external: do not start Caddy (the HTTPS front); run it yourself
 //   and bench.js's other options (--authenticator, --prover-threads, …), passed on to every series.
 //
 // Every series is a scripts/bench.js run of its own (its own deployment at that height, written to
-// results/<device>/h<height>-<profile>-<transport>.json); this script runs them in turn.
+// results/<device>/h<height>-<profile>-<transport>.json); this script runs them in turn, after the
+// proving series (scripts/proofs.js), which times the proofs alone at every height.
 //
 // --external (a phone): this also starts Caddy for HTTPS and serves a small page at
 // https://suite.HOST (Caddy routes it; the Caddyfile is written before the first series) that waits for each series and opens it. On the
@@ -60,12 +63,15 @@ function seriesList() {
   return heights.flatMap((height) => [{ height, transport: 'relay' }, ...(direct.includes(height) ? [{ height, transport: 'direct' }] : [])]);
 }
 
-const resultPath = (s) => path.join(__dirname, '..', 'results', device, `h${s.height}-${profile}-${s.transport}.json`);
-let series = seriesList();
+const resultPath = (s) => (s.proofs
+  ? path.join(__dirname, '..', '..', 'results', `${device}_vega_prove_results.json`)
+  : path.join(__dirname, '..', 'results', device, `h${s.height}-${profile}-${s.transport}.json`));
+const label = (s) => (s.proofs ? 'proofs alone, 2^20 to 2^28' : `2^${s.height}, ${s.transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`);
+let series = [...(flag('no-proofs') || option(argv, 'series', null) ? [] : [{ proofs: true }]), ...seriesList()];
 if (flag('skip-existing')) series = series.filter((s) => !fs.existsSync(resultPath(s)));
 
 // The options bench.js gets for every series: everything but this script's own.
-const own = new Set(['heights', 'direct-at', 'series', 'cooldown-s', 'suite-port', 'skip-existing', 'no-caddy', 'profile', 'height', 'transport', 'out']);
+const own = new Set(['heights', 'direct-at', 'series', 'cooldown-s', 'suite-port', 'skip-existing', 'no-caddy', 'no-proofs', 'profile', 'height', 'transport', 'out']);
 const passOn = [];
 for (let i = 0; i < argv.length; i++) {
   const name = argv[i].startsWith('--') ? argv[i].slice(2) : null;
@@ -110,7 +116,7 @@ async function poll() {
   try { s = await (await fetch('/state', { cache: 'no-store' })).json(); }
   catch (_) { document.getElementById('status').textContent = 'The suite runner is not reachable; retrying…'; return; }
   document.getElementById('series').innerHTML = s.series.map((x) =>
-    '<tr class="' + x.status + '"><td>2<sup>' + x.height + '</sup>, ' + (x.transport === 'relay' ? 'Oblivious HTTP' : 'direct')
+    '<tr class="' + x.status + '"><td>' + (x.proofs ? 'Proofs alone, 2<sup>20</sup> to 2<sup>28</sup>' : '2<sup>' + x.height + '</sup>, ' + (x.transport === 'relay' ? 'Oblivious HTTP' : 'direct'))
     + '</td><td>' + x.status + (x.summary ? ' (' + x.summary + ')' : '') + '</td></tr>').join('');
   const btn = document.getElementById('start');
   btn.disabled = armed() || s.finished;
@@ -157,8 +163,11 @@ function serveSuite() {
 }
 
 function runSeries(s) {
-  const args = [path.join(__dirname, 'bench.js'), ...passOn, '--height', String(s.height), '--transport', s.transport, '--profile', profile, '--device', device,
-    ...(external ? ['--suite-port', String(suitePort)] : [])];
+  const suiteArgs = external ? ['--suite-port', String(suitePort)] : [];
+  const threads = option(argv, 'prover-threads', null);
+  const args = s.proofs
+    ? [path.join(__dirname, 'proofs.js'), ...passOn, ...(threads ? ['--threads', threads] : []), '--device', device, ...suiteArgs]
+    : [path.join(__dirname, 'bench.js'), ...passOn, '--height', String(s.height), '--transport', s.transport, '--profile', profile, '--device', device, ...suiteArgs];
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
@@ -197,7 +206,7 @@ function startCaddy() {
 
 async function main() {
   if (!series.length) { console.error('Nothing to run (every series has a results file; drop --skip-existing to rerun).'); return; }
-  console.error(`${series.length} series on ${device}: ${series.map((s) => `2^${s.height} ${s.transport}`).join(', ')}`);
+  console.error(`${series.length} series on ${device}: ${series.map(label).join('; ')}`);
   let server = null;
   if (external) {
     server = await serveSuite();
@@ -214,16 +223,17 @@ async function main() {
   for (const [i, s] of series.entries()) {
     const entry = state.series[i];
     entry.status = 'running';
-    state.next = `2^${s.height}, ${s.transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`;
-    state.wait = 'Starting the server at this height (2^26 and 2^28 take a few minutes)…';
-    console.error(`\n== Series ${i + 1} of ${series.length}: 2^${s.height}, ${s.transport} ==`);
+    state.next = label(s);
+    state.wait = s.proofs ? 'Starting the server…' : 'Starting the server at this height (2^26 and 2^28 take a few minutes)…';
+    console.error(`\n== Series ${i + 1} of ${series.length}: ${label(s)} ==`);
     const { code, summary } = await runSeries(s);
     state.job = null;
     entry.status = code === 0 ? 'done' : 'failed';
-    if (summary) entry.summary = `${summary.verified} of ${summary.runs} verified, median ${(summary.medianMs.tapToVerified / 1000).toFixed(1)} s`;
-    if (code !== 0) failed.push(`2^${s.height} ${s.transport}`);
+    if (summary?.proofs) entry.summary = summary.proofs.map((p) => `2^${p.height}: ${Math.round(p.signatureMs + p.accumulatorMs)} ms`).join(', ');
+    else if (summary) entry.summary = `${summary.verified} of ${summary.runs} verified, median ${(summary.medianMs.tapToVerified / 1000).toFixed(1)} s`;
+    if (code !== 0) failed.push(label(s));
     if (i + 1 < series.length && cooldownMs) {
-      state.next = `2^${series[i + 1].height}, ${series[i + 1].transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`;
+      state.next = label(series[i + 1]);
       state.wait = `Cooling down for ${cooldownMs / 1000} s…`;
       console.error(`Cooling down for ${cooldownMs / 1000} s…`);
       await new Promise((r) => setTimeout(r, cooldownMs));

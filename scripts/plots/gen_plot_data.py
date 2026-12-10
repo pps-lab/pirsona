@@ -32,7 +32,8 @@ from typing import Optional
 PAPER_ROOT = Path(__file__).resolve().parent.parent
 ZK_PASSKEYS = PAPER_ROOT.parent
 DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
-# browser prover output; a directory is scanned for every *prove_results* file.
+# Device proving runs (e2e/scripts/proofs.js, and the paper's recordings); a directory is
+# scanned for every *prove_results* file.
 DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
 # Zcash nullifier-PIR baseline tables, produced by
 # zk-passkeys/zcash-pir/scripts/zcash_pir_to_latex.py.
@@ -56,6 +57,17 @@ DEVICE_LABELS = {
     "m5-vega": "Vega: Apple M5 Pro (Chrome)",
     "iphone-vega": "Vega: iPhone 17 Pro (Safari)",
 }
+
+
+
+def device_label(name: str) -> str:
+    """A device's name in the tables: the paper's devices by name, others (a run of
+    e2e/scripts/proofs.js, named with --device) as given."""
+    if name in DEVICE_LABELS:
+        return DEVICE_LABELS[name]
+    bare = name.removesuffix(VEGA_SUFFIX).replace("_", r"\_")
+    return f"Vega: {bare}" if name.endswith(VEGA_SUFFIX) else bare
+
 
 # Vega (vega/, the pps-lab/vega-passkeys submodule) runs are keyed
 # "<device>-vega" and never feed the latency figure.  The browser benchmark proves
@@ -194,8 +206,8 @@ def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
     """Return {device: {merkle path length: normalised run}}.
 
     Accepts both result shapes: the node benchmark (``benchmarks/zk-proof.mjs``,
-    which nests its height under ``configuration``) and the browser prover
-    (``browser prover``, which reports it at the top level).
+    which nests its height under ``configuration``) and the browser proving page
+    (``e2e/scripts/proofs.js``, which reports it at the top level).
     """
     if path.is_dir():
         files = sorted(
@@ -734,7 +746,7 @@ def build_zk_table_vega(
     lines = []
     for name in vega:
         # "Vega: Apple M5 Pro (Chrome)" -> "Apple M5 Pro (Chrome)": the whole table is Vega.
-        label = DEVICE_LABELS.get(name, name).removeprefix("Vega: ")
+        label = device_label(name).removeprefix("Vega: ")
         lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
         for row_label, field in rows:
             cells = " & ".join(
@@ -831,7 +843,7 @@ def build_zk_table(
 
     lines = []
     for name in ordered:
-        label = DEVICE_LABELS.get(name, name)
+        label = device_label(name)
         # A plain row, not \multicolumn: TeX rejects \multicolumn as the first
         # thing in an \input-ed file inside a tabular ("Misplaced \omit").
         lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
@@ -854,7 +866,7 @@ def build_zk_table(
     if vega:
         lines.append(r"\hline")
     for name in vega:
-        label = DEVICE_LABELS.get(name, name)
+        label = device_label(name)
         lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
         for row_label, field in VEGA_CLIENT_ROWS:
             values = [devices[name].get(height, {}).get(field) for height in HEIGHTS]

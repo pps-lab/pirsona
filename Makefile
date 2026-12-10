@@ -9,7 +9,7 @@ help:
 	@echo "Try it:"
 	@echo "  make local     start the system on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
 	@echo "Reproduce, one command per place:"
-	@echo "  make laptop    any laptop, ~15 min: tests, native Vega proofs, end-to-end presence checks (RUNS=2 for a short run)"
+	@echo "  make laptop    any laptop, ~20 min: tests, Vega proofs natively and in Chrome, end-to-end presence checks (RUNS=2 for a short run)"
 	@echo "  make server    AVX512 server: the PIR protocol, database maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB)"
 	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   end-to-end series on a phone, against a server with HTTPS"
 	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
@@ -51,10 +51,13 @@ noir:
 	scripts/run_all.sh --only noir,tables,figures
 
 # The plot data from the stored results: the server runs in results/server/, the device proving
-# times in results/, the end-to-end runs in e2e/results/. (After a server run of your own,
+# times in results/ (*prove_results*), the end-to-end runs in e2e/results/. (After a server run of your own,
 # scripts/run_all.sh --only tables,figures --fresh reads this checkout's Criterion output instead.)
+# A browser proving run of this laptop (make laptop, results/laptop-chrome_vega_prove_results.json)
+# replaces the paper's Apple M5 Pro recording in the computation-only latency figure.
+PLOT_DEVICE ?= $(if $(wildcard results/laptop-chrome_vega_prove_results.json),laptop-chrome-vega)
 data:
-	python3 scripts/plots/gen_plot_data.py --benchmarks results/server/tables --zcash-tables results/server/tables
+	python3 scripts/plots/gen_plot_data.py --benchmarks results/server/tables --zcash-tables results/server/tables $(if $(PLOT_DEVICE),--plot-device $(PLOT_DEVICE))
 	python3 scripts/database_to_csv.py
 	python3 scripts/e2e_to_csv.py
 

@@ -84,8 +84,8 @@ if (process.env.CROSS_ORIGIN_ISOLATION !== '0') {
   });
 }
 
-// The bench page's results from another device (bench-e2e.ts with ?report=1; scripts/bench.js
-// --external polls for them). Only on a benchmark deployment, and before the 1 MB body limit.
+// The bench pages' results from another device (bench-e2e.ts and bench-proofs.ts with ?report=1;
+// scripts/bench.js and scripts/proofs.js --external poll for them). Only on a benchmark deployment, and before the 1 MB body limit.
 let benchResults = null;
 if (process.env.ALLOW_UNATTESTED_REGISTRATION === '1') {
   app.post('/bench/results', express.json({ limit: '100mb' }), (req, res) => {
@@ -130,6 +130,11 @@ app.get(['/', '/bench/e2e', '/bench-e2e.html'], (req, res) => {
   res.sendFile('bench-e2e.html', { root: 'public' });
 });
 // The two workers the widget starts (prover and PIR client).
+// Proving benchmark: the Vega proofs alone, per tree height (widget/src/bench-proofs.ts).
+app.get(['/bench/proofs', '/bench-proofs.html'], (req, res) => {
+  res.sendFile('bench-proofs.html', { root: 'public' });
+});
+
 app.get(['/pir-worker.js', '/vega-worker.js'], (req, res) => res.sendFile(req.path.slice(1), { root: 'public' }));
 
 // The registered credentials (in memory, saved to credentials.json).

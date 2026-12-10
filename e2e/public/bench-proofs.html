@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Proving benchmark</title>
+  <style>
+    :root { --bg: #faf9f7; --panel: #fff; --fg: #1c1917; --muted: #78716c; --line: #e7e5e4; --accent: #2563eb; --err: #b91c1c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 'DM Sans', system-ui, sans-serif; }
+    main { max-width: 860px; }
+    h1 { font: 500 24px/1.2 Outfit, system-ui, sans-serif; margin: 0 0 6px; letter-spacing: -0.01em; }
+    h2 { font: 500 15px/1.2 Outfit, system-ui, sans-serif; margin: 32px 0 12px; }
+    p { color: var(--muted); margin: 0 0 16px; max-width: 68ch; }
+    code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); background: #f0eeeb; padding: 1px 4px; border-radius: 3px; }
+    form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; margin-top: 20px; }
+    label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    input { font: inherit; color: var(--fg); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 100%; font-variant-numeric: tabular-nums; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+    button { font: 500 14px 'DM Sans', system-ui, sans-serif; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    #progress { font-size: 14px; color: var(--muted); margin-left: 4px; }
+    #progress.err { color: var(--err); }
+    #isolation { font-size: 13px; color: var(--muted); }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+    th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; padding-left: 0; }
+    th { font-weight: 500; color: var(--muted); font-size: 12px; }
+    .wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Proving benchmark</h1>
+    <p>The Vega proofs of a presence check on this device, per tree height: the signature proof and the
+      accumulator proof (the Merkle path), with the prover the widget uses. A software key signs the
+      assertion and the Merkle path is synthetic, so this needs no registered credential. Each height
+      loads the prover, derives its keys, makes one untimed proof pair and then times the rest.
+      Medians are shown; the downloaded JSON has every sample. Presence checks end to end are on the
+      <a href="/bench/e2e">end-to-end page</a>.</p>
+    <p id="isolation"></p>
+
+    <form onsubmit="return false">
+      <label>Tree heights <input id="heights" value="20,22,24,26,28"></label>
+      <label>Proofs per height <input id="iterations" type="number" min="1" max="100" value="10"></label>
+      <label title="Prover threads (the multithreaded build needs a cross-origin isolated page)">Threads <input id="threads" type="number" min="1" max="64" value="4"></label>
+    </form>
+    <div class="actions">
+      <button id="start" class="primary">Start</button>
+      <button id="export" disabled>Download JSON</button>
+      <span id="progress"></span>
+    </div>
+
+    <h2>Results</h2>
+    <div class="wrap" id="results"><p>Nothing measured yet.</p></div>
+  </main>
+  <script type="module" src="/js/bench-proofs.min.js"></script>
+</body>
+</html>
