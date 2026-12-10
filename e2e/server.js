@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 
 
-// Vega verifier (vega/pkg/node, built by `npm run build:vega`). Setup is transparent and deterministic,
+// Vega verifier (native, vega/pkg/native, built by `npm run build:vega`). Setup is transparent and deterministic,
 // so the verifier key is derived from the circuit at startup rather than loaded from a file. That and
 // each verify are CPU-bound, so they run in a worker thread (vega-verifier-worker.js); the main thread
 // only uses the wasm module for cheap calls (expectedPublicValues, and Poseidon in merkle.js).
@@ -34,7 +34,7 @@ function getVegaWorker() {
   const { Worker } = require('worker_threads');
   const worker = new Worker(require('path').join(__dirname, 'vega-verifier-worker.js'), { workerData: { depth: merkle.TREE_DEPTH } });
   worker.on('message', (msg) => {
-    if (msg.ready) return console.log(`[pirsona] Vega verifier keys derived: ${msg.circuits.map((c) => `v${c.circuit} ${c.ms}ms`).join(', ')}`);
+    if (msg.ready) return console.log(`[pirsona] Vega verifier (${msg.backend}) keys derived: ${msg.circuits.map((c) => `v${c.circuit} ${c.ms}ms`).join(', ')}`);
     const p = vegaPending.get(msg.id);
     if (!p) return;
     vegaPending.delete(msg.id);
