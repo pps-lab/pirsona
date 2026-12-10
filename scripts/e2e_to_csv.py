@@ -247,7 +247,9 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         print(f"no results in {shown(results)}: run e2e/scripts/bench.js first; skipping the end-to-end tables")
         return
     if not any(s["device"] == figure_device for s in series):
-        figure_device = "laptop-chrome"
+        # Another phone's series, never the laptop's: without one, no e2e-constrained.csv.
+        phones = sorted({s["device"] for s in series if s["device"] != "laptop-chrome"})
+        figure_device = phones[0] if phones else figure_device
     latency, seg_rows, requests, macros, figure = [], [], [], [], []
     for s in sorted(series, key=lambda s: (s["device"], s["height"], s["profile"], s["transport"])):
         d = s["data"]
@@ -333,7 +335,7 @@ def main() -> None:
                    help="authenticator interaction the preparation overlaps (default: %(default)s, Whalen et al.'s mean)")
     p.add_argument("--figure-profile", default="constrained", help="link profile of e2e-constrained.csv (default: %(default)s, 10 Mbit/s and 100 ms)")
     p.add_argument("--figure-device", default="iphone17pro-safari",
-                   help="device of e2e-constrained.csv (default: %(default)s; laptop-chrome if it has no series)")
+                   help="phone of e2e-constrained.csv (default: %(default)s; another phone if it has no series, never the laptop)")
     p.add_argument("--figure-height", type=int, default=None,
                    help="height of e2e-constrained.csv (default: the largest with both transports; the paper's is 28)")
     a = p.parse_args()

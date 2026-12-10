@@ -346,17 +346,17 @@ def hidden_from(rows: dict[int, dict], on_link: bool) -> float | None:
 
 
 def relay_pair(rows: list[dict], profile: str) -> dict[str, dict]:
-    """The direct and the relayed series of one device and height on this link profile: the
-    largest height that has both, a phone first (the paper's: 2^28, as in fig:e2e:constrained),
-    else the laptop."""
+    """The direct and the relayed series of one phone and height on this link profile: the
+    largest height that has both (the paper's: 2^28, as in fig:e2e:constrained)."""
     series: dict[tuple, dict[str, dict]] = {}
     for r in rows:
         if r.get("profile") == profile and r.get("form", "split") == "split":
             series.setdefault((r.get("device", ""), int(r.get("height") or 20)), {})[r["transport"]] = r
-    both = [key for key, pair in series.items() if {"direct", "relay"} <= set(pair)]
+    both = [key for key, pair in series.items()
+            if {"direct", "relay"} <= set(pair) and not (key[0].startswith("laptop") or key[0] == "")]
     if not both:
         return {}
-    return series[max(both, key=lambda key: (not (key[0].startswith("laptop") or key[0] == ""), key[1]))]
+    return series[max(both, key=lambda key: key[1])]
 
 
 def main() -> None:

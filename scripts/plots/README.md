@@ -88,11 +88,9 @@ automatically). Two producers are supported and auto-detected:
 | `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
 | `e2e/scripts/proofs.js` (the `/bench/proofs` page; the paper's recordings came from its predecessor) | `merklePathLength` (top level) | the `device` field, else inferred from `userAgent` |
 
-Every device found is reported in the table. The latency *figure* needs a single
-client, chosen with `--plot-device` (default `m5-vega`, the laptop), and the figure on the
-constrained link another, chosen with `--link-device` (default `iphone-vega`, the iPhone 17
-Pro in Safari); the `prover` column of each records
-where each row's proving numbers came from:
+Every device found is reported in the table. The latency table needs a single
+client, chosen with `--plot-device` (default `laptop-chrome-vega`, the laptop); the `prover`
+column of `system-latency.csv` records where each row's proving numbers came from:
 
 | Value | Meaning |
 | --- | --- |
@@ -196,10 +194,9 @@ present.
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
-| `figure-system-latency-link-server.tex` | the same figure composed at every height from the server's PIR tables, the device's proving times and the link model (`data/system-latency-link-server.csv`); not in the paper |
-| `figure-system-latency-link.tex` | the body the two input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
+| `figure-system-latency-link.tex` | the body it inputs, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
-| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, laptop at 2^20; a constant per request), left out without an end-to-end run |
+| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, the phone's at 2^28; a constant per request), a dash without the phone's series |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
 | `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |
@@ -261,13 +258,7 @@ numbers.
 
 ## Notes
 
-`figure-system-latency-link-server.tex` (`data/system-latency-link-server.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
-round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
-costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
-overhead measured by a pair of direct and relayed series, a phone's at 2^28 first, else the laptop's at 2^20) over the link plus one round trip. The
-parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
-(`net_treepir`) and the proof (`net_proof`) are separate columns.
-The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
+The link figure's y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
 `data/system-latency-link-phone.csv`, the paper's, holds the phone's series alone:
 `gen_plot_data.py` looks for series with the split proof on the constrained link through the
