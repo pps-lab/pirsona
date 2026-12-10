@@ -4,7 +4,8 @@ from (scripts/plots/data-paper/) and from the data in scripts/plots/data/ (yours
 
     python3 scripts/plots/compare.py            # or: make compare (runs make data first)
 
-Writes scripts/plots/build/compare.pdf: one row per figure, the paper's on the left, yours on the
+Writes scripts/plots/build/compare.pdf, and the same as a static page that opens without a server,
+scripts/plots/build/compare.html (the figures embedded as SVG; needs pdftocairo from poppler): one row per figure, the paper's on the left, yours on the
 right, marked "same data" when none of the files the figure reads differ. data-paper/ is a copy of
 the plot data as it went into the paper (scripts/export_to_paper.sh refreshes it). data/ holds only
 what your own runs produced, so a figure whose data you have not made yet is marked "not run".
@@ -18,11 +19,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import base64
+import html
 from pathlib import Path
 
 PLOTS = Path(__file__).resolve().parent
 SCRIPTS = PLOTS.parent
 OUT = PLOTS / "build" / "compare.pdf"
+HTML = PLOTS / "build" / "compare.html"
 VARIANTS = {"paper": PLOTS / "data-paper", "yours": PLOTS / "data"}
 
 
@@ -104,6 +108,23 @@ def tex(text):
     return re.sub(r"2\\\^\{\}(\d+)", r"$2^{\1}$", text)
 
 
+def number_rows():
+    """The numbers of the text: [(section or None, what, macro, the paper's value, yours, differs)],
+    and the status line."""
+    paper, yours = numbers(VARIANTS["paper"]), numbers(VARIANTS["yours"])
+    mine = {name: value for _, name, value, *_ in yours}
+    known = {name for _, name, *_ in paper}
+    rows, differ, run = [], 0, 0
+    for section, name, value, unit, what, source in paper + [row for row in yours if row[1] not in known]:
+        other = mine.get(name)
+        run += other is not None
+        changed = other is not None and name in known and other != value
+        differ += changed
+        rows.append((section, what + (f" ({unit})" if unit else ""), name, value if name in known else None, other, changed))
+    status = "not run" if not run else (f"{differ} differ" if differ else "same numbers")
+    return rows, status
+
+
 def numbers_section():
     """The numbers of the text as a table: what, macro, the paper's value, yours."""
     paper, yours = numbers(VARIANTS["paper"]), numbers(VARIANTS["yours"])
@@ -176,6 +197,72 @@ def build(variant, data_dir, preamble, names, work):
     return built
 
 
+def svg(pdf):
+    """A cropped figure as an SVG data URI (pdftocairo, from poppler), so the page needs no files,
+    and its width in points."""
+    out = pdf.with_suffix(".svg")
+    subprocess.run(["pdftocairo", "-svg", pdf.name, out.name], cwd=pdf.parent, capture_output=True, check=True)
+    data = out.read_bytes()
+    width = re.search(rb'<svg[^>]*\bwidth="([0-9.]+)', data)
+    return "data:image/svg+xml;base64," + base64.b64encode(data).decode(), float(width.group(1)) if width else None
+
+
+def write_html(names, built, statuses):
+    """compare.html: the same as compare.pdf, as one static page with the figures embedded."""
+    esc = html.escape
+    def cell(variant, name):
+        b = built[variant][name]
+        if not isinstance(b, Path):
+            return f'<p class="missing">{esc(b)}</p>'
+        uri, width = svg(b)
+        # At 1.8 times its size in the paper, at most the column's width.
+        size = f' style="width:{width * 1.8:.0f}px"' if width else ""
+        return f'<img src="{uri}" alt="{esc(name)}"{size}>'
+    figs = "".join(
+        f'<section><h2>{esc(name)}<span class="status {esc(statuses[name].replace(" ", "-"))}">{esc(statuses[name])}</span></h2>'
+        f'<div class="pair"><div><h3>Paper (<code>data-paper/</code>)</h3>{cell("paper", name)}</div>'
+        f'<div><h3>Yours (<code>data/</code>)</h3>{cell("yours", name)}</div></div></section>'
+        for name in names)
+    rows, status = number_rows()
+    body = []
+    for section, what, macro, theirs, ours, changed in rows:
+        if section:
+            body.append(f'<tr class="section"><td colspan="5">{esc(section)}</td></tr>')
+        v = lambda x: "–" if x is None else esc(x)
+        body.append(f'<tr{" class=differs" if changed else ""}><td>{esc(what)}</td><td><code>\\{esc(macro)}</code></td>'
+                    f'<td>{v(theirs)}</td><td>{v(ours)}</td><td>{"≠" if changed else ""}</td></tr>')
+    table = ("" if not rows else
+             f'<section><h2>Numbers in the text<span class="status">{esc(status)}</span></h2>'
+             "<p>Every number the text reports is a macro of <code>eval-numbers.tex</code> or <code>e2e-numbers.tex</code>, computed "
+             "from the plot data in the same folder (<code>scripts/numbers_to_tex.py</code>; the comment after each macro names the "
+             "file and columns it comes from). – where the step was not run, ≠ where the two differ.</p>"
+             '<table><thead><tr><th></th><th>Macro</th><th>Paper</th><th>Yours</th><th></th></tr></thead><tbody>'
+             + "".join(body) + "</tbody></table></section>")
+    HTML.write_text(f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pirsona: the paper's figures next to yours</title>
+<style>
+  body {{ font: 15px/1.45 system-ui, sans-serif; margin: 2rem auto; max-width: 90rem; padding: 0 1.5rem; color: #222; }}
+  h2 {{ font-size: 1.05rem; display: flex; justify-content: space-between; border-top: 1px solid #ccc; padding-top: 1rem; }}
+  h3 {{ font-size: .9rem; font-weight: normal; text-align: center; margin: 0 0 .5rem; }}
+  .pair {{ display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: start; }}
+  .pair > div {{ text-align: center; }}
+  .pair img {{ max-width: 100%; height: auto; background: #fff; }}
+  .missing {{ font-style: italic; color: #555; text-align: center; }}
+  .status {{ font-weight: normal; color: #555; }} .status.data-differs {{ color: #b35c00; }} .status.not-run {{ color: #888; }}
+  table {{ border-collapse: collapse; width: 100%; font-size: .85rem; }}
+  td, th {{ padding: .2rem .5rem; border-bottom: 1px solid #eee; text-align: left; }}
+  td:nth-child(3), td:nth-child(4) {{ text-align: right; }}
+  tr.section td {{ font-weight: 600; padding-top: .9rem; }} tr.differs td:nth-child(4) {{ font-weight: 600; }}
+</style></head><body>
+<h1>Figures: the paper's data next to yours</h1>
+<p>Left: <code>scripts/plots/data-paper/</code>, the data behind the paper's figures. Right: <code>scripts/plots/data/</code>,
+made only from your own runs (<code>make data</code>); a figure whose data you have not made yet is marked <em>not run</em>,
+with the step that collects it. The same as <code>compare.pdf</code>; <code>make compare</code> remakes both.</p>
+{figs}{table}
+</body></html>
+""")
+
+
 def main():
     for tool in ("pdflatex", "pdfcrop"):
         if not shutil.which(tool):
@@ -187,12 +274,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="pirsona-compare-") as tmp:
         work = Path(tmp)
         built = {v: build(v, d, preamble, names, work) for v, d in VARIANTS.items()}
-        rows = []
+        rows, statuses = [], {}
         for name in names:
             same = all(lines(VARIANTS["paper"] / f) == lines(VARIANTS["yours"] / f) for f in data_files(name))
             yours = built["yours"][name]
             paper = built["paper"][name]
             status = next((b.split(" (")[0] for b in (yours, paper) if isinstance(b, str)), "same data" if same else "data differs")
+            statuses[name] = status
             cell = lambda v: (f"\\includegraphics[width=\\linewidth,height=0.38\\textheight,keepaspectratio]{{{built[v][name]}}}"
                               if isinstance(built[v][name], Path) else f"\\textit{{\\detokenize{{{built[v][name]}}}}}")
             rows.append(
@@ -214,7 +302,12 @@ def main():
             sys.exit(f"compare.tex did not build:\n{(work / 'compare.log').read_text()[-2000:]}")
         OUT.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(work / "compare.pdf", OUT)
-    print(OUT.relative_to(SCRIPTS.parent))
+        print(OUT.relative_to(SCRIPTS.parent))
+        if shutil.which("pdftocairo"):
+            write_html(names, built, statuses)
+            print(HTML.relative_to(SCRIPTS.parent))
+        else:
+            print("pdftocairo not found (poppler): no compare.html")
 
 
 if __name__ == "__main__":

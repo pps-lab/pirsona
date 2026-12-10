@@ -17,7 +17,7 @@ help:
 	@echo "                 Vega and Noir proofs in the browser, then presence checks end to end on the constrained link"
 	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   the same, started on the server itself"
 	@echo "Look at the results:"
-	@echo "  make compare   scripts/plots/build/compare.pdf: each figure from the paper's data next to this checkout's"
+	@echo "  make compare   scripts/plots/build/compare.pdf and compare.html: each figure from the paper's data next to this checkout's"
 	@echo "  make data      only regenerate scripts/plots/data/ from your own runs"
 	@echo "Container with the pinned toolchain:"
 	@echo "  make docker    build the image;   make docker-laptop   run the laptop step inside it"

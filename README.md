@@ -112,10 +112,10 @@ The [container](#container) has this installed.
 ### Looking at the results
 
 ```bash
-make compare    # scripts/plots/build/compare.pdf
+make compare    # scripts/plots/build/compare.pdf and compare.html
 ```
 
-`compare.pdf` shows every figure twice: on the left from `scripts/plots/data-paper/`, the data the paper's figures were made from, and on the right from `scripts/plots/data/`, made only from your own runs. Each row says whether the data differs, or that a figure is "not run" because you have not run the steps it needs (the table below). It needs `pdflatex` with pgfplots and siunitx; `make data` alone regenerates the plot data.
+`compare.pdf` shows every figure twice (`compare.html` is the same as a static page, to open in a browser without a server): on the left from `scripts/plots/data-paper/`, the data the paper's figures were made from, and on the right from `scripts/plots/data/`, made only from your own runs. Each row says whether the data differs, or that a figure is "not run" because you have not run the steps it needs, and then which command collects it (the table below). It needs `pdflatex` with pgfplots and siunitx; `make data` alone regenerates the plot data.
 
 Your runs are written next to ours, never over them: ours are in `results/paper/`, yours in the places below (ignored by git).
 
@@ -167,6 +167,7 @@ They are in [results/paper](./results/paper/); `make data` never reads them, and
 | Python | 3.9 or later; matplotlib only for the Zcash figures | tables and plot data |
 | Caddy | 2 | steps 2 and 3, on the server (installed by `scripts/setup-ubuntu.sh`) |
 | TeX | `pdflatex`, `pdfcrop`, pgfplots, siunitx | `compare.pdf` |
+| poppler | `pdftocairo` | `compare.html` |
 | Noir | `nargo` 1.0.0-beta.5 | only to recompile the Noir circuits; no step needs it |
 
 Before a step runs, a preflight prints the machine and tool versions, warns about differences from this list (no AVX512, less memory than the chosen heights need) and stops if a tool is missing. The same information is written to `results/machine-info.json`.
