@@ -39,11 +39,11 @@ laptop:
 
 # REMOTE=ubuntu@<address>: on that Ubuntu machine instead, set up over SSH, with the results
 # fetched back here (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options).
-# E2E=1 adds end-to-end series at 2^20 from this machine's headless Chrome against the server
-# (not in the paper; E2E=1 SKIP=pir,database,zcash runs only them).
+# With REMOTE it also measures end to end from this machine's headless Chrome against the server,
+# 2^20 to 2^28 through the relay on the constrained link (the appendix's laptop figure;
+# SKIP=e2e leaves them out, SKIP=pir,database,zcash runs only them, the heights of HEIGHTS, or E2E_HEIGHTS).
 server:
-	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS) \
-	  $(if $(and $(REMOTE),$(if $(E2E),,1)),--skip $(if $(SKIP),$(SKIP)$(COMMA))e2e)
+	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS)
 
 # Every end-to-end series the figures use (2^20 to 2^28 through the relay, 2^28 also direct) on
 # a phone: open https://suite.$(HOST) on it and press Start. HOST resolves to this machine (e.g.

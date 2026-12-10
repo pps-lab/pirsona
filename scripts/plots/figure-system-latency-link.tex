@@ -1,8 +1,8 @@
 % The body of the latency figure on a constrained link through the Oblivious HTTP relay, broken
-% down by protocol phase. Not a figure of its own: figure-system-latency-link-phone.tex (measured
-% end to end) and -server.tex (composed from the benchmarks, the appendix's) set \linklatencydata
+% down by protocol phase. Not a figure of its own: figure-system-latency-link-phone.tex (the phone,
+% the paper's) and -laptop.tex (the laptop, the appendix's), each measured end to end, set \linklatencydata
 % (the csv), \linklatencycaption and \linklatencylabel and input this file.
-% Data: plots/data/system-latency-link-<phone|server>.csv, regenerate with plots/gen_plot_data.py.
+% Data: plots/data/system-latency-link-<phone|laptop>.csv, regenerate with plots/gen_plot_data.py.
 % A measured height carries an error bar of one standard deviation over its runs (column total_sd).
 % A height with missing = 1 (no series) keeps its tick and gets no bar.
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%

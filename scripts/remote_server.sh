@@ -19,9 +19,10 @@
 #    series the server starts the deployment (PIR service, app server, Oblivious HTTP relay, the
 #    shaped link; e2e/scripts/run-local.js) behind Caddy for HTTPS, at
 #    <address with dashes>.sslip.io, and e2e/scripts/bench.js here drives headless Chrome against
-#    it -> e2e/results/laptop-chrome/h<height>-<profile>-<transport>.json. Four series at 2^20:
-#    direct and through the relay, unshaped and on the constrained link (E2E_HEIGHTS="20 22" adds
-#    heights). Needs ports 80 and 443 of the server open to the internet, and Node and Chrome here.
+#    it -> e2e/results/laptop-chrome/h<height>-<profile>-<transport>.json. One series per height
+#    through the relay on the constrained link, 2^20 to 2^28 (the appendix's laptop figure;
+#    the heights of --heights, or E2E_HEIGHTS="20 22"), and at 2^20 also direct and unshaped. Needs ports 80 and 443
+#    of the server open to the internet, and Node and Chrome here.
 #
 # Both end with results/server-machine-info.json (the server), the plot data and compare.pdf.
 # --skip e2e leaves out the second; --skip pir,database,zcash runs only the second.
@@ -50,11 +51,13 @@ done
 # (this script's own part, e2e). --runs is the number of presence checks per series.
 skipped=" "
 runs=10
+e2e_heights="20 22 24 26 28" # the end-to-end series' heights: those of --heights, else all
 for ((i = 0; i < ${#args[@]}; i++)); do
   case "${args[$i]}" in
     --skip) skipped+="${args[$((i + 1))]//,/ } " ;;
     --skip=*) v="${args[$i]#--skip=}"; skipped+="${v//,/ } " ;;
     --runs) runs="${args[$((i + 1))]}" ;;
+    --heights) e2e_heights="${args[$((i + 1))]}" ;;
   esac
 done
 benchmarks=0
@@ -149,9 +152,11 @@ e2e() {
   trap 'e2e_stop all' EXIT
   e2e_stop all
   local failed=() height transport profile
-  for height in ${E2E_HEIGHTS:-20}; do
+  for height in ${E2E_HEIGHTS:-$e2e_heights}; do
     for transport in direct relay; do
       for profile in unshaped constrained; do
+        # Above 2^20 only the figure's series: through the relay, on the constrained link.
+        if [ "$height" != 20 ] && [ "$transport-$profile" != relay-constrained ]; then continue; fi
         say "2^$height, $transport, $profile: starting the deployment on $host"
         remote "mkdir -p $e2e_job && : > $e2e_job/deploy.log
           tmux new-session -d -s $e2e_session 'cd \$HOME/$dir/e2e && exec node scripts/run-local.js --height $height --profile $profile --public-host $public_host > \$HOME/.pirsona-e2e/deploy.log 2>&1'"
