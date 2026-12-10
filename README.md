@@ -123,6 +123,7 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 |---|---|---|---|
 | Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28, measured end to end on a phone, with the user's interaction at 2^28 | 3 (phone) | `e2e/results/<device>/h*-constrained-relay.json` | `figure-system-latency-link-phone.tex` |
 | Direct against Oblivious HTTP on the constrained link, at 2^28, on the phone | 3 (phone) | `e2e/results/<device>/h28-constrained-{direct,relay}.json` | `figure-e2e-constrained.tex` |
+| Latency on the 10 Mbit/s, 100 ms link composed from the benchmarks (appendix) | 2 (server), 1 (laptop) | `scripts/latency.tex`, `scripts/network.tex`, `results/*_vega_prove_results.json`, `results/native_vega_results.json` | `figure-system-latency-link-server.tex` |
 | Network costs table, with the Oblivious HTTP relay's overhead | 2 (server: the messages), 1 (laptop: the proof's size, natively), 3 (phone: the relay's overhead, from the direct and relayed series at 2^28; a dash without them) | `scripts/network.tex`, `results/native_vega_results.json`, and as above | `table-network.tex` |
 | Zcash insertion | 2 (server) | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
 | Proof overhead (Vega) | 1 (laptop: in Chrome, and natively for verification and proof size), 3 (phone) | `results/*_vega_prove_results.json`, `results/native_vega_results.json` | `table-zk.tex` |

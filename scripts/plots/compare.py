@@ -44,6 +44,7 @@ SERVER = "make server REMOTE=ubuntu@<address>"
 PHONE = "make phone REMOTE=ubuntu@<address>"
 TO_RUN = {
     "system-latency-link-phone.csv": PHONE,
+    "system-latency-link-server.csv": f"{SERVER} and make laptop",
     "e2e-constrained.csv": PHONE + " (2^28, direct and through the relay)",
     "zk-table.tex": f"make laptop (the phone's rows: {PHONE})",
     "zk-table-noir.tex": f"make laptop (the phone's rows: {PHONE})",
