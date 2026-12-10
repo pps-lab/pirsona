@@ -206,10 +206,13 @@ def link_check(s: dict) -> str | None:
     throughputs. Per request with the server's time (the two PIR rounds and the proof), the time
     on the link (round trip minus the server's time) is compared with the shaped link's (bytes
     each way at its throughput, plus one round trip). On the same machine as the server the two
-    agree within a few percent; a device behind a slow or distant connection exceeds it."""
+    agree within a few percent; a device behind a slow or distant connection exceeds it. A relayed
+    series also crosses the hop between the relay and the gateway (relayHop, a round trip per
+    request), which the shaped link's prediction includes."""
     d = s["data"]
     link, req = d.get("link") or {}, d["summary"].get("requests", {})
     up, down, rtt = link.get("up"), link.get("down"), link.get("rtt")
+    relay_rtt = (d.get("relayHop") or {}).get("rtt", 0) if s["transport"] == "relay" else 0
     if not (up and down and rtt is not None):
         return None
     measured = modelled = 0.0
@@ -219,7 +222,7 @@ def link_check(s: dict) -> str | None:
         if r.get("serverMs") is None or r.get("ms") is None:
             continue
         wire = r["ms"] - r["serverMs"]
-        model = r.get("bytesUp", 0) * 8 / (up * 1e3) + r.get("bytesDown", 0) * 8 / (down * 1e3) + rtt
+        model = r.get("bytesUp", 0) * 8 / (up * 1e3) + r.get("bytesDown", 0) * 8 / (down * 1e3) + rtt + relay_rtt
         measured, modelled = measured + wire, modelled + model
         excess.append(wire - model)
     if not modelled or measured <= modelled * (1 + SLOW_LINK_TOLERANCE):
