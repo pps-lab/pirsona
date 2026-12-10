@@ -17,7 +17,7 @@ There is one command per place where something runs. Each step stands alone, and
 | [0. Try it](#0-try-it) | your laptop | `make local` | a few minutes to build | Nothing: the system on localhost, to click through |
 | [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 20 minutes once built | Tests, Vega proofs natively and in Chrome, presence checks end to end in headless Chrome (direct and Oblivious HTTP, unshaped and constrained link) |
 | [2. Server](#2-server) | an x86-64 Ubuntu server with AVX512 (we used an AWS c8i.96xlarge), driven from your laptop over SSH | `make server REMOTE=ubuntu@<address>` | hours at all heights; under an hour at heights 20 and 22 | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), the Zcash comparison |
-| [3. Phone](#3-phone) | a server with a public address (HTTPS), and your phone | `make phone HOST=...` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
+| [3. Phone](#3-phone) | a server with a public address (HTTPS), driven from your laptop over SSH, and your phone | `make phone REMOTE=ubuntu@<address>` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
 | [Optional: Noir](#optional-the-noir-proofs) | your laptop | `make noir` | about 30 minutes | The Noir proofs of the appendix |
 
 After any step, [look at the results](#looking-at-the-results) with `make compare`: every figure from the paper's data next to the same figure from your results, or "not run".
@@ -78,23 +78,16 @@ To run it on the server by hand instead: clone the repository there with `--recu
 The end-to-end figures show a presence check on a phone (iPhone 17 Pro, Safari). A phone only runs passkeys and WebCrypto on an HTTPS page, so the system has to run on a server with a public address; the phone then needs one tap. The server from step 2 can be reused.
 
 1. **A server the phone can reach**: a public IP address with ports 80 and 443 open to the internet (on AWS: allow HTTP and HTTPS from anywhere in the instance's security group). For 2^26 and 2^28 credentials it needs about 100 and 400 GB of memory, so we used the c8i.96xlarge; a small instance is enough for 2^20 to 2^24.
-2. **Set it up** as in step 2 (`scripts/setup-ubuntu.sh`), then build the system:
+2. **Start the suite** from your own checkout, as in step 2:
    ```bash
-   (cd e2e && npm install && npm run build)
+   make phone REMOTE=ubuntu@<address>                              # all heights
+   make phone REMOTE=ubuntu@<address> SERIES=--heights\ 20,22,24   # a small server
    ```
-3. **Start the suite**, with the server's public IP address written with dashes (`sslip.io` resolves such names, so you need no domain):
-   ```bash
-   make phone HOST=203-0-113-7.sslip.io                       # all heights
-   make phone HOST=203-0-113-7.sslip.io SERIES=--heights\ 20,22,24   # a small server
-   ```
-   This starts the system and Caddy, which gets the HTTPS certificates from Let's Encrypt by itself.
-4. **On the phone**, open `https://suite.203-0-113-7.sslip.io` in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs seven series by itself: first the Vega proofs alone at 2^20 to 2^28 (4 prover threads, 10 proofs per height), then presence checks at 2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link, 10 each. It shows each series' result as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
-5. **Collect the results.** Each finished series is written on the server: the proofs to `results/<device>_vega_prove_results.json`, the presence checks to `e2e/results/<device>/h<height>-constrained-<transport>.json`. After an interruption, add `SERIES=--skip-existing` to run only the missing ones. Then, in your own checkout:
-   ```bash
-   rsync -a <server>:zk-passkeys/e2e/results/ e2e/results/
-   rsync -a '<server>:zk-passkeys/results/*_vega_prove_results.json' results/
-   make compare
-   ```
+   Over SSH this sets the server up (`scripts/setup-ubuntu.sh`), builds the system, and starts it with Caddy, which gets the HTTPS certificates from Let's Encrypt by itself. The server's name is its public IP address with dashes under `sslip.io`, which resolves such names, so you need no domain. The command prints the address for the phone and then follows the suite ([scripts/remote_phone.sh](./scripts/remote_phone.sh); it runs in tmux on the server, so the command can be stopped and started again).
+3. **On the phone**, open the address it printed, `https://suite.203-0-113-7.sslip.io`, in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs seven series by itself: first the Vega proofs alone at 2^20 to 2^28 (4 prover threads, 10 proofs per height), then presence checks at 2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link, 10 each. It shows each series' result as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
+4. **The results** come back by themselves when the last series ends, and `compare.pdf` is rebuilt: the proofs in `results/<device>_vega_prove_results.json`, the presence checks in `e2e/results/<device>/h<height>-constrained-<transport>.json`. `make phone REMOTE=... FETCH=1` fetches what is measured so far; after an interruption, `SERIES=--skip-existing` runs only the missing series.
+
+On the server itself, without SSH from a checkout: set it up (`scripts/setup-ubuntu.sh`), build (`cd e2e && npm install && npm run build`), run `make phone HOST=203-0-113-7.sslip.io`, and copy `e2e/results/` and `results/*_vega_prove_results.json` back.
 
 `DEVICE=<name>` records another phone under its own name (default `iphone17pro-safari`). [e2e/README.md](./e2e/README.md#on-a-phone) has the other options, such as using the phone's own passkey with Face ID for every check.
 
@@ -134,7 +127,9 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 | Direct against Oblivious HTTP on the constrained link | 3 (phone), else 1 (laptop) | `e2e/results/<device>/h*-constrained-*.json` | `figure-e2e-constrained.tex` |
 | Timeline with the user's interaction | 3 (phone), else composed | same | `figure-e2e-interaction.tex` |
 | End-to-end numbers in the text | 1 (laptop) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |
+| Every other number in the text, and the cost per request | all steps: computed from the plot data of the rows above and below | `scripts/plots/data/*.csv` | `data/eval-numbers.tex` (one macro per number, `scripts/numbers_to_tex.py`); listed at the end of `compare.pdf`, the paper's value next to yours |
 | Latency, computation only | 2 (server) and 1 (laptop: proving and verification) | `scripts/latency.tex`, `results/*prove_results*`, `results/native_vega_results.json` | `figure-system-latency.tex` |
+| Latency breakdown table (appendix) | as above | as above | `table-latency.tex` |
 | Network costs | 2 (server), 1 (proof size) | `scripts/network.tex`, `results/native_vega_results.json` | `figure-system-network.tex` |
 | Network costs table, with the Oblivious HTTP relay's overhead | 2 (server), 1 (proof size; the relay's overhead from the end-to-end runs) | as above, and `e2e/results/laptop-chrome/h20-constrained-*.json` | `table-network.tex` |
 | Database maintenance | 2 (server) | `target/criterion/database*` | `data/database-maintenance.csv` |
@@ -146,7 +141,7 @@ The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plo
 
 ### What our recorded results cover
 
-They are in [results/paper](./results/paper/); `make data` never reads them, and `scripts/plots/data-paper/` holds the plot data the paper's figures were made from.
+They are in [results/paper](./results/paper/); `make data` never reads them, and `scripts/plots/data-paper/` holds the plot data the paper's figures and the numbers of its text were made from (`make paper-data` remakes it from `results/paper/`).
 
 - **Server runs** ([results/paper/server](./results/paper/server/README.md)): the PIR protocol and database maintenance on a c8i.96xlarge, insertion and the Zcash comparison on an m8i.24xlarge. They were recorded before the PIR code was unified into `src` (an earlier implementation with a different Merkle hash), so a fresh run of step 2 differs somewhat; rescaling in particular is faster now. Rescaling at heights 26 and 28 has no stored run.
 - **Proving times on the client devices** (`results/paper/m5_*`, `results/paper/ios17_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. Steps 1 and 3 measure the pinned circuit on your devices.

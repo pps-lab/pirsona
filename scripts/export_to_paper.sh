@@ -5,7 +5,8 @@
 #   scripts/export_to_paper.sh --figures ../proof-of-person-paper    # also figure/table .tex, plotstyle.tex
 #
 # Data: every file in scripts/plots/data/ goes to <paper>/plots/data/, so after a run of the
-# artifact (scripts/run_all.sh, or make data) the paper's figures pick up the new numbers.
+# artifact (scripts/run_all.sh, or make data) the paper's figures pick up the new numbers, and
+# so does its text (data/eval-numbers.tex, the macros the text uses for its numbers).
 # Figure and table sources the paper does not have yet are copied as well; ones it has are only
 # replaced with --figures, so edits made to them in the paper are not lost by accident.
 set -euo pipefail

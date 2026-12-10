@@ -7,8 +7,9 @@ left out.
 
 | Folder | Machine | Benchmark | Used for |
 |---|---|---|---|
-| `c8i-96x-full-protocol/` | AWS c8i.96xlarge, 384 vCPU, 743 GiB, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.99.1, eu-central-1, 2026-12-09 | `full_protocol` (`scripts/run_all.sh --only pir`), heights 20 to 28, 20 timed runs per operation, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query`; 14 minutes including the build | Latency figure; latency breakdown table |
-| `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion, superseded by the run below) | Database maintenance table: removal and rescaling rows |
+| `c8i-96x-2026-12-10/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, 2026-12-10, commit 8b52d76 (`machine-info.json`) | `make server REMOTE=...`: `full_protocol` at heights 20 to 28 and `database` insertion and removal at 19 to 28. `server-run.log` is the whole run, with Criterion's estimates for `full_protocol` (its Criterion files were not fetched); `criterion/` has the `database` estimates | **Latency figures, latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's); removal row of the maintenance table |
+| `c8i-96x-full-protocol/` (superseded by the run above) | AWS c8i.96xlarge, 384 vCPU, 743 GiB, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.99.1, eu-central-1, 2026-12-09 | `full_protocol` (`scripts/run_all.sh --only pir`), heights 20 to 28, 20 timed runs per operation, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query`; 14 minutes including the build | Latency figure; latency breakdown table |
+| `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion, superseded by the run below) | Database maintenance table: rescaling row (removal is superseded by the run of 2026-12-10) |
 | `m8i-24x-zcash/` | AWS m8i.24xlarge, 96 vCPU, 384 GiB, Amazon Linux 2023, rustc 1.98.0, eu-central-1, 2026-08-25/26 | `zcash-pir`'s `insertion` bench (`zcash-criterion/`) and the root crate's `database` bench, insertion only (`pirsona-criterion/`), heights 19 to 28 | Zcash insertion figure; insertion row of the maintenance table; the abstract's insertion time |
 | `tables/` | | The LaTeX tables the scripts generated from the runs above | Input of `scripts/plots/gen_plot_data.py` |
 
@@ -27,23 +28,20 @@ Notes on what these runs do and do not cover:
 
 ## Reproducing the tables from these files
 
-The latency table is a function of `c8i-96x-full-protocol/criterion`:
+`tables/latency.tex` is the table the run of 2026-12-10 wrote on the server (its PIR rows; the
+estimates are in `c8i-96x-2026-12-10/server-run.log`). The earlier table is a function of
+`c8i-96x-full-protocol/criterion`:
 
 ```bash
 cp results/paper/server/tables/latency.tex results/paper/server/tables/network.tex scripts/
 python3 scripts/full_protocol_to_latex.py --pir-only --cores 384 \
     --criterion-dir results/paper/server/c8i-96x-full-protocol/criterion
-diff scripts/latency.tex results/paper/server/tables/latency.tex    # no difference
+git diff --stat scripts/latency.tex    # the PIR rows of the earlier run
 ```
 
-and the plot data is a function of `tables/` and the client results next to it in `results/paper/`
-(`make data` reads only your own runs, so name these explicitly):
+and the plot data, with the numbers of the text, is a function of `tables/` and the client results
+next to it in `results/paper/` (`make data` reads only your own runs):
 
 ```bash
-P=results/paper; O=/tmp/paper-data; mkdir -p $O
-python3 scripts/plots/gen_plot_data.py --benchmarks $P/server/tables --zcash-tables $P/server/tables \
-    --device-results $P --vega-native $P/native_vega_results.json --e2e-results $P/e2e --plot-device m5-vega --out $O
-python3 scripts/database_to_csv.py --insertion-dir $P/server/m8i-24x-zcash/pirsona-criterion \
-    --maintenance-dir $P/server/c8i-96x-database/criterion --out $O/database-maintenance.csv
-python3 scripts/e2e_to_csv.py --e2e-results $P/e2e --out $O
+make paper-data    # remakes scripts/plots/data-paper/
 ```

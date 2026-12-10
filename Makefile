@@ -3,7 +3,7 @@
 
 HEIGHT ?= 20
 
-.PHONY: help local laptop server phone noir data compare paper docker docker-laptop clean
+.PHONY: help local laptop server phone noir data compare paper paper-data docker docker-laptop clean
 
 help:
 	@echo "Try it:"
@@ -12,7 +12,8 @@ help:
 	@echo "  make laptop    any laptop, ~20 min: tests, Vega proofs natively and in Chrome, end-to-end presence checks (RUNS=2 for a short run)"
 	@echo "  make server    AVX512 server: the PIR protocol, database maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB)"
 	@echo "  make server REMOTE=ubuntu@<address>   the same on a remote Ubuntu machine, set up over SSH, results fetched here"
-	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   end-to-end series on a phone, against a server with HTTPS"
+	@echo "  make phone REMOTE=ubuntu@<address>   end-to-end series on a phone, against that server (set up over SSH, HTTPS, results fetched here)"
+	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   the same, started on the server itself"
 	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
 	@echo "Look at the results:"
 	@echo "  make compare   scripts/plots/build/compare.pdf: each figure from the paper's data next to this checkout's"
@@ -43,11 +44,18 @@ server:
 # a phone: open https://suite.$(HOST) on it and press Start. HOST resolves to this machine (e.g.
 # 203-0-113-7.sslip.io), ports 80 and 443 open, Caddy installed; 2^26 and 2^28 need a large server.
 # SERIES=--heights\ 20,22 for fewer; e2e/scripts/suite.js --help for the rest.
+# REMOTE=ubuntu@<address>: the system on that Ubuntu machine instead, set up and started over SSH;
+# it prints the address for the phone and fetches the results here when the suite ends
+# (scripts/remote_phone.sh; FETCH=1 only fetches what is measured so far; SSH_OPTS="-i key.pem").
 DEVICE ?= iphone17pro-safari
 SERIES ?=
 phone:
-	@test -n "$(HOST)" || (echo "make phone HOST=<public host name of this machine> [DEVICE=$(DEVICE)]"; exit 2)
+ifdef REMOTE
+	DEVICE=$(DEVICE) scripts/remote_phone.sh $(REMOTE) $(if $(FETCH),--fetch-only) $(SERIES)
+else
+	@test -n "$(HOST)" || (echo "make phone REMOTE=ubuntu@<address>   or, on the server itself: make phone HOST=<its public host name> [DEVICE=$(DEVICE)]"; exit 2)
 	cd e2e && node scripts/suite.js --external --public-host $(HOST) --device $(DEVICE) $(SERIES)
+endif
 
 noir:
 	scripts/run_all.sh --only noir,tables,figures
@@ -62,6 +70,7 @@ data:
 	python3 scripts/plots/gen_plot_data.py
 	python3 scripts/database_to_csv.py
 	python3 scripts/e2e_to_csv.py
+	python3 scripts/numbers_to_tex.py
 
 # Each figure built from scripts/plots/data-paper/ (the data in the paper) next to one from
 # scripts/plots/data/ (your runs; "not run" where you have none).
@@ -73,6 +82,23 @@ compare: data
 PAPER ?= ../proof-of-person-paper
 paper:
 	scripts/export_to_paper.sh $(FIGURES) "$(PAPER)"
+
+# For the authors: remake scripts/plots/data-paper/ from the paper's runs in results/paper/, so
+# the paper's plot data and the numbers of its text are a function of the stored results.
+P = results/paper
+PD = $(CURDIR)/scripts/plots/data-paper
+paper-data:
+	rm -rf $(PD) && mkdir -p $(PD)
+	python3 scripts/plots/gen_plot_data.py --benchmarks $(P)/server/tables --zcash-tables $(P)/server/tables \
+	  --device-results $(P) --vega-native $(P)/native_vega_results.json --e2e-results $(P)/e2e \
+	  --plot-device m5-vega --out $(PD)
+	python3 scripts/database_to_csv.py --insertion-dir $(P)/server/m8i-24x-zcash/pirsona-criterion \
+	  --maintenance-dir $(P)/server/c8i-96x-2026-12-10/criterion --rescaling-dir $(P)/server/c8i-96x-database/criterion \
+	  --out $(PD)/database-maintenance.csv
+	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD)
+	python3 scripts/numbers_to_tex.py --data $(PD)
+	@# Not the paper's figures: the link figure composed from the server run, and the laptop's series alone.
+	rm -f $(PD)/system-latency-link-server.csv $(PD)/system-latency-link-laptop.csv
 
 docker:
 	docker build -t pirsona-artifact .

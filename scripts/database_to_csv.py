@@ -8,11 +8,13 @@ no measurement is left empty.
 By default it reads this checkout's own run (`cargo bench --bench database`, part of make server)
 in target/criterion/, and writes nothing if there is none. The paper's runs are stored in
 results/paper/server/: insertion from the m8i.24xlarge run (the one the Zcash comparison uses, so
-both systems were measured on one machine), removal and rescaling from the c8i.96xlarge run:
+both systems were measured on one machine), removal from the c8i.96xlarge run of 2026-12-10 and
+rescaling from the earlier one (make paper-data does this):
 
     python3 scripts/database_to_csv.py \
       --insertion-dir results/paper/server/m8i-24x-zcash/pirsona-criterion \
-      --maintenance-dir results/paper/server/c8i-96x-database/criterion --out /tmp/database.csv
+      --maintenance-dir results/paper/server/c8i-96x-2026-12-10/criterion \
+      --rescaling-dir results/paper/server/c8i-96x-database/criterion --out /tmp/database.csv
 """
 
 from __future__ import annotations
@@ -43,15 +45,17 @@ def main() -> None:
     p.add_argument("--criterion-dir", type=Path, default=CRITERION, help="one Criterion directory for all three operations (default: %(default)s)")
     p.add_argument("--insertion-dir", type=Path, default=None, help="Criterion directory of the insertion runs (default: --criterion-dir)")
     p.add_argument("--maintenance-dir", type=Path, default=None, help="Criterion directory of removal and rescaling (default: --criterion-dir)")
+    p.add_argument("--rescaling-dir", type=Path, default=None, help="Criterion directory of the rescaling runs (default: --maintenance-dir)")
     p.add_argument("--out", type=Path, default=ROOT / "scripts" / "plots" / "data" / "database-maintenance.csv")
     a = p.parse_args()
     insertion = a.insertion_dir or a.criterion_dir
     maintenance = a.maintenance_dir or a.criterion_dir
+    rescaling = a.rescaling_dir or maintenance
 
     rows = []
     for h in HEIGHTS:
         row = [h, 2**h, cell(mean_ns(insertion, "insertion", h), 1e6), cell(mean_ns(maintenance, "removal", h), 1e6),
-               cell(mean_ns(maintenance, "rescaling", h), 1e9)]
+               cell(mean_ns(rescaling, "rescaling", h), 1e9)]
         if any(row[2:]):
             rows.append(row)
     if not rows:

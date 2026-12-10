@@ -184,6 +184,7 @@ present.
 | `gen_plot_data.py` | Benchmark tables and client results → CSV and table bodies |
 | `../database_to_csv.py` | Criterion output of the `database` benchmark → `data/database-maintenance.csv` |
 | `../e2e_to_csv.py` | End-to-end results → `data/e2e-*.csv`, `data/e2e-numbers.tex` |
+| `../numbers_to_tex.py` | The plot data in `data/` → `data/eval-numbers.tex`: one macro per number the text reports, and the cost per request |
 | `figures.tex` | Preamble and figure list that `compare.py` builds each figure from; also a standalone document with every figure and table, given a complete `data/` |
 | `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
 | `data/e2e-constrained.csv` | Its data, in seconds |
@@ -204,6 +205,44 @@ present.
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
 | `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |
+| `table-latency.tex` | `\label{fig:latency-benchmarks}`: the latency breakdown of the appendix; body `data/latency-table.tex`, the rows of `data/system-latency.csv` in milliseconds |
+
+## Numbers in the text
+
+The text of the evaluation (and the abstract, introduction and conclusion) takes its numbers from
+`data/eval-numbers.tex`, which the paper `\input`s: one macro per number, named `\eval<What><Height>`
+with the tree height spelled out (`\evalLinkTotalTwentyEight` is the latency on the link at 2^28).
+The latency on the link (`\evalLink...`) comes only from the end-to-end series measured on a phone
+(`data/system-latency-link-phone.csv`, `make phone`): a height without one has no number.
+`numbers_to_tex.py` computes them from the CSV files in the same folder, the data of the figures
+and tables, so the text and the figures agree by construction; it runs last in `make data`. Each
+line of the file ends in a comment with the unit, what the number is, and the file and columns it
+comes from. Maxima that the text states as bounds ("below", "under", "at most") are rounded up.
+
+A number whose data is missing (a step that was not run; rescaling at 2^26 and 2^28) is
+`\evalmissing`, a red ??, so the paper builds with any subset of the runs. `\evalq{<number>}{<unit>}`,
+`\evalnumq{<number>}` and `\evalrange{<from>}{<to>}{<unit>}` are `\SI`, `\num` and `\SIrange`
+that accept a missing number; the file defines them.
+
+`compare.pdf` ends with a table of every macro (these and the ones of `e2e-numbers.tex`): what it
+is, the paper's value from `data-paper/`, and yours from `data/`, marked where they differ.
+`data-paper/` itself is a function of the paper's runs: `make paper-data` remakes it from
+`results/paper/`.
+
+### Cost per request
+
+The server answers the two PIR requests of a presence check one after the other, each on all
+cores. The estimate bills the whole machine for that time at the on-demand price:
+
+    cost = (KPIR evaluation + TreePIR evaluation) x price per hour / 3600
+
+with the evaluation times of `data/system-latency.csv` (`\evalServerSeconds...`) and the price of
+the benchmark's instance (`--price-per-hour`, default 18 USD for a c8i.96xlarge; `\evalCostCents...`).
+This is an upper bound: one request at a time, no sharing of idle cores, on-demand pricing. Proof
+verification (about 40 ms on one core) would add less than 0.001 cent and is left out. Traffic is
+billed for what leaves the server, the two PIR responses of `data/system-network.csv`, at
+`--egress-per-gb` (default 0.09 USD; `\evalCostEgressCents...`); uploads are free.
+`\evalCostTotalCents...` is the sum.
 
 ## Literature baselines
 
