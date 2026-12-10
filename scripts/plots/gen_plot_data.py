@@ -36,7 +36,7 @@ DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
 # scanned for every *prove_results* file.
 DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
 # Zcash nullifier-PIR baseline tables, produced by
-# zk-passkeys/zcash-pir/scripts/zcash_pir_to_latex.py.
+# zcash-pir/scripts/zcash_pir_to_latex.py.
 DEFAULT_ZCASH_TABLES = ZK_PASSKEYS / "zcash-pir" / "scripts"
 
 # Client-side ZK rows, reported per device: (row label, field key).  The labels
@@ -275,10 +275,15 @@ def normalise_run(data: dict, file: Path) -> dict:
     return run
 
 
+# Names given with --device (e2e/scripts/proofs.js) that are a device of the paper.
+PAPER_DEVICE_NAMES = {"iphone17pro-safari": "iphone"}
+
+
 def device_of(data: dict) -> str:
     """Identify which client a run came from."""
     if data.get("device"):
-        return str(data["device"])
+        # The phone of the paper under the name its columns and macros have.
+        return PAPER_DEVICE_NAMES.get(str(data["device"]), str(data["device"]))
     agent = data.get("userAgent", "")
     if "iPhone" in agent:
         return "iphone"
