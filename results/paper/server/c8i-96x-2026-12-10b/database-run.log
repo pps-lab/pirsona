@@ -1,0 +1,144 @@
+   Compiling pirsona v0.1.0 (/home/ubuntu/pirsona)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 1.72s
+     Running benches/database.rs (target/release/deps/database-3ea60471121b8cd4)
+Gnuplot not found, using plotters backend
+Building a full database of height 19
+Benchmarking insertions for height 19
+Benchmarking database insertion height 19
+Benchmarking database insertion height 19: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 53.2ms, or reduce sample count to 10.
+Benchmarking database insertion height 19: Collecting 20 samples in estimated 53.186 ms (20 iterations)
+Benchmarking database insertion height 19: Analyzing
+database insertion height 19
+                        time:   [2.9442 ms 3.2604 ms 3.5837 ms]
+
+Benchmarking removals for height 19
+Benchmarking database removal height 19
+Benchmarking database removal height 19: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 22.9ms, or reduce sample count to 10.
+Benchmarking database removal height 19: Collecting 20 samples in estimated 22.905 ms (20 iterations)
+Benchmarking database removal height 19: Analyzing
+database removal height 19
+                        time:   [2.0645 ms 2.3061 ms 2.5959 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Building a full database of height 20
+Benchmarking insertions for height 20
+Benchmarking database insertion height 20
+Benchmarking database insertion height 20: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 170.2ms, or reduce sample count to 10.
+Benchmarking database insertion height 20: Collecting 20 samples in estimated 170.21 ms (20 iterations)
+Benchmarking database insertion height 20: Analyzing
+database insertion height 20
+                        time:   [2.2355 ms 3.0822 ms 4.0085 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+
+Benchmarking removals for height 20
+Benchmarking database removal height 20
+Benchmarking database removal height 20: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 43.7ms, or reduce sample count to 10.
+Benchmarking database removal height 20: Collecting 20 samples in estimated 43.701 ms (20 iterations)
+Benchmarking database removal height 20: Analyzing
+database removal height 20
+                        time:   [1.8379 ms 2.5708 ms 3.4423 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+
+Building a full database of height 22
+Benchmarking insertions for height 22
+Benchmarking database insertion height 22
+Benchmarking database insertion height 22: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 82.0ms, or reduce sample count to 10.
+Benchmarking database insertion height 22: Collecting 20 samples in estimated 82.006 ms (20 iterations)
+Benchmarking database insertion height 22: Analyzing
+database insertion height 22
+                        time:   [3.0974 ms 3.3555 ms 3.6269 ms]
+
+Benchmarking removals for height 22
+Benchmarking database removal height 22
+Benchmarking database removal height 22: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 47.4ms, or reduce sample count to 10.
+Benchmarking database removal height 22: Collecting 20 samples in estimated 47.351 ms (20 iterations)
+Benchmarking database removal height 22: Analyzing
+database removal height 22
+                        time:   [2.4107 ms 2.6402 ms 2.8892 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Building a full database of height 24
+Benchmarking insertions for height 24
+Benchmarking database insertion height 24
+Benchmarking database insertion height 24: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 88.9ms, or reduce sample count to 10.
+Benchmarking database insertion height 24: Collecting 20 samples in estimated 88.897 ms (20 iterations)
+Benchmarking database insertion height 24: Analyzing
+database insertion height 24
+                        time:   [2.9273 ms 3.3731 ms 3.8189 ms]
+
+Benchmarking removals for height 24
+Benchmarking database removal height 24
+Benchmarking database removal height 24: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 67.0ms, or reduce sample count to 10.
+Benchmarking database removal height 24: Collecting 20 samples in estimated 67.015 ms (20 iterations)
+Benchmarking database removal height 24: Analyzing
+database removal height 24
+                        time:   [2.3511 ms 3.6927 ms 5.3874 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+
+Building a full database of height 26
+Benchmarking insertions for height 26
+Benchmarking database insertion height 26
+Benchmarking database insertion height 26: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 87.2ms, or reduce sample count to 10.
+Benchmarking database insertion height 26: Collecting 20 samples in estimated 87.210 ms (20 iterations)
+Benchmarking database insertion height 26: Analyzing
+database insertion height 26
+                        time:   [4.1284 ms 4.4605 ms 4.7790 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+
+Benchmarking removals for height 26
+Benchmarking database removal height 26
+Benchmarking database removal height 26: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 92.9ms, or reduce sample count to 10.
+Benchmarking database removal height 26: Collecting 20 samples in estimated 92.887 ms (20 iterations)
+Benchmarking database removal height 26: Analyzing
+database removal height 26
+                        time:   [2.8329 ms 3.1783 ms 3.5374 ms]
+
+Building a full database of height 28
+Benchmarking insertions for height 28
+Benchmarking database insertion height 28
+Benchmarking database insertion height 28: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 188.5ms, or reduce sample count to 10.
+Benchmarking database insertion height 28: Collecting 20 samples in estimated 188.51 ms (20 iterations)
+Benchmarking database insertion height 28: Analyzing
+database insertion height 28
+                        time:   [4.8959 ms 5.2337 ms 5.5692 ms]
+
+Benchmarking removals for height 28
+Benchmarking database removal height 28
+Benchmarking database removal height 28: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 59.7ms, or reduce sample count to 10.
+Benchmarking database removal height 28: Collecting 20 samples in estimated 59.653 ms (20 iterations)
+Benchmarking database removal height 28: Analyzing
+database removal height 28
+                        time:   [3.4659 ms 3.7421 ms 4.0182 ms]
+
+EXIT 0

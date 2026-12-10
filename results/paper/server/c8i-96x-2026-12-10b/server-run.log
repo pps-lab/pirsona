@@ -1,0 +1,579 @@
+
+=== preflight ===
+machine: Intel(R) Xeon(R) 6975P-C, 384 cores, 744 GB, Linux 7.0.0-1021-aws x86_64, AVX512 yes
+tools:   rustc 1.99.1, cargo 1.99.1, node 24.15.0, wasm-pack 0.15.0, nargo missing, python 3.12.3, chrome missing, latexmk missing
+
+=== pir: full protocol ===
++ (/vega) sh scripts/fetch-vega-prover.sh
++ (/) RUSTFLAGS=-C target-cpu=native cargo bench --package pirsona --features parallel-query --bench full_protocol
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded arrayvec v0.7.7
+  Downloaded addchain v0.2.2
+  Downloaded anes v0.1.6
+  Downloaded aho-corasick v1.1.4
+  Downloaded cast v0.3.0
+  Downloaded byteorder v1.5.1
+  Downloaded ciborium-io v0.2.2
+  Downloaded ciborium-ll v0.2.2
+  Downloaded ciborium v0.2.2
+  Downloaded crossbeam-deque v0.8.6
+  Downloaded crossbeam-utils v0.8.21
+  Downloaded crossbeam-epoch v0.9.18
+  Downloaded crc32fast v1.5.6
+  Downloaded criterion-plot v0.5.0
+  Downloaded criterion v0.5.1
+  Downloaded either v1.16.0
+  Downloaded half v2.7.1
+  Downloaded is-terminal v0.4.17
+  Downloaded itertools v0.10.5
+  Downloaded lazy_static v1.5.0
+  Downloaded log v0.4.33
+  Downloaded memchr v2.8.2
+  Downloaded oorandom v11.1.5
+  Downloaded plotters-svg v0.3.7
+  Downloaded plotters-backend v0.3.7
+  Downloaded plotters v0.3.7
+  Downloaded quote v1.0.46
+  Downloaded rand v0.8.6
+  Downloaded regex v1.12.4
+  Downloaded regex-automata v0.4.14
+  Downloaded serde_json v1.0.150
+  Downloaded smallvec v1.15.2
+  Downloaded syn v3.0.3
+  Downloaded syn v2.0.118
+  Downloaded tinytemplate v1.2.1
+  Downloaded zerocopy-derive v0.8.52
+  Downloaded zerocopy v0.8.52
+  Downloaded zlib-rs v0.6.9
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling autocfg v1.5.1
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling zeroize v1.9.0
+   Compiling version_check v0.9.5
+   Compiling subtle v2.6.1
+   Compiling typenum v1.20.1
+   Compiling const-oid v0.9.6
+   Compiling serde_core v1.0.228
+   Compiling syn v1.0.109
+   Compiling radium v0.7.0
+   Compiling serde v1.0.228
+   Compiling tap v1.0.1
+   Compiling zerocopy v0.8.52
+   Compiling funty v2.0.0
+   Compiling crossbeam-utils v0.8.21
+   Compiling byteorder v1.5.1
+   Compiling either v1.16.0
+   Compiling rayon-core v1.13.0
+   Compiling base64ct v1.8.3
+   Compiling regex-syntax v0.8.11
+   Compiling zmij v1.0.21
+   Compiling once_cell v1.21.4
+   Compiling spin v0.9.9
+   Compiling serde_json v1.0.150
+   Compiling cpufeatures v0.2.17
+   Compiling thiserror v1.0.69
+   Compiling itoa v1.0.18
+   Compiling arrayvec v0.7.7
+   Compiling memchr v2.8.2
+   Compiling base16ct v0.2.0
+   Compiling paste v1.0.15
+   Compiling libm v0.2.16
+   Compiling crc32fast v1.5.6
+   Compiling constant_time_eq v0.4.2
+   Compiling simd-adler32 v0.3.10
+   Compiling pin-project-lite v0.2.17
+   Compiling adler2 v2.0.1
+   Compiling thiserror v2.0.21
+   Compiling deranged v0.5.9
+   Compiling log v0.4.33
+   Compiling powerfmt v0.2.1
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling halo2curves v0.10.0
+   Compiling smallvec v1.15.2
+   Compiling static_assertions v1.1.0
+   Compiling keccak v0.1.6
+   Compiling nu-ansi-term v0.50.3
+   Compiling anstyle v1.0.14
+   Compiling web-time v1.1.0
+   Compiling ciborium-io v0.2.2
+   Compiling clap_lex v1.1.0
+   Compiling plotters-backend v0.3.7
+   Compiling cast v0.3.0
+   Compiling base64 v0.22.1
+   Compiling same-file v1.0.6
+   Compiling anes v0.1.6
+   Compiling siphasher v1.0.4
+   Compiling oorandom v11.1.5
+   Compiling fastrand v2.5.0
+   Compiling thread_local v1.1.10
+   Compiling wyz v0.5.1
+   Compiling lazy_static v1.5.0
+   Compiling walkdir v2.5.0
+   Compiling sharded-slab v0.1.7
+   Compiling clap_builder v4.6.0
+   Compiling itertools v0.14.0
+   Compiling itertools v0.10.5
+   Compiling tracing-core v0.1.36
+   Compiling miniz_oxide v0.9.1
+   Compiling blake2s_simd v1.0.5
+   Compiling plotters-svg v0.3.7
+   Compiling pem-rfc7468 v0.7.0
+   Compiling generic-array v0.14.7
+   Compiling num-traits v0.2.19
+   Compiling num-bigint v0.3.3
+   Compiling der v0.7.10
+   Compiling tracing-log v0.2.0
+   Compiling time v0.3.55
+   Compiling flate2 v1.1.11
+   Compiling bitvec v1.1.1
+   Compiling regex-automata v0.4.14
+   Compiling crossbeam-epoch v0.9.18
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling num-integer v0.1.47
+   Compiling syn v2.0.118
+   Compiling syn v3.0.3
+   Compiling digest v0.10.7
+   Compiling criterion-plot v0.5.0
+   Compiling plotters v0.3.7
+   Compiling crossbeam-deque v0.8.6
+   Compiling spki v0.7.3
+   Compiling num-bigint v0.4.8
+   Compiling sha2 v0.10.9
+   Compiling hmac v0.12.1
+   Compiling sha3 v0.10.9
+   Compiling pkcs8 v0.10.2
+   Compiling rfc6979 v0.4.0
+   Compiling getrandom v0.2.17
+   Compiling is-terminal v0.4.17
+   Compiling sec1 v0.7.3
+   Compiling rand_core v0.6.4
+   Compiling crypto-bigint v0.5.5
+   Compiling signature v2.2.0
+   Compiling clap v4.6.1
+   Compiling rayon v1.12.0
+   Compiling addchain v0.2.2
+   Compiling thiserror-impl v2.0.21
+   Compiling ff_derive v0.13.1
+   Compiling halo2derive v0.2.0
+   Compiling matchers v0.2.0
+   Compiling regex v1.12.4
+   Compiling ff v0.13.1
+   Compiling plonky2_maybe_rayon v1.0.0
+   Compiling group v0.13.0
+   Compiling serde_derive v1.0.228
+   Compiling zerocopy-derive v0.8.52
+   Compiling thiserror-impl v1.0.69
+   Compiling tracing-attributes v0.1.31
+   Compiling elliptic-curve v0.13.8
+   Compiling pairing v0.23.0
+   Compiling primeorder v0.13.6
+   Compiling ecdsa v0.16.9
+   Compiling tracing v0.1.44
+   Compiling p256 v0.13.2
+   Compiling tracing-subscriber v0.3.23
+   Compiling bellpepper-core v0.4.0
+   Compiling hex v0.4.3
+   Compiling serde_arrays v0.2.0
+   Compiling bincode v1.3.3
+   Compiling tinytemplate v1.2.1
+   Compiling bellpepper v0.4.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling half v2.7.1
+   Compiling ciborium-ll v0.2.2
+   Compiling rand_chacha v0.3.1
+   Compiling ciborium v0.2.2
+   Compiling rand v0.8.6
+   Compiling criterion v0.5.1
+   Compiling spiral-rs v0.2.0
+   Compiling vega-prover v0.1.0 (/home/ubuntu/pirsona/vega/third_party/vega-prover)
+   Compiling pop-vega v0.1.0 (/home/ubuntu/pirsona/vega/core)
+   Compiling pirsona v0.1.0 (/home/ubuntu/pirsona)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 26.56s
+     Running benches/full_protocol.rs (target/release/deps/full_protocol-fc9cb272fe5ed8fe)
+Gnuplot not found, using plotters backend
+Benchmarking full_protocol_h_20_c_384/pub_param_generation
+Benchmarking full_protocol_h_20_c_384/pub_param_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 5.4s, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/pub_param_generation: Collecting 20 samples in estimated 5.4400 s (20 iterations)
+Benchmarking full_protocol_h_20_c_384/pub_param_generation: Analyzing
+full_protocol_h_20_c_384/pub_param_generation
+                        time:   [261.90 ms 262.70 ms 263.79 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking full_protocol_h_20_c_384/kpir_query_generation
+Benchmarking full_protocol_h_20_c_384/kpir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 5.6s, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/kpir_query_generation: Collecting 20 samples in estimated 5.5732 s (20 iterations)
+Benchmarking full_protocol_h_20_c_384/kpir_query_generation: Analyzing
+full_protocol_h_20_c_384/kpir_query_generation
+                        time:   [8.5488 ms 8.7013 ms 8.9587 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking full_protocol_h_20_c_384/kpir_server_evaluation
+Benchmarking full_protocol_h_20_c_384/kpir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 7.7s, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/kpir_server_evaluation: Collecting 20 samples in estimated 7.7370 s (20 iterations)
+Benchmarking full_protocol_h_20_c_384/kpir_server_evaluation: Analyzing
+full_protocol_h_20_c_384/kpir_server_evaluation
+                        time:   [186.99 ms 189.69 ms 192.64 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+Benchmarking full_protocol_h_20_c_384/kpir_response_processing
+Benchmarking full_protocol_h_20_c_384/kpir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 9.6ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/kpir_response_processing: Collecting 20 samples in estimated 9.5975 ms (20 iterations)
+Benchmarking full_protocol_h_20_c_384/kpir_response_processing: Analyzing
+full_protocol_h_20_c_384/kpir_response_processing
+                        time:   [452.04 µs 457.58 µs 463.88 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking full_protocol_h_20_c_384/treepir_query_generation
+Benchmarking full_protocol_h_20_c_384/treepir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 255.5ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/treepir_query_generation: Collecting 20 samples in estimated 255.54 ms (20 iterations)
+Benchmarking full_protocol_h_20_c_384/treepir_query_generation: Analyzing
+full_protocol_h_20_c_384/treepir_query_generation
+                        time:   [11.996 ms 12.255 ms 12.749 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+Benchmarking full_protocol_h_20_c_384/treepir_server_evaluation
+Benchmarking full_protocol_h_20_c_384/treepir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.9s, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/treepir_server_evaluation: Collecting 20 samples in estimated 6.9372 s (20 iterations)
+Benchmarking full_protocol_h_20_c_384/treepir_server_evaluation: Analyzing
+full_protocol_h_20_c_384/treepir_server_evaluation
+                        time:   [202.66 ms 207.63 ms 212.07 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+Benchmarking full_protocol_h_20_c_384/treepir_response_processing
+Benchmarking full_protocol_h_20_c_384/treepir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 15.0ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_20_c_384/treepir_response_processing: Collecting 20 samples in estimated 15.007 ms (20 iterations)
+Benchmarking full_protocol_h_20_c_384/treepir_response_processing: Analyzing
+full_protocol_h_20_c_384/treepir_response_processing
+                        time:   [736.27 µs 740.95 µs 745.49 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+
+Benchmarking full_protocol_h_22_c_384/pub_param_generation
+Benchmarking full_protocol_h_22_c_384/pub_param_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.1s, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/pub_param_generation: Collecting 20 samples in estimated 6.1440 s (20 iterations)
+Benchmarking full_protocol_h_22_c_384/pub_param_generation: Analyzing
+full_protocol_h_22_c_384/pub_param_generation
+                        time:   [298.24 ms 299.31 ms 300.47 ms]
+Benchmarking full_protocol_h_22_c_384/kpir_query_generation
+Benchmarking full_protocol_h_22_c_384/kpir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.1s, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/kpir_query_generation: Collecting 20 samples in estimated 6.1454 s (20 iterations)
+Benchmarking full_protocol_h_22_c_384/kpir_query_generation: Analyzing
+full_protocol_h_22_c_384/kpir_query_generation
+                        time:   [8.1134 ms 8.1411 ms 8.1737 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high mild
+Benchmarking full_protocol_h_22_c_384/kpir_server_evaluation
+Benchmarking full_protocol_h_22_c_384/kpir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 11.4s, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/kpir_server_evaluation: Collecting 20 samples in estimated 11.367 s (20 iterations)
+Benchmarking full_protocol_h_22_c_384/kpir_server_evaluation: Analyzing
+full_protocol_h_22_c_384/kpir_server_evaluation
+                        time:   [284.38 ms 294.80 ms 306.16 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_22_c_384/kpir_response_processing
+Benchmarking full_protocol_h_22_c_384/kpir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 9.6ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/kpir_response_processing: Collecting 20 samples in estimated 9.5748 ms (20 iterations)
+Benchmarking full_protocol_h_22_c_384/kpir_response_processing: Analyzing
+full_protocol_h_22_c_384/kpir_response_processing
+                        time:   [454.89 µs 458.84 µs 462.90 µs]
+Benchmarking full_protocol_h_22_c_384/treepir_query_generation
+Benchmarking full_protocol_h_22_c_384/treepir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 273.4ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/treepir_query_generation: Collecting 20 samples in estimated 273.43 ms (20 iterations)
+Benchmarking full_protocol_h_22_c_384/treepir_query_generation: Analyzing
+full_protocol_h_22_c_384/treepir_query_generation
+                        time:   [13.231 ms 13.252 ms 13.278 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking full_protocol_h_22_c_384/treepir_server_evaluation
+Benchmarking full_protocol_h_22_c_384/treepir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 14.6s, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/treepir_server_evaluation: Collecting 20 samples in estimated 14.615 s (20 iterations)
+Benchmarking full_protocol_h_22_c_384/treepir_server_evaluation: Analyzing
+full_protocol_h_22_c_384/treepir_server_evaluation
+                        time:   [339.63 ms 342.79 ms 345.84 ms]
+Benchmarking full_protocol_h_22_c_384/treepir_response_processing
+Benchmarking full_protocol_h_22_c_384/treepir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 16.8ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_22_c_384/treepir_response_processing: Collecting 20 samples in estimated 16.830 ms (20 iterations)
+Benchmarking full_protocol_h_22_c_384/treepir_response_processing: Analyzing
+full_protocol_h_22_c_384/treepir_response_processing
+                        time:   [806.90 µs 813.41 µs 819.80 µs]
+
+Benchmarking full_protocol_h_24_c_384/pub_param_generation
+Benchmarking full_protocol_h_24_c_384/pub_param_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.0s, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/pub_param_generation: Collecting 20 samples in estimated 6.0092 s (20 iterations)
+Benchmarking full_protocol_h_24_c_384/pub_param_generation: Analyzing
+full_protocol_h_24_c_384/pub_param_generation
+                        time:   [293.18 ms 293.37 ms 293.58 ms]
+Benchmarking full_protocol_h_24_c_384/kpir_query_generation
+Benchmarking full_protocol_h_24_c_384/kpir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.1s, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/kpir_query_generation: Collecting 20 samples in estimated 6.1228 s (20 iterations)
+Benchmarking full_protocol_h_24_c_384/kpir_query_generation: Analyzing
+full_protocol_h_24_c_384/kpir_query_generation
+                        time:   [7.8459 ms 7.9817 ms 8.1271 ms]
+Benchmarking full_protocol_h_24_c_384/kpir_server_evaluation
+Benchmarking full_protocol_h_24_c_384/kpir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 8.4s, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/kpir_server_evaluation: Collecting 20 samples in estimated 8.4134 s (20 iterations)
+Benchmarking full_protocol_h_24_c_384/kpir_server_evaluation: Analyzing
+full_protocol_h_24_c_384/kpir_server_evaluation
+                        time:   [408.69 ms 417.15 ms 426.43 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_24_c_384/kpir_response_processing
+Benchmarking full_protocol_h_24_c_384/kpir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 9.5ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/kpir_response_processing: Collecting 20 samples in estimated 9.5000 ms (20 iterations)
+Benchmarking full_protocol_h_24_c_384/kpir_response_processing: Analyzing
+full_protocol_h_24_c_384/kpir_response_processing
+                        time:   [451.09 µs 455.29 µs 460.00 µs]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking full_protocol_h_24_c_384/treepir_query_generation
+Benchmarking full_protocol_h_24_c_384/treepir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 297.0ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/treepir_query_generation: Collecting 20 samples in estimated 297.00 ms (20 iterations)
+Benchmarking full_protocol_h_24_c_384/treepir_query_generation: Analyzing
+full_protocol_h_24_c_384/treepir_query_generation
+                        time:   [14.377 ms 14.393 ms 14.409 ms]
+Benchmarking full_protocol_h_24_c_384/treepir_server_evaluation
+Benchmarking full_protocol_h_24_c_384/treepir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 11.5s, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/treepir_server_evaluation: Collecting 20 samples in estimated 11.473 s (20 iterations)
+Benchmarking full_protocol_h_24_c_384/treepir_server_evaluation: Analyzing
+full_protocol_h_24_c_384/treepir_server_evaluation
+                        time:   [583.79 ms 594.17 ms 604.76 ms]
+Benchmarking full_protocol_h_24_c_384/treepir_response_processing
+Benchmarking full_protocol_h_24_c_384/treepir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 18.2ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_24_c_384/treepir_response_processing: Collecting 20 samples in estimated 18.202 ms (20 iterations)
+Benchmarking full_protocol_h_24_c_384/treepir_response_processing: Analyzing
+full_protocol_h_24_c_384/treepir_response_processing
+                        time:   [885.43 µs 894.83 µs 904.86 µs]
+
+Benchmarking full_protocol_h_26_c_384/pub_param_generation
+Benchmarking full_protocol_h_26_c_384/pub_param_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.2s, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/pub_param_generation: Collecting 20 samples in estimated 6.1868 s (20 iterations)
+Benchmarking full_protocol_h_26_c_384/pub_param_generation: Analyzing
+full_protocol_h_26_c_384/pub_param_generation
+                        time:   [300.77 ms 300.96 ms 301.20 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking full_protocol_h_26_c_384/kpir_query_generation
+Benchmarking full_protocol_h_26_c_384/kpir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.2s, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/kpir_query_generation: Collecting 20 samples in estimated 6.2329 s (20 iterations)
+Benchmarking full_protocol_h_26_c_384/kpir_query_generation: Analyzing
+full_protocol_h_26_c_384/kpir_query_generation
+                        time:   [8.1981 ms 8.2581 ms 8.3394 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking full_protocol_h_26_c_384/kpir_server_evaluation
+Benchmarking full_protocol_h_26_c_384/kpir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 12.0s, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/kpir_server_evaluation: Collecting 20 samples in estimated 11.998 s (20 iterations)
+Benchmarking full_protocol_h_26_c_384/kpir_server_evaluation: Analyzing
+full_protocol_h_26_c_384/kpir_server_evaluation
+                        time:   [610.14 ms 620.26 ms 630.15 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+Benchmarking full_protocol_h_26_c_384/kpir_response_processing
+Benchmarking full_protocol_h_26_c_384/kpir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 32.7ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/kpir_response_processing: Collecting 20 samples in estimated 32.689 ms (20 iterations)
+Benchmarking full_protocol_h_26_c_384/kpir_response_processing: Analyzing
+full_protocol_h_26_c_384/kpir_response_processing
+                        time:   [1.5422 ms 1.5486 ms 1.5550 ms]
+Benchmarking full_protocol_h_26_c_384/treepir_query_generation
+Benchmarking full_protocol_h_26_c_384/treepir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 317.8ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/treepir_query_generation: Collecting 20 samples in estimated 317.77 ms (20 iterations)
+Benchmarking full_protocol_h_26_c_384/treepir_query_generation: Analyzing
+full_protocol_h_26_c_384/treepir_query_generation
+                        time:   [15.574 ms 15.593 ms 15.623 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking full_protocol_h_26_c_384/treepir_server_evaluation
+Benchmarking full_protocol_h_26_c_384/treepir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 26.9s, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/treepir_server_evaluation: Collecting 20 samples in estimated 26.866 s (20 iterations)
+Benchmarking full_protocol_h_26_c_384/treepir_server_evaluation: Analyzing
+full_protocol_h_26_c_384/treepir_server_evaluation
+                        time:   [1.1476 s 1.2399 s 1.3401 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_26_c_384/treepir_response_processing
+Benchmarking full_protocol_h_26_c_384/treepir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 68.9ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_26_c_384/treepir_response_processing: Collecting 20 samples in estimated 68.924 ms (20 iterations)
+Benchmarking full_protocol_h_26_c_384/treepir_response_processing: Analyzing
+full_protocol_h_26_c_384/treepir_response_processing
+                        time:   [3.3393 ms 3.3532 ms 3.3681 ms]
+
+Benchmarking full_protocol_h_28_c_384/pub_param_generation
+Benchmarking full_protocol_h_28_c_384/pub_param_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.5s, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/pub_param_generation: Collecting 20 samples in estimated 6.4764 s (20 iterations)
+Benchmarking full_protocol_h_28_c_384/pub_param_generation: Analyzing
+full_protocol_h_28_c_384/pub_param_generation
+                        time:   [310.87 ms 311.78 ms 312.78 ms]
+Benchmarking full_protocol_h_28_c_384/kpir_query_generation
+Benchmarking full_protocol_h_28_c_384/kpir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.4s, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/kpir_query_generation: Collecting 20 samples in estimated 6.3840 s (20 iterations)
+Benchmarking full_protocol_h_28_c_384/kpir_query_generation: Analyzing
+full_protocol_h_28_c_384/kpir_query_generation
+                        time:   [7.9297 ms 8.3928 ms 9.0833 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking full_protocol_h_28_c_384/kpir_server_evaluation
+Benchmarking full_protocol_h_28_c_384/kpir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 25.7s, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/kpir_server_evaluation: Collecting 20 samples in estimated 25.691 s (20 iterations)
+Benchmarking full_protocol_h_28_c_384/kpir_server_evaluation: Analyzing
+full_protocol_h_28_c_384/kpir_server_evaluation
+                        time:   [1.2327 s 1.2792 s 1.3268 s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_28_c_384/kpir_response_processing
+Benchmarking full_protocol_h_28_c_384/kpir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 32.1ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/kpir_response_processing: Collecting 20 samples in estimated 32.117 ms (20 iterations)
+Benchmarking full_protocol_h_28_c_384/kpir_response_processing: Analyzing
+full_protocol_h_28_c_384/kpir_response_processing
+                        time:   [1.5410 ms 1.5476 ms 1.5544 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_28_c_384/treepir_query_generation
+Benchmarking full_protocol_h_28_c_384/treepir_query_generation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 342.6ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/treepir_query_generation: Collecting 20 samples in estimated 342.55 ms (20 iterations)
+Benchmarking full_protocol_h_28_c_384/treepir_query_generation: Analyzing
+full_protocol_h_28_c_384/treepir_query_generation
+                        time:   [16.797 ms 17.309 ms 18.062 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking full_protocol_h_28_c_384/treepir_server_evaluation
+Benchmarking full_protocol_h_28_c_384/treepir_server_evaluation: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 243.7s, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/treepir_server_evaluation: Collecting 20 samples in estimated 243.69 s (20 iterations)
+Benchmarking full_protocol_h_28_c_384/treepir_server_evaluation: Analyzing
+full_protocol_h_28_c_384/treepir_server_evaluation
+                        time:   [2.9078 s 3.0391 s 3.1827 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking full_protocol_h_28_c_384/treepir_response_processing
+Benchmarking full_protocol_h_28_c_384/treepir_response_processing: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 74.4ms, or reduce sample count to 10.
+Benchmarking full_protocol_h_28_c_384/treepir_response_processing: Collecting 20 samples in estimated 74.364 ms (20 iterations)
+Benchmarking full_protocol_h_28_c_384/treepir_response_processing: Analyzing
+full_protocol_h_28_c_384/treepir_response_processing
+                        time:   [3.5622 ms 3.5748 ms 3.5870 ms]
+
+
+=== tables: LaTeX tables and plot data ===
++ (/) cp results/paper/server/tables/latency.tex scripts/latency.tex
++ (/) cp results/paper/server/tables/network.tex scripts/network.tex
++ (/) touch scripts/.paper-pir-rows
++ (/) python3 scripts/full_protocol_to_latex.py --pir-only --cores 384
+Updated PIR data in /home/ubuntu/pirsona/scripts/latency.tex
+Updated PIR data in /home/ubuntu/pirsona/scripts/network.tex
++ (/) rm -f scripts/.paper-pir-rows
++ (/) rm -rf scripts/plots/data
++ (/) mkdir -p scripts/plots/data
++ (/) python3 scripts/plots/gen_plot_data.py
+  iphone-vega: h=20, 22, 24, 26, 28
+  no native Vega results at results/native_vega_results.json (make laptop writes them)
+  latency figure (computation) uses 'iphone-vega' proving times
+Wrote plots/data/server-pir.csv
+  link figure (phone): measured end to end at 2^20, 2^22, 2^24
+Wrote plots/data/system-latency-link-phone.csv
+  skipping system-latency-link-laptop.csv: no end-to-end series on the constrained link (make server REMOTE=...)
+  latency table (phone): 2^20, 2^22, 2^24; -- at the other heights
+Wrote plots/data/system-latency.csv
+Wrote plots/data/latency-table.tex
+  network table (phone): 2^20, 2^22, 2^24; no direct and relayed pair, so the Oblivious HTTP row shows --
+Wrote plots/data/system-network.csv
+Wrote plots/data/network-table.tex
+Wrote plots/data/zk-results.csv
+Wrote plots/data/zk-table.tex (Vega only)
+  skipping zcash-insertion.csv: no zcash_pir_insertion.tex in zcash-pir/scripts/ (make server writes it)
++ (/) python3 scripts/database_to_csv.py
+skipping database-maintenance.csv: no database benchmark in /home/ubuntu/pirsona/target/criterion (make server runs it)
++ (/) python3 scripts/e2e_to_csv.py
+warning: iphone17pro-safari 2^20 constrained relay: its requests took 48% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1578 against 1068 ms; +173 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^22 constrained relay: its requests took 34% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1482 against 1106 ms; +132 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^24 constrained relay: its requests took 31% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1504 against 1145 ms; +117 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+wrote scripts/plots/data/e2e-latency.csv (3 rows)
+wrote scripts/plots/data/e2e-segments.csv (3 rows)
+wrote scripts/plots/data/e2e-requests.csv (24 rows)
+no e2e-constrained.csv: iphone17pro-safari has no direct and relayed series on the constrained link at a common height (make phone runs both at 2^28)
+wrote scripts/plots/data/e2e-numbers.tex (31 macros)
++ (/) python3 scripts/numbers_to_tex.py
+wrote scripts/plots/data/eval-numbers.tex (74 of 154 numbers have data)
+
+=== figures ===
+pdflatex not found: skipping (the plot data is in scripts/plots/data/)
+
+Done: pir tables
