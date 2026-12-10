@@ -1,0 +1,11 @@
+% The latency figure on the constrained link (figure-system-latency-link.tex is its body) with the
+% laptop as the client, for the appendix: measured end to end from this machine's headless Chrome
+% against the server (make server REMOTE=...), through the Oblivious HTTP relay on the 10 Mbit/s,
+% 100 ms link. Only those series; a height without one has no bar.
+% Data: plots/data/system-latency-link-laptop.csv, regenerate with plots/gen_plot_data.py.
+\begingroup
+\def\linklatencydata{plots/data/system-latency-link-laptop.csv}
+\def\linklatencycaption{End-to-end latency of a single \oursystem authentication on the laptop client.}
+\def\linklatencylabel{fig:system:latency:link:laptop}
+\input{plots/figure-system-latency-link}
+\endgroup
