@@ -236,7 +236,7 @@ def render_table(criterion_dir: Path, zk: dict[int, dict[str, float]]) -> str:
         \hline
 {body}
     \end{{tabular}}
-    \caption{{A breakdown of the end-to-end latency of a single authentication under \oursystem with Merkle Trees, TreePIR, and Spiral. $^\dagger$ Maximum time it took any thread to finish, not total computation time.}}
+    \caption{{A breakdown of the end-to-end latency of a single authentication under \oursystem with Merkle Trees, TreePIR, and Spiral. $^\dagger$ Maximum time it took any thread to finish.}}
     \label{{fig:latency-benchmarks}}
 \end{{figure}}"""
 
