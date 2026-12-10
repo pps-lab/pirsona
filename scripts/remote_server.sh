@@ -3,8 +3,8 @@
 #
 #   scripts/remote_server.sh ubuntu@203.0.113.7 [run_all.sh options]     # or: make server REMOTE=...
 #
-# Over SSH it checks that the machine runs Ubuntu, clones this repository there (over HTTPS, at
-# the commit checked out here, which must be pushed), installs the tools (scripts/setup-ubuntu.sh)
+# Over SSH it checks that the machine runs Ubuntu, copies this repository there (the commit
+# checked out here, sent over SSH; it need not be pushed), installs the tools (scripts/setup-ubuntu.sh)
 # and starts `scripts/run_all.sh --server [options]` in tmux on it, so the run survives a dropped
 # connection. It then follows the run's log; when the run ends it fetches the results into this
 # checkout and builds compare.pdf:
@@ -101,23 +101,21 @@ if remote "tmux has-session -t $session 2>/dev/null"; then
   exit
 fi
 
-# The server runs the commit checked out here, so it has to be on GitHub.
+# The server runs the commit checked out here. It goes there over SSH as a git bundle, so the
+# commit need not be pushed and the server needs no access to the repository; the vega submodule
+# is fetched from its public repository.
 commit=$(git rev-parse HEAD)
-url=$(git remote get-url origin)
-case "$url" in git@github.com:*) url="https://github.com/${url#git@github.com:}" ;; esac
-git fetch -q origin
-if [ -z "$(git branch -r --contains "$commit")" ]; then
-  echo "commit $(git rev-parse --short HEAD) is not on origin: push it first (the server clones it from $url)" >&2
-  exit 1
-fi
 git diff --quiet HEAD || echo "note: uncommitted changes here are not part of the run on $host"
 
 say "setting up $host at $(git rev-parse --short HEAD)"
+git bundle create -q "$ROOT/.git/pirsona-commit.bundle" HEAD
+remote "cat > .pirsona-commit.bundle" < "$ROOT/.git/pirsona-commit.bundle"
+rm -f "$ROOT/.git/pirsona-commit.bundle"
 # -t: setup-ubuntu.sh uses sudo, which may ask for a password.
 "${ssh_cmd[@]}" -t "$host" "set -e
   command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
-  [ -d $dir/.git ] || git clone --recursive $url $dir
-  cd $dir && git fetch -q origin && git checkout -q --detach $commit && git submodule update --init --recursive
+  [ -d $dir/.git ] || git init -q $dir
+  cd $dir && git fetch -q \$HOME/.pirsona-commit.bundle HEAD && git checkout -q --detach $commit && git submodule update --init --recursive
   scripts/setup-ubuntu.sh"
 
 say "starting scripts/run_all.sh --server ${args[*]:-} on $host"
