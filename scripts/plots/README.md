@@ -197,6 +197,7 @@ present.
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency.tex` | `\label{fig:system:latency}`: computation only, laptop proofs |
 | `figure-system-latency-link.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, iPhone proofs; data in `data/system-latency-link.csv` |
+| `figure-system-latency-link-server.tex`, `-laptop.tex`, `-phone.tex` | the same figure from one source each (`data/system-latency-link-server.csv`, `-laptop.csv`, `-phone.csv`): every height composed from the server's PIR tables, the device's proving times and the link model; only the laptop's end-to-end series; only a phone's. They set `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel` and input `figure-system-latency-link.tex` |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |

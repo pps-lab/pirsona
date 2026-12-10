@@ -107,6 +107,8 @@ HEIGHTS = (20, 22, 24, 26, 28)
 LINK_MBIT = 10.0
 LINK_RTT_S = 0.100
 DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
+# The device name of the laptop step's end-to-end series (make laptop); any other is a phone's.
+E2E_LAPTOP = "laptop-chrome"
 # The requests of a presence check whose bytes scale with the tree, by their e2e path.
 E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
 
@@ -422,7 +424,7 @@ def ohttp_overhead(e2e_results: Path, profile: str = "constrained") -> float:
     from the end-to-end runs through the relay and direct (0 if they are missing)."""
     sums = {}
     for transport in ("relay", "direct"):
-        path = e2e_results / "laptop-chrome" / f"h20-{profile}-{transport}.json"
+        path = e2e_results / E2E_LAPTOP / f"h20-{profile}-{transport}.json"
         if not path.is_file():
             print(f"  no {shown(path)}; the latency figure's link model assumes no relay overhead")
             return 0.0
@@ -474,6 +476,7 @@ def build_latency(
     rtt_s: float = LINK_RTT_S,
     overhead: float = 0.0,
     measured: Optional[dict[int, dict[str, float]]] = None,
+    link_name: str = "system-latency-link.csv",
 ) -> None:
     """Per-stage authentication latency, in seconds.
 
@@ -484,7 +487,8 @@ def build_latency(
     the message sizes in network.tex (the proof's from ``proof_kb`` when given),
     written to ``system-latency-link.csv``. ``measured`` (height -> segments in seconds, from
     the end-to-end deployment, ``e2e_segments``) replaces the model at the heights it has:
-    the column ``source`` says which each row is.
+    the column ``source`` says which each row is. ``link_name`` is the file written with
+    ``link_mbit`` (``system-latency-link-server.csv`` is the composition alone, no ``measured``).
     """
     net_path = benchmarks / "network.tex"
     net_rows = parse_table(net_path)
@@ -597,7 +601,7 @@ def build_latency(
         fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
                        "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured",
                        "missing"]
-        write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
+        write_csv(out_dir / link_name, fieldnames, records)
 
 
 # The segments of a measured end-to-end series, in the order the link figure stacks them.
@@ -605,10 +609,12 @@ MEASURED_COLUMNS = ("pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_r
                     "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify")
 
 
-def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]]) -> None:
-    """The latency figure on the link from the measured end-to-end series alone, for a checkout
-    without a server run (the composed heights need the server's tables): every height keeps its
-    row, and one with no series has missing = 1 and zeros, which the figure leaves empty."""
+def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]], name: str = "system-latency-link.csv") -> None:
+    """The latency figure on the link from the measured end-to-end series alone: every height
+    keeps its row, and one with no series has missing = 1 and zeros, which the figure leaves
+    empty. Written as ``name``: system-latency-link.csv for a checkout without a server run (the
+    composed heights need the server's tables), and the per-device variants
+    system-latency-link-laptop.csv and -phone.csv."""
     fieldnames = ["h", "label", "credentials", "prover", *MEASURED_COLUMNS, "net_kpir", "net_treepir", "compute_total",
                   "total", "total_sd", "source", "measured", "missing"]
     records = []
@@ -631,7 +637,7 @@ def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]])
                 "missing": 0,
             })
         records.append(record)
-    write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
+    write_csv(out_dir / name, fieldnames, records)
 
 
 def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None) -> None:
@@ -1138,6 +1144,21 @@ def main() -> None:
         build_latency_measured(args.out, measured)
     else:
         skip("system-latency-link.csv", link_needs)
+    # The same figure once per place the numbers come from, never mixed: composed from the
+    # server's PIR tables and the device's proofs alone, and measured end to end on the laptop
+    # and on a phone (any other device with end-to-end series).
+    if not skip("system-latency-link-server.csv", link_needs):
+        build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
+                      args.link_mbit, args.link_rtt_ms / 1000, overhead, None, "system-latency-link-server.csv")
+    e2e_results = args.e2e_results.expanduser()
+    preferred = [d for d in args.e2e_device.split(",") if d]
+    found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
+    phones = [d for d in preferred + found if d != E2E_LAPTOP]
+    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make laptop"), ("phone", phones, "make phone")):
+        series = e2e_segments(e2e_results, devices_of_variant)
+        if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
+            print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
+            build_latency_measured(args.out, series, f"system-latency-link-{variant}.csv")
     if not skip("system-network.csv", [server_need, native_need]):
         build_network(benchmarks, args.out, proof_kb)
     if args.zk_table == "vega":
