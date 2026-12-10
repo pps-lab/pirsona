@@ -247,14 +247,14 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
     for h in HEIGHTS:
         w, r = HEIGHT_WORDS[h], net.get(h)
         online = num(r, "total") - num(r, "pubparams") if known(num(r, "total"), num(r, "pubparams")) else None
-        n.put(f"NetParams{w}", num(r, "pubparams"), plain, "MB", f"Spiral client parameters, 2^{h}", f"{net_src}: pubparams")
+        n.put(f"NetParams{w}", num(r, "pubparams"), dec(1), "MB", f"Spiral client parameters, 2^{h}", f"{net_src}: pubparams")
         n.put(f"NetOnline{w}", online, dec(2), "MB", f"both PIR exchanges and the proofs, 2^{h}", f"{net_src}: total - pubparams")
         n.put(f"NetTotal{w}", num(r, "total"), dec(1), "MB", f"all messages of one authentication, 2^{h}", f"{net_src}: total")
         for column, name in (("kpir_response", "NetKpirResponseKB"), ("treepir_response", "NetTreepirResponseKB")):
             value = num(r, column)
             n.put(f"{name}{w}", None if value is None else value * 1000, lambda v: sig(v, 2).split(".")[0], "KB",
                   f"{column.replace('_', ' ')}, 2^{h}", f"{net_src}: {column}")
-    n.put("NetParamsMax", agg(max, (num(net.get(h), "pubparams") for h in HEIGHTS)), plain, "MB", "largest client parameters", f"{net_src}: max pubparams")
+    n.put("NetParamsMax", agg(max, (num(net.get(h), "pubparams") for h in HEIGHTS)), dec(1), "MB", "largest client parameters", f"{net_src}: max pubparams")
     n.put("NetOnlineBound", agg(max, (num(net.get(h), "total") - num(net.get(h), "pubparams")
                                       if known(num(net.get(h), "total"), num(net.get(h), "pubparams")) else None for h in HEIGHTS)),
           up(1), "MB", "PIR exchanges and proofs stay below this", f"{net_src}: max (total - pubparams), rounded up")
