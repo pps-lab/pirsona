@@ -129,8 +129,8 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 
 | In the paper | Step that measures it | Results | Figure or table source |
 |---|---|---|---|
-| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28 | 1 and 2, and 3 (phone): a height without a phone series is composed from steps 1 and 2 and the link model | `e2e/results/<device>/h*-constrained-relay.json`, and as below | `figure-system-latency-link.tex` |
-| The same figure from one source each: composed from the server's PIR tables and the device's proofs alone; measured end to end on the laptop; measured end to end on a phone | 2 and 1 (server); 1 (laptop); 3 (phone) | as above | `figure-system-latency-link-server.tex`, `-laptop.tex`, `-phone.tex` |
+| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28, measured end to end on a phone | 3 (phone) | `e2e/results/<device>/h*-constrained-relay.json` | `figure-system-latency-link-phone.tex` |
+| The same figure from the other sources: measured end to end on the laptop; composed from the server's PIR tables, the device's proofs and the link model | 1 (laptop); 2 and 1 (server) | `e2e/results/laptop-chrome/`, and as below | `figure-system-latency-link-laptop.tex`, `-server.tex` |
 | Direct against Oblivious HTTP on the constrained link | 3 (phone), else 1 (laptop) | `e2e/results/<device>/h*-constrained-*.json` | `figure-e2e-constrained.tex` |
 | Timeline with the user's interaction | 3 (phone), else composed | same | `figure-e2e-interaction.tex` |
 | End-to-end numbers in the text | 1 (laptop) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |

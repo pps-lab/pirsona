@@ -196,8 +196,9 @@ present.
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency.tex` | `\label{fig:system:latency}`: computation only, laptop proofs |
-| `figure-system-latency-link.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, iPhone proofs; data in `data/system-latency-link.csv` |
-| `figure-system-latency-link-server.tex`, `-laptop.tex`, `-phone.tex` | the same figure from one source each (`data/system-latency-link-server.csv`, `-laptop.csv`, `-phone.csv`): every height composed from the server's PIR tables, the device's proving times and the link model; only the laptop's end-to-end series; only a phone's. They set `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel` and input `figure-system-latency-link.tex` |
+| `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
+| `figure-system-latency-link-laptop.tex`, `-server.tex` | the same figure from the other sources (`data/system-latency-link-laptop.csv`, `-server.csv`): only the laptop's end-to-end series; every height composed from the server's PIR tables, the device's proving times and the link model |
+| `figure-system-latency-link.tex` | the body the three input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
@@ -229,7 +230,7 @@ replays the axis body after computing the axis limits, so each rectangle is
 `\edef`-ed with its coordinates already expanded to numbers; using the loop
 macros directly would draw every bar with the last row's values.
 
-`figure-system-latency-link.tex` (`data/system-latency-link.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
+`figure-system-latency-link-server.tex` (`data/system-latency-link-server.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
 round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
 overhead measured in `e2e/results/laptop-chrome/h20-constrained-*.json`) over the link plus one round trip. The
@@ -237,7 +238,9 @@ parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path req
 (`net_treepir`) and the proof (`net_proof`) are separate columns.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
-A height measured end to end replaces that composition: `gen_plot_data.py` looks for a
+`data/system-latency-link.csv` is that composition with the heights measured end to end
+replaced (only `figure-e2e-interaction.tex` reads it; the `-phone` and `-laptop` files hold one
+device's series alone): `gen_plot_data.py` looks for a
 series with the split proof on the constrained link through the relay,
 `e2e/results/<device>/h<H>-constrained-relay.json`, trying the devices of `--e2e-device` in order
 (default `iphone17pro-safari,laptop-chrome`), and takes its segments from `e2e_to_csv.py`. Such a
