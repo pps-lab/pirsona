@@ -100,16 +100,11 @@ FIELD_ALIASES = {
 
 HEIGHTS = (20, 22, 24, 26, 28)
 
-# The constrained link of the latency figure: 10 Mbit/s in each direction and a 100 ms round
-# trip, the link of the end-to-end measurements (e2e/scripts/bench.js --profile constrained).
-# Each request costs its bytes over the link plus one round trip; the requests go through the
-# Oblivious HTTP relay, whose encapsulation overhead is taken from those measurements.
-LINK_MBIT = 10.0
-LINK_RTT_S = 0.100
 DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
 # The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=... E2E=1); any other is a phone's.
+# The paper's end-to-end numbers are the phone's alone.
 E2E_LAPTOP = "laptop-chrome"
-# The requests of a presence check whose bytes scale with the tree, by their e2e path.
+# The requests of a presence check, by their e2e path: what the relay adds to them is the network table's Oblivious HTTP row.
 E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
 
 # (csv column, row label in latency.tex).  Latencies are milliseconds.
@@ -426,20 +421,6 @@ def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]
     print(f"Wrote {shown(path)}")
 
 
-def ohttp_overhead(e2e_results: Path, profile: str = "constrained") -> float:
-    """Relative byte overhead of the Oblivious HTTP relay on the PIR and proof requests,
-    from the end-to-end runs through the relay and direct (0 if they are missing)."""
-    sums = {}
-    for transport in ("relay", "direct"):
-        path = e2e_results / E2E_LAPTOP / f"h20-{profile}-{transport}.json"
-        if not path.is_file():
-            print(f"  no {shown(path)}; the latency figure's link model assumes no relay overhead")
-            return 0.0
-        requests = json.loads(path.read_text(encoding="utf-8"))["summary"]["requests"]
-        sums[transport] = sum(requests[r]["bytesUp"] + requests[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in requests)
-    return sums["relay"] / sums["direct"] - 1
-
-
 def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrained", transport: str = "relay") -> dict[int, dict[str, float]]:
     """Measured segments (seconds) per height from the end-to-end series with the split proof
     (scripts/e2e_to_csv.py), for the latency figure on the link. Per height, the first of
@@ -467,43 +448,16 @@ def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrai
     return out
 
 
-def transfer_s(megabytes: float, link_mbit: float, rtt_s: float, overhead: float) -> float:
-    """One request on the constrained link: its bytes (up and down) plus a round trip."""
-    return megabytes * (1 + overhead) * 8 / link_mbit + rtt_s
-
-
 def build_latency(
     benchmarks: Path,
     out_dir: Path,
     runs: dict[int, dict],
     fallback: str,
     verify_ms: dict[int, float],
-    proof_kb: Optional[dict[int, float]] = None,
-    link_mbit: Optional[float] = None,
-    rtt_s: float = LINK_RTT_S,
-    overhead: float = 0.0,
-    measured: Optional[dict[int, dict[str, float]]] = None,
-    link_name: str = "system-latency-link-server.csv",
 ) -> None:
-    """Per-stage authentication latency, in seconds.
-
-    ``runs`` holds the plot client's measurements, keyed by tree height, and
-    ``verify_ms`` overrides the server table's verification row where measured.
-    Without ``link_mbit`` this is the computation alone (``system-latency.csv``).
-    With it, every request adds its transfer over that link (``transfer_s``), from
-    the message sizes in network.tex (the proof's from ``proof_kb`` when given),
-    written to ``link_name``. ``measured`` (height -> segments in seconds, from the end-to-end
-    deployment, ``e2e_segments``) replaces the model at the heights it has: the column
-    ``source`` says which each row is (the paper's data passes none).
-    """
-    net_path = benchmarks / "network.tex"
-    net_rows = parse_table(net_path)
-    sizes = {column: list(require(net_rows, label, net_path)) for column, label in NETWORK_ROWS}
-    if proof_kb:
-        for index, height in enumerate(HEIGHTS):
-            if height in proof_kb:
-                sizes["zk_proof"][index] = proof_kb[height] / 1000
-
+    """Per-stage authentication latency, computation only, in seconds (system-latency.csv and
+    the latency table). ``runs`` holds the client's proving times, keyed by tree height, and
+    ``verify_ms`` overrides the server table's verification row where measured."""
     path = benchmarks / "latency.tex"
     rows = parse_table(path)
     values = {
@@ -539,37 +493,14 @@ def build_latency(
             stage[column]
             for column in ("treepir_query", "treepir_eval", "treepir_extract")
         )
-        size = {column: sizes[column][index] for column, _ in NETWORK_ROWS}
-        net = {} if link_mbit is None else {
-            "upload": transfer_s(size["pubparams"], link_mbit, rtt_s, overhead),
-            "net_kpir": transfer_s(size["kpir_query"] + size["kpir_response"], link_mbit, rtt_s, overhead),
-            "net_treepir": transfer_s(size["treepir_query"] + size["treepir_response"], link_mbit, rtt_s, overhead),
-            "net_proof": transfer_s(size["zk_proof"], link_mbit, rtt_s, overhead),
-        }
-        if net:
-            # Each PIR request split into its two directions for the figure: the query goes out
-            # before the server computes, the response comes back after; half a round trip each.
-            for request, query, response in (("kpir", "kpir_query", "kpir_response"), ("treepir", "treepir_query", "treepir_response")):
-                net[f"net_{request}_query"] = transfer_s(size[query], link_mbit, rtt_s / 2, overhead)
-                net[f"net_{request}_response"] = transfer_s(size[response], link_mbit, rtt_s / 2, overhead)
-        compute_total = total = None
+        total = None
         if kpir is not None and treepir is not None and stage["sig_proof"] is not None:
             # The client proves the signature statement while the server answers the
             # Merkle-path queries, so the two overlap on the critical path.
-            compute_total = optional_sum(
+            total = optional_sum(
                 (stage["pubparams"], kpir, max(treepir, stage["sig_proof"]), stage["acc_proof"], stage["verify"])
             )
-            total = compute_total if not net else optional_sum(
-                (
-                    stage["pubparams"],
-                    net["upload"],
-                    kpir + net["net_kpir"],
-                    max(treepir + net["net_treepir"], stage["sig_proof"]),
-                    stage["acc_proof"],
-                    net["net_proof"],
-                    stage["verify"],
-                )
-            )
+
         record: dict[str, object] = {
             "h": height,
             "label": tick_label(height),
@@ -578,40 +509,15 @@ def build_latency(
             **{column: fmt(value) for column, value in stage.items()},
             "kpir": fmt(kpir),
             "treepir": fmt(treepir),
-            **{column: fmt(value) for column, value in net.items()},
-            **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
-            **({"total_sd": 0, "source": "model", "measured": 0, "missing": 0} if net else {}),
         }
-        if net and measured and height in measured:
-            m = measured[height]
-            record.update({column: fmt(m[column]) for column in (
-                "pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_response", "net_treepir_query", "treepir",
-                "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify")})
-            record.update({
-                "prover": "e2e",
-                "net_kpir": fmt(m["net_kpir_query"] + m["net_kpir_response"]),
-                "net_treepir": fmt(m["net_treepir_query"] + m["net_treepir_response"]),
-                "compute_total": fmt(m["pubparams"] + m["kpir"] + max(m["treepir"], m["sig_proof"]) + m["acc_proof"] + m["verify"]),
-                "total": fmt(m["total"]),
-                "total_sd": fmt(m["total_sd"]),
-                "source": f"measured:{m['device']}",
-                "measured": 1,
-            })
         records.append(record)
 
     fieldnames = ["h", "label", "credentials", "prover"] + [column for column, _ in LATENCY_ROWS] + ["kpir", "treepir"]
-    if link_mbit is None:
-        write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
-        write_latency_table(out_dir, values, records)
-    else:
-        fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
-                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured",
-                       "missing"]
-        write_csv(out_dir / link_name, fieldnames, records)
+    write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
+    write_latency_table(out_dir, values, records)
 
 
-# The segments of a measured end-to-end series, in the order the link figure stacks them.
 # (row label of the latency breakdown table, csv column of system-latency.csv).
 LATENCY_TABLE_ROWS = (
     ("Public Params (ms)", "pubparams"),
@@ -688,63 +594,19 @@ def ohttp_overhead_bytes(e2e_results: Path, profile: str = "constrained") -> Opt
 
 
 def relay_pair_requests(e2e_results: Path, profile: str = "constrained") -> Optional[dict[str, dict]]:
-    """{"relay": requests, "direct": requests} of one device and height measured both ways on this
-    link: the largest such height on a phone (the paper's: 2^28), else on the laptop. None if
-    there is no such pair."""
+    """{"relay": requests, "direct": requests} of one phone and height measured both ways on this
+    link: the largest such height (the paper's: 2^28). None if there is no such pair."""
     pairs = {}
     for path in sorted(e2e_results.glob(f"*/h*-{profile}-relay.json")) if e2e_results.is_dir() else []:
         direct = path.with_name(path.name.replace("-relay.json", "-direct.json"))
         if direct.is_file():
             device, height = path.parent.name, int(path.name[1:].split("-")[0])
-            pairs[(device != E2E_LAPTOP, height)] = (path, direct)
+            if device != E2E_LAPTOP:
+                pairs[height] = (path, direct)
     if not pairs:
         return None
     relay, direct = pairs[max(pairs)]
     return {t: json.loads(f.read_text(encoding="utf-8"))["summary"]["requests"] for t, f in (("relay", relay), ("direct", direct))}
-
-
-# A message of the network table on the wire: (CSV column, end-to-end request, direction).
-E2E_MESSAGES = (
-    ("pubparams", "/v1/pir/params", "bytesUp"),
-    ("kpir_query", "/v1/pir/lookup", "bytesUp"),
-    ("kpir_response", "/v1/pir/lookup", "bytesDown"),
-    ("treepir_query", "/v1/pir/path", "bytesUp"),
-    ("treepir_response", "/v1/pir/path", "bytesDown"),
-    ("zk_proof", "/widget/:id/verify/proof", "bytesUp"),
-)
-
-
-def e2e_message_bytes(e2e_results: Path, devices: list[str], profile: str = "constrained") -> dict[int, dict[str, float]]:
-    """{height: {column: megabytes}}: the messages of one authentication as the end-to-end series
-    sent them (median bytes per request). Per height the first of ``devices`` with a series
-    through the relay; what the relay's encapsulation adds to each message (a relayed series
-    minus the direct one of the same device and height, ``relay_pair_requests``; a constant per
-    request) is taken off, since the table has a row for it. The proof's row is the proof submission: the request carrying both proofs (the
-    WebAuthn assertion is a private input of the proof and is not sent). Heights without a series
-    are absent."""
-    import sys
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    import e2e_to_csv as e
-
-    if not e2e_results.is_dir():
-        return {}
-    series = [s for s in e.load(e2e_results) if s["profile"] == profile]
-    pair = relay_pair_requests(e2e_results, profile) or {}
-    def relay_adds(request: str, direction: str) -> float:
-        if "relay" not in pair or "direct" not in pair:
-            return 0.0
-        return pair["relay"].get(request, {}).get(direction, 0) - pair["direct"].get(request, {}).get(direction, 0)
-    rank = {d: i for i, d in enumerate(devices)}
-    out: dict[int, dict[str, float]] = {}
-    for s in sorted(series, key=lambda s: rank.get(s["device"], len(rank))):
-        if s["device"] not in rank or s["transport"] != "relay" or s["height"] in out:
-            continue
-        requests = s["data"]["summary"]["requests"]
-        if all(request in requests for _, request, _ in E2E_MESSAGES):
-            out[s["height"]] = {column: (requests[request][direction] - relay_adds(request, direction)) / 1e6
-                                for column, request, direction in E2E_MESSAGES}
-    return out
 
 
 # The network table (table-network.tex): (row label, CSV column, unit), in the paper's order.
@@ -764,17 +626,15 @@ def kb_value(kilobytes: float) -> str:
 
 
 def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None,
-                  ohttp_bytes: Optional[float] = None, wire: Optional[dict[int, dict[str, float]]] = None) -> None:
+                  ohttp_bytes: Optional[float] = None) -> None:
     """Per-message communication cost of one authentication, in megabytes, and the network table.
 
     ``proof_kb`` ({height: KB}) replaces the proof size of the server table, which is the
     Noir proof's, when the paper reports another proof system (Vega). ``ohttp_bytes``, what the
     Oblivious HTTP relay adds to these messages (``ohttp_overhead_bytes``, the same at every
-    height), becomes a row of the table, counted in its total; without an end-to-end run the row
-    is left out. ``wire`` (``e2e_message_bytes``) replaces a height's messages by what the
-    end-to-end series sent, so that the table is what crosses the network; a height without a
-    series keeps the benchmark's PIR messages (the same code produces them) and gets the proof
-    submission's size, which does not depend on the height, from the heights that have one.
+    height, measured on the phone), is a row of its own, not counted in the total, which is the
+    server benchmark's messages; without the phone's direct and relayed series the row shows
+    a dash.
     """
     path = benchmarks / "network.tex"
     rows = parse_table(path)
@@ -783,15 +643,6 @@ def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, 
         for index, height in enumerate(HEIGHTS):
             if height in proof_kb:
                 values["zk_proof"][index] = proof_kb[height] / 1000
-    if wire:
-        submission = max(w["zk_proof"] for w in wire.values())
-        for index, height in enumerate(HEIGHTS):
-            if height in wire:
-                for column, megabytes in wire[height].items():
-                    if column in values:
-                        values[column][index] = megabytes
-            elif "zk_proof" in values:
-                values["zk_proof"][index] = submission
 
     records = []
     for index, height in enumerate(HEIGHTS):
@@ -818,14 +669,11 @@ def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, 
         scale, show = (1, sigfig) if unit == "MB" else (1000, kb_value)
         cells = " & ".join(show(values[column][index] * scale) for index in range(len(HEIGHTS)))
         lines.append(rf"{label} ({unit}) & {cells} \\")
-    relay_mb = 0.0
-    if ohttp_bytes is not None:
-        relay_mb = ohttp_bytes / 1e6
-        cells = " & ".join(kb_value(ohttp_bytes / 1000) for _ in HEIGHTS)
-        lines.append(rf"Oblivious HTTP (KB) & {cells} \\")
+    cells = " & ".join("--" if ohttp_bytes is None else kb_value(ohttp_bytes / 1000) for _ in HEIGHTS)
+    lines.append(rf"Oblivious HTTP (KB) & {cells} \\")
     lines += [r"\hline", r"\hline"]
     totals = [optional_sum(values[column][index] for column, _ in NETWORK_ROWS) for index in range(len(HEIGHTS))]
-    lines.append("Total (MB) & " + " & ".join(sigfig(None if t is None else t + relay_mb) for t in totals))
+    lines.append("Total (MB) & " + " & ".join(sigfig(t) for t in totals))
     body = out_dir / "network-table.tex"
     body.write_text(
         "% GENERATED by plots/gen_plot_data.py -- do not edit, run `make data`.\n"
@@ -1127,12 +975,6 @@ def main() -> None:
              "(default: laptop-chrome-vega, else m5-vega, else any Vega run; without -vega with --prover noir)",
     )
     parser.add_argument(
-        "--link-device",
-        default=None,
-        help="which client's proving times the latency figure on the constrained link uses "
-             "(default: iphone-vega, else iphone17pro-safari-vega, else the --plot-device; without -vega with --prover noir)",
-    )
-    parser.add_argument(
         "--verify-from",
         choices=("device", "server"),
         default="device",
@@ -1183,10 +1025,8 @@ def main() -> None:
         "--e2e-results",
         type=Path,
         default=DEFAULT_E2E_RESULTS,
-        help="end-to-end results, for the relay's byte overhead in the latency figure's link model",
+        help="end-to-end results: the phone's latency figure on the link, and the relay's bytes in the network table",
     )
-    parser.add_argument("--link-mbit", type=float, default=LINK_MBIT, help="latency figure link bandwidth (default: %(default)s)")
-    parser.add_argument("--link-rtt-ms", type=float, default=LINK_RTT_S * 1000, help="latency figure round trip (default: %(default)s)")
     parser.add_argument(
         "--out",
         type=Path,
@@ -1228,8 +1068,6 @@ def main() -> None:
 
     if args.plot_device is None:
         args.plot_device = pick([f"laptop-chrome{suffix}", f"m5{suffix}"])
-    if args.link_device is None:
-        args.link_device = pick([f"iphone{suffix}", f"iphone17pro-safari{suffix}", args.plot_device or ""])
     if args.zk_table is None:
         args.zk_table = args.prover
     vega_native = load_vega_native(args.vega_native.expanduser())
@@ -1251,7 +1089,6 @@ def main() -> None:
         return runs
 
     runs = device_runs(args.plot_device, "--plot-device", "latency figure (computation)")
-    link_runs = device_runs(args.link_device, "--link-device", "latency figure (constrained link)")
 
     # The committed server benchmark measured verification with
     # UltraHonkBackend.verifyProof(), which re-derives the verification key from
@@ -1289,15 +1126,7 @@ def main() -> None:
     native_need = (native_ok, "native Vega run (make laptop)")
     if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
         build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    # The latency figure on the link, once per place the numbers come from, never mixed: measured
-    # end to end on a phone (the paper's), and composed from the server's PIR tables, the client's
-    # proving times and the native verifier with a link model.
-    link_needs = [server_need, (bool(link_runs), "device proving run (make laptop)"), native_need]
-    if not skip("system-latency-link-server.csv", link_needs):
-        overhead = ohttp_overhead(args.e2e_results.expanduser())
-        print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
-        build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
-                      args.link_mbit, args.link_rtt_ms / 1000, overhead, None, "system-latency-link-server.csv")
+    # The latency figure on the link: measured end to end on a phone, nothing composed or modelled.
     e2e_results = args.e2e_results.expanduser()
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
@@ -1308,12 +1137,9 @@ def main() -> None:
         build_latency_measured(args.out, series, "system-latency-link-phone.csv")
     if not skip("system-network.csv", [server_need, native_need]):
         ohttp_bytes = ohttp_overhead_bytes(args.e2e_results.expanduser())
-        print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None
-                                     else "no direct and relayed end-to-end series (make phone), so no Oblivious HTTP row"))
-        wire = e2e_message_bytes(args.e2e_results.expanduser(), phones + [E2E_LAPTOP])
-        print("  network table: " + ("messages as sent end to end at " + ", ".join(f"2^{h}" for h in sorted(wire)) + "; the benchmark's at the other heights"
-                                     if wire else "no end-to-end series, so the benchmark's message sizes"))
-        build_network(benchmarks, args.out, proof_kb, ohttp_bytes, wire)
+        print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication (phone)" if ohttp_bytes is not None
+                                     else "no direct and relayed series on a phone (make phone): the Oblivious HTTP row shows a dash"))
+        build_network(benchmarks, args.out, proof_kb, ohttp_bytes)
     if args.zk_table == "vega":
         if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
             build_zk_table_vega(args.out, devices, vega_native)

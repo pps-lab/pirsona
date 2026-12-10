@@ -94,43 +94,43 @@
 
 % --- Communication (fig:network-costs)
 \newcommand{\evalNetParamsTwenty}{6.8}  % MB | Spiral client parameters, 2^20 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwenty}{0.96}  % MB | both PIR exchanges and the proofs, 2^20 | system-network.csv: total - pubparams
+\newcommand{\evalNetOnlineTwenty}{0.90}  % MB | both PIR exchanges and the proofs, 2^20 | system-network.csv: total - pubparams
 \newcommand{\evalNetTotalTwenty}{7.7}  % MB | all messages of one authentication, 2^20 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwenty}{85}  % KB | kpir response, 2^20 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwenty}{150}  % KB | treepir response, 2^20 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentyTwo}{7.8}  % MB | Spiral client parameters, 2^22 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyTwo}{1.01}  % MB | both PIR exchanges and the proofs, 2^22 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyTwo}{8.8}  % MB | all messages of one authentication, 2^22 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentyTwo}{0.95}  % MB | both PIR exchanges and the proofs, 2^22 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyTwo}{8.7}  % MB | all messages of one authentication, 2^22 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentyTwo}{85}  % KB | kpir response, 2^22 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyTwo}{170}  % KB | treepir response, 2^22 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentyFour}{7.9}  % MB | Spiral client parameters, 2^24 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyFour}{1.06}  % MB | both PIR exchanges and the proofs, 2^24 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyFour}{9.0}  % MB | all messages of one authentication, 2^24 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentyFour}{0.99}  % MB | both PIR exchanges and the proofs, 2^24 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyFour}{8.9}  % MB | all messages of one authentication, 2^24 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentyFour}{85}  % KB | kpir response, 2^24 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyFour}{180}  % KB | treepir response, 2^24 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentySix}{8.1}  % MB | Spiral client parameters, 2^26 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentySix}{1.58}  % MB | both PIR exchanges and the proofs, 2^26 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentySix}{9.7}  % MB | all messages of one authentication, 2^26 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentySix}{1.52}  % MB | both PIR exchanges and the proofs, 2^26 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentySix}{9.6}  % MB | all messages of one authentication, 2^26 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentySix}{230}  % KB | kpir response, 2^26 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentySix}{530}  % KB | treepir response, 2^26 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentyEight}{8.3}  % MB | Spiral client parameters, 2^28 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyEight}{1.65}  % MB | both PIR exchanges and the proofs, 2^28 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyEight}{10.0}  % MB | all messages of one authentication, 2^28 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentyEight}{1.59}  % MB | both PIR exchanges and the proofs, 2^28 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyEight}{9.9}  % MB | all messages of one authentication, 2^28 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentyEight}{230}  % KB | kpir response, 2^28 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyEight}{570}  % KB | treepir response, 2^28 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsMax}{8.3}  % MB | largest client parameters | system-network.csv: max pubparams
-\newcommand{\evalNetOnlineBound}{1.7}  % MB | PIR exchanges and proofs stay below this | system-network.csv: max (total - pubparams), rounded up
+\newcommand{\evalNetOnlineBound}{1.6}  % MB | PIR exchanges and proofs stay below this | system-network.csv: max (total - pubparams), rounded up
 
 % --- Oblivious HTTP relay against a direct connection, measured end to end (fig:e2e:constrained)
-\newcommand{\evalOhttpSeconds}{0.05}  % s | time the relay adds to one authentication on the 10 Mbit/s, 100 ms link (negative: faster) | e2e-latency.csv: constrained, laptop-chrome at 2^20, relay - direct tapToVerified_ms
-\newcommand{\evalOhttpPercent}{0.5}  % % | the same, relative to direct | as above
-\newcommand{\evalOhttpDirectSeconds}{9.2}  % s | direct, tap to verified on the 10 Mbit/s, 100 ms link | e2e-latency.csv: constrained, laptop-chrome at 2^20, direct
-\newcommand{\evalOhttpRelaySeconds}{9.3}  % s | through the relay, tap to verified on the 10 Mbit/s, 100 ms link | e2e-latency.csv: constrained, laptop-chrome at 2^20, relay
-\newcommand{\evalOhttpKB}{2.0}  % KB | bytes the relay adds to one authentication, all requests | e2e-latency.csv: constrained, laptop-chrome at 2^20, relay - direct bytes_up + bytes_down
-\newcommand{\evalOhttpBytesPercent}{0.03}  % % | the same, relative to direct | as above
-\newcommand{\evalEndToEndRuns}{10}  % runs | runs per end-to-end series (medians are reported) | e2e-latency.csv: constrained, laptop-chrome at 2^20: runs
-\newcommand{\evalOhttpUnshapedSeconds}{0.07}  % s | time the relay adds to one authentication without link shaping (negative: faster) | e2e-latency.csv: unshaped, laptop-chrome at 2^20, relay - direct tapToVerified_ms
-\newcommand{\evalOhttpUnshapedPercent}{3.2}  % % | the same, relative to direct | as above
+\newcommand{\evalOhttpSeconds}{\evalmissing}  % s | time the relay adds to one authentication on the 10 Mbit/s, 100 ms link (negative: faster) | e2e-latency.csv: constrained, relay - direct tapToVerified_ms
+\newcommand{\evalOhttpPercent}{\evalmissing}  % % | the same, relative to direct | as above
+\newcommand{\evalOhttpDirectSeconds}{\evalmissing}  % s | direct, tap to verified on the 10 Mbit/s, 100 ms link | e2e-latency.csv: constrained, direct
+\newcommand{\evalOhttpRelaySeconds}{\evalmissing}  % s | through the relay, tap to verified on the 10 Mbit/s, 100 ms link | e2e-latency.csv: constrained, relay
+\newcommand{\evalOhttpKB}{\evalmissing}  % KB | bytes the relay adds to one authentication, all requests | e2e-latency.csv: constrained, relay - direct bytes_up + bytes_down
+\newcommand{\evalOhttpBytesPercent}{\evalmissing}  % % | the same, relative to direct | as above
+\newcommand{\evalEndToEndRuns}{\evalmissing}  % runs | runs per end-to-end series (medians are reported) | e2e-latency.csv: constrained: runs
+\newcommand{\evalOhttpUnshapedSeconds}{\evalmissing}  % s | time the relay adds to one authentication without link shaping (negative: faster) | e2e-latency.csv: unshaped, relay - direct tapToVerified_ms
+\newcommand{\evalOhttpUnshapedPercent}{\evalmissing}  % % | the same, relative to direct | as above
 
 % --- Database maintenance (fig:db-maintenence-benchmarks)
 \newcommand{\evalInsertMsTwenty}{2.0}  % ms | insert one credential, 2^20 | database-maintenance.csv: insertion_ms
