@@ -6,8 +6,14 @@
 % a * and an error bar of one standard deviation over its runs (column total_sd); the others are
 % composed from the component benchmarks. A height with missing = 1 (no data: a checkout with
 % end-to-end series but no server run) keeps its tick and gets no bar.
+%
+% figure-system-latency-link-{server,laptop,phone}.tex are this figure from one source each: they
+% set \linklatencydata, \linklatencycaption and \linklatencylabel and input this file.
+\providecommand{\linklatencydata}{plots/data/system-latency-link.csv}
+\providecommand{\linklatencycaption}{End-to-end latency of a single \oursystem authentication on a constrained link through an Oblivious HTTP relay, measured on a phone. The signature proof runs in parallel with the Merkle-path PIR. Detailed times for cryptographic operations are provided in \Cref{apx:latency-breakdown}.}
+\providecommand{\linklatencylabel}{fig:system:latency:link}
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
-  {plots/data/system-latency-link.csv}\systemlatencylink
+  {\linklatencydata}\systemlatencylink
 \evalensurecol{total_sd}{\systemlatencylink}
 \evalensurecol{missing}{\systemlatencylink}
 
@@ -191,6 +197,6 @@
       ($(linklatencybreak)+(0.5pt,-1.7pt)$) --
       ($(linklatencybreak)+(3.5pt,1.7pt)$);
   \end{tikzpicture}
-  \caption{\evalnewcaption{End-to-end latency of a single \oursystem authentication on a constrained link through an Oblivious HTTP relay, measured on a phone. The signature proof runs in parallel with the Merkle-path PIR. Detailed times for cryptographic operations are provided in \Cref{apx:latency-breakdown}.}}
-  \label{fig:system:latency:link}
+  \caption{\evalnewcaption{\linklatencycaption}}
+  \label{\linklatencylabel}
 \end{figure}

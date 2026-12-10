@@ -1,0 +1,6 @@
+h,label,credentials,prover,pubparams,upload,net_kpir_query,kpir,net_kpir_response,net_treepir_query,treepir,net_treepir_response,sig_proof,acc_proof,net_proof,verify,net_kpir,net_treepir,compute_total,total,total_sd,source,measured,missing
+20,$2^{20}$,1048576,e2e,0.88085,5.573,0.210394,0.3688,0.127306,0.329738,0.6903,0.182462,0.6581,0.153,0.2803,0.3654,0.3377,0.5122,2.45835,9.1881,0.0576712,measured:laptop-chrome,1,0
+22,$2^{22}$,4194304,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,1
+24,$2^{24}$,16777216,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,1
+26,$2^{26}$,67108864,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,1
+28,$2^{28}$,268435456,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,1
