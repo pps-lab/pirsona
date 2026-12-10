@@ -69,6 +69,30 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', 'loopback');
 // Oblivious HTTP gateway (ohttp.js): off unless configured. Before the parsers, so it reads raw bytes.
 app.use(require('./ohttp').router({ port: process.env.PORT || 3000 }));
 
+// The PIR service's public routes under this server's own origin (PIR_PROXY=1, with PIR_URL this
+// server's address), as a deployment's reverse proxy would route them. A browser that calls the PIR
+// service on another origin sends a CORS preflight before each of its three requests (binary
+// uploads are not "simple" requests) and opens a second connection: a round trip each, which on a
+// slow link made the direct path slower than the relay's single origin. Bodies are streamed, not
+// buffered; the internal API (/internal/...) is not forwarded.
+if (process.env.PIR_PROXY === '1' && process.env.PIR_INTERNAL_URL) {
+  const http = require('http');
+  const pirService = new URL(process.env.PIR_INTERNAL_URL);
+  const agent = new http.Agent({ keepAlive: true });
+  app.use('/v1/pir', (req, res, next) => {
+    if (!/^\/(info|params|lookup|path)$/.test(req.path)) return next();
+    const upstream = http.request({
+      host: pirService.hostname, port: pirService.port, path: `/v1/pir${req.url}`, method: req.method, agent,
+      headers: { ...req.headers, host: pirService.host },
+    }, (answer) => {
+      res.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(res);
+    });
+    upstream.on('error', () => (res.headersSent ? res.destroy() : res.status(502).json({ error: 'PIR service unreachable' })));
+    req.pipe(upstream);
+  });
+}
+
 // Cross-origin isolation, so the prover can use the multithreaded build (SharedArrayBuffer), as the
 // paper's phone measurements do. Every response of this server is same-site, so require-corp holds;
 // the PIR service and the relay are fetched with CORS, which isolation allows. CROSS_ORIGIN_ISOLATION=0
@@ -717,7 +741,7 @@ app.get('/widget', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Pirsona server running on port ${PORT}`);
   // Start deriving the Vega verifier key in its worker so the first proof doesn't wait for it.
   getVegaWorker();
@@ -731,3 +755,9 @@ app.listen(PORT, () => {
     },
   });
 });
+// Node closes an idle connection after 5 s by default; a presence check has longer gaps than that
+// between two requests to this server (the PIR rounds, proving), and every reconnect costs the
+// client a handshake. Keep connections as long as a reverse proxy or load balancer would.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+

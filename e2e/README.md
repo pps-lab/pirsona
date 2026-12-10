@@ -48,7 +48,9 @@ npm run build        # Vega and PIR wasm, the PIR server, the widget (about 5 mi
 node scripts/bench.js --runs 10
 ```
 
-This starts the PIR service, the app server and the relay on local ports (3400, 8480, 3401), opens the benchmark
+This starts the PIR service, the app server and the relay on local ports (3400, 8480, 3401; the
+browser reaches the PIR service under the app's own address, see
+[Where the browser finds the PIR service](#where-the-browser-finds-the-pir-service)), opens the benchmark
 page in headless Chrome, runs 10 presence checks and writes `results/laptop-chrome/h20-unshaped-direct.json`: a
 summary (median per stage) followed by every run with its stages, requests and downloads.
 
@@ -107,7 +109,9 @@ Safari on a phone needs HTTPS for WebCrypto and passkeys. On a machine the phone
 node scripts/suite.js --external --device iphone17pro-safari --public-host 203-0-113-7.sslip.io
 ```
 
-(`make phone HOST=203-0-113-7.sslip.io` from the repository root runs the same.) The suite starts
+(`make phone HOST=203-0-113-7.sslip.io` from the repository root runs the same; from your own
+checkout, `make phone REMOTE=ubuntu@<address>` sets the server up over SSH, starts this there,
+prints the address for the phone and fetches the results back, `../scripts/remote_phone.sh`.) The suite starts
 Caddy itself, which gets the certificates from Let's Encrypt; with `--no-caddy` you run
 `caddy run --config Caddyfile.local` in a second terminal instead. The repository's
 [README](../README.md#3-phone) has the whole procedure on a fresh server. Then open
@@ -214,6 +218,7 @@ results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
 | `e2e-requests.csv` | One row per series and request: median time, server time and bytes |
 | `e2e-constrained.csv` | The constrained link (10 Mbit/s, 100 ms) for one device and height, direct and relayed, as computation and data transfer (seconds): the data of `scripts/plots/figure-e2e-constrained.tex` |
 | `e2e-numbers.tex` | One LaTeX macro per reported number (`\eeUnshapedRelayTotal`, …), for the text; the unshaped runs are reported this way and have no figure |
+| `eval-numbers.tex` | The numbers the paper's text uses (`scripts/numbers_to_tex.py`, from the files above and the other plot data): the latency on the link from the phone's series, what the relay adds in bytes and time (`\evalOhttp…`), the cost per request; see `scripts/plots/README.md` |
 
 **User interaction.** The benchmark's software passkey answers at once, so a measured run does
 everything after the tap: it generates the Spiral parameters, uploads them, runs the two PIR
@@ -244,11 +249,14 @@ Direct and relayed computation now agree (2^20, 10 Mbit/s and 100 ms, laptop: 1.
 tab, so connections and the CORS preflight cache carried over between runs, and on the direct path
 the widget's API calls took the open HTTP/1.1 connections at the tap, so the PIR code chunk waited
 for a new connection (one more round trip) and the PIR wasm then shared the downlink with the
-prover's. With a new browser context per run that is the same on both paths. What remains is real
-for a first visit and counts as data transfer: the direct path is about 0.5 s slower because every
-PIR endpoint on the PIR service's origin needs its own CORS preflight (one round trip each for the
-parameters and both rounds; the relay has a single URL, preflighted with `/config` before the
-tap), and the proof submission opens a new connection after the upload.
+prover's. With a new browser context per run that is the same on both paths. What then remained,
+the direct path about 0.5 s slower than the relay, was the PIR service's own origin: a CORS
+preflight before each of its three requests, a second connection, and a reconnect for the proof
+after the app server had closed its idle connection. The browser now reaches the PIR service
+under the app's origin and the connection stays open (see
+[Where the browser finds the PIR service](#where-the-browser-finds-the-pir-service)), and the two
+paths agree: 9.22 s direct against 9.27 s through the relay at 2^20 on the constrained link
+(2.19 against 2.26 s unshaped), the relay adding 0.05 s and 2.0 KB.
 
 ### The proofs alone
 
@@ -379,6 +387,21 @@ random field element as the leaf hash and a matching keyword entry. `run-local.j
 unless `--no-fill` is given. Registered credentials keep their leaves and are found as usual;
 paths verify against the filled tree's root (`root` in `/v1/pir/info`), which the app server
 accepts next to its own.
+
+### Where the browser finds the PIR service
+
+The widget gets the PIR service's address from the app server (`PIR_URL`, in `/widget/:id/config`).
+The local deployment (`scripts/run-local.js`, so `bench.js` and `suite.js` too) sets it to the
+app's own address and `PIR_PROXY=1`: the app server then forwards `GET /v1/pir/info` and
+`POST /v1/pir/params|lookup|path` to the service (`PIR_INTERNAL_URL`), streaming the bodies, as a
+deployment's reverse proxy would route that path. A browser that calls the service on an origin
+of its own instead (`PIR_URL=https://pir.example.org`, no `PIR_PROXY`; the service answers with
+CORS headers) sends a CORS preflight before each of the three requests, because binary uploads
+are not "simple" requests, and opens a second connection: a round trip each, about 0.4 s on the
+100 ms link of the figures. The app server also keeps idle connections for 65 s (Node's default
+is 5 s, shorter than the PIR rounds), so the proof is submitted on the connection that is open.
+Requests through the Oblivious HTTP relay never used the service's own origin: the gateway calls
+it at `PIR_INTERNAL_URL`.
 
 ### Running it alone
 

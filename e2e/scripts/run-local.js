@@ -23,7 +23,8 @@
 //
 // --public-host HOST (e.g. 203-0-113-7.sslip.io) is for a phone: the services listen on 127.0.0.1
 // and Caddy (writes Caddyfile.local; run "caddy run --config Caddyfile.local") terminates HTTPS for
-// HOST (app), pir.HOST and relay.HOST, in front of the link if there is one. Safari needs HTTPS for
+// HOST (app), pir.HOST and relay.HOST, in front of the link if there is one (the browser reaches the
+// PIR service under HOST itself, which the app forwards; pir.HOST stays for direct access). Safari needs HTTPS for
 // WebCrypto and passkeys. See README.md, "On a phone".
 //
 // With a link, the three services move to the next hundred (3500, 8580, 3501) and the ports above
@@ -78,7 +79,9 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   const pirToken = crypto.randomBytes(24).toString('hex');
   const relaySecret = crypto.randomBytes(24).toString('hex');
   const localRelay = publicHost ? `https://relay.${publicHost}` : `http://localhost:${pub.relayPort}`;
-  const pirPublic = publicHost ? `https://pir.${publicHost}` : `http://localhost:${pub.pirPort}`;
+  // The PIR service as the browser reaches it: under the app's own origin (the app forwards
+  // /v1/pir/*, PIR_PROXY), so a direct request needs no CORS preflight and no second connection.
+  const pirPublic = publicHost ? `https://${publicHost}` : `http://localhost:${pub.port}`;
   if (publicHost) writeCaddyfile({ publicHost, ...pub, relayUrl, suitePort });
   const heightEnv = { TREE_HEIGHT: String(height) };
   const children = [];
@@ -122,6 +125,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
       PORT: String(port),
       ALLOW_UNATTESTED_REGISTRATION: '1',
       PIR_URL: pirPublic,
+      PIR_PROXY: '1',
       PIR_INTERNAL_URL: `http://127.0.0.1:${pirPort}`,
       PIR_ADMIN_TOKEN: pirToken,
       OHTTP_SEED: crypto.randomBytes(32).toString('hex'),
