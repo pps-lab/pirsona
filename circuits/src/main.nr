@@ -20,7 +20,6 @@ use webauthn::{verify_webauthn_signature, MAX_CLIENT_DATA_LEN, MAX_AUTH_DATA_LEN
 ///   - auth_data_len: actual length of authenticator_data
 ///   - client_data_json: WebAuthn client data JSON (zero-padded to 256 bytes)
 ///   - client_data_json_len: actual length of client_data_json
-///   - challenge_offset: byte offset where base64url challenge starts in client_data_json
 ///   - commitment_randomness: blinding used by both linked proofs
 fn main(
     // Private inputs
@@ -31,7 +30,6 @@ fn main(
     auth_data_len: u32,
     client_data_json: [u8; MAX_CLIENT_DATA_LEN],
     client_data_json_len: u32,
-    challenge_offset: u32,
     commitment_randomness: Field,
     // Public inputs
     challenge: pub [u8; 32],
@@ -45,7 +43,8 @@ fn main(
     );
     assert(computed_commitment == pub_key_commitment, "Public key does not match commitment");
 
-    // 2. Verify the WebAuthn signature (challenge binding + ECDSA verification)
+    // 2. Verify the WebAuthn signature (clientDataJSON prefix and challenge at its fixed
+    //    position + ECDSA verification)
     verify_webauthn_signature(
         pub_key_x,
         pub_key_y,
@@ -54,7 +53,6 @@ fn main(
         auth_data_len,
         client_data_json,
         client_data_json_len,
-        challenge_offset,
         challenge,
     );
 }

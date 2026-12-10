@@ -52,8 +52,9 @@ const clientDataJSON = JSON.stringify({
 });
 const clientDataBytes = Buffer.from(clientDataJSON, 'utf-8');
 
-// Find the challenge offset in clientDataJSON
+// The circuit requires the challenge right after {"type":"webauthn.get","challenge":" (byte 36)
 const challengeOffset = clientDataJSON.indexOf(challengeB64);
+if (challengeOffset !== 36) throw new Error('challenge must start at byte 36');
 
 // Construct authenticatorData (minimal: rpIdHash(32) + flags(1) + counter(4) = 37 bytes)
 const rpIdHash = crypto.createHash('sha256').update('verena.id').digest();
@@ -124,7 +125,6 @@ console.log(`auth_data_len = ${authenticatorData.length}`);
 // Pad client_data_json to 256 bytes
 console.log(`client_data_json = ${toNoirArray(clientDataBytes, 256)}`);
 console.log(`client_data_json_len = ${clientDataBytes.length}`);
-console.log(`challenge_offset = ${challengeOffset}`);
 
 console.log(`\n# Public inputs`);
 console.log(`challenge = ${toNoirHexArray(challenge)}`);

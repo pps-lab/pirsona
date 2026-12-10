@@ -30,7 +30,7 @@ const clientDataJSON = JSON.stringify({
   crossOrigin: false,
 });
 const clientDataBytes = Buffer.from(clientDataJSON, 'utf-8');
-const challengeOffset = clientDataJSON.indexOf(challengeB64);
+if (clientDataJSON.indexOf(challengeB64) !== 36) throw new Error('challenge must start at byte 36');
 
 const rpIdHash = crypto.createHash('sha256').update('verena.id').digest();
 const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([0x05]), Buffer.alloc(4)]);
@@ -93,7 +93,6 @@ const inputs = {
   auth_data_len: authenticatorData.length,
   client_data_json: padArray(clientDataBytes, 256),
   client_data_json_len: clientDataBytes.length,
-  challenge_offset: challengeOffset,
   challenge: Array.from(challenge),
   pub_key_commitment: commitmentHex,
 };
