@@ -3,8 +3,8 @@
 #
 #   scripts/remote_phone.sh ubuntu@203.0.113.7 [suite.js options]     # or: make phone REMOTE=...
 #
-# Over SSH it checks that the machine runs Ubuntu, clones this repository there (over HTTPS, at
-# the commit checked out here, which must be pushed), installs the tools (scripts/setup-ubuntu.sh),
+# Over SSH it checks that the machine runs Ubuntu, copies this repository there (the commit
+# checked out here, sent over SSH; it need not be pushed), installs the tools (scripts/setup-ubuntu.sh),
 # builds e2e/ and starts the phone suite (e2e/scripts/suite.js --external) in tmux on it, so it
 # survives a dropped connection. It prints the address to open on the phone and follows the suite's
 # log; when the last series has ended it fetches the results into this checkout and builds
@@ -124,23 +124,21 @@ if [ -z "$public_host" ]; then
 fi
 echo "public name: $public_host (ports 80 and 443 must be open to the internet)"
 
-# The server runs the commit checked out here, so it has to be on GitHub.
+# The server runs the commit checked out here. It goes there over SSH as a git bundle, so the
+# commit need not be pushed and the server needs no access to the repository; the vega submodule
+# is fetched from its public repository.
 commit=$(git rev-parse HEAD)
-url=$(git remote get-url origin)
-case "$url" in git@github.com:*) url="https://github.com/${url#git@github.com:}" ;; esac
-git fetch -q origin
-if [ -z "$(git branch -r --contains "$commit")" ]; then
-  echo "commit $(git rev-parse --short HEAD) is not on origin: push it first (the server clones it from $url)" >&2
-  exit 1
-fi
 git diff --quiet HEAD || echo "note: uncommitted changes here are not part of the run on $host"
 
 say "setting up $host at $(git rev-parse --short HEAD)"
+git bundle create -q "$ROOT/.git/pirsona-commit.bundle" HEAD
+remote "cat > .pirsona-commit.bundle" < "$ROOT/.git/pirsona-commit.bundle"
+rm -f "$ROOT/.git/pirsona-commit.bundle"
 # -t: setup-ubuntu.sh uses sudo, which may ask for a password.
 "${ssh_cmd[@]}" -t "$host" "set -e
   command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
-  [ -d $dir/.git ] || git clone --recursive $url $dir
-  cd $dir && git fetch -q origin && git checkout -q --detach $commit && git submodule update --init --recursive
+  [ -d $dir/.git ] || git init -q $dir
+  cd $dir && git fetch -q \$HOME/.pirsona-commit.bundle HEAD && git checkout -q --detach $commit && git submodule update --init --recursive
   scripts/setup-ubuntu.sh
   . \$HOME/.cargo/env
   mkdir -p results && python3 scripts/machine_info.py --out results/machine-info.json > /dev/null 2>&1 || true
