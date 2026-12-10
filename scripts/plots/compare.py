@@ -8,6 +8,8 @@ Writes scripts/plots/build/compare.pdf: one row per figure, the paper's on the l
 right, marked "same data" when none of the files the figure reads differ. data-paper/ is a copy of
 the plot data as it went into the paper (scripts/export_to_paper.sh refreshes it). data/ holds only
 what your own runs produced, so a figure whose data you have not made yet is marked "not run".
+data-paper/ holds only what the paper's figures were made from: a figure it has no data for (one
+that is not in the paper, or whose runs were not recorded) is marked "no paper data" on the left.
 """
 import re
 import shutil
@@ -60,7 +62,7 @@ def build(variant, data_dir, preamble, names, work):
     for n, name in enumerate(names):
         missing = [f for f in data_files(name) if not (data_dir / f).is_file()]
         if missing:
-            built[name] = "not run (no " + ", ".join(missing) + ")"
+            built[name] = ("no paper data" if variant == "paper" else "not run") + " (no " + ", ".join(missing) + ")"
             continue
         tex = root / f"{name}.tex"
         tex.write_text(f"{preamble}\\pagestyle{{empty}}\n\\begin{{document}}\n"
@@ -96,7 +98,8 @@ def main():
         for name in names:
             same = all(lines(VARIANTS["paper"] / f) == lines(VARIANTS["yours"] / f) for f in data_files(name))
             yours = built["yours"][name]
-            status = yours.split(" (")[0] if isinstance(yours, str) else "same data" if same else "data differs"
+            paper = built["paper"][name]
+            status = next((b.split(" (")[0] for b in (yours, paper) if isinstance(b, str)), "same data" if same else "data differs")
             cell = lambda v: (f"\\includegraphics[width=\\linewidth,height=0.38\\textheight,keepaspectratio]{{{built[v][name]}}}"
                               if isinstance(built[v][name], Path) else f"\\textit{{\\detokenize{{{built[v][name]}}}}}")
             rows.append(
