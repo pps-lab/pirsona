@@ -7,6 +7,11 @@
 % wasm has arrived) and the parameter upload as measured plus, for the PIR requests and the
 % proof, their bytes over the link and half a round trip each way; "compute" is the rest of tap
 % to verified. Each total carries an error bar of one standard deviation over the runs (total_sd).
+% Without the csv (no phone pair yet: make phone) the figure keeps its place, caption and label,
+% with a note instead of the plot, so the document fills in once the data is there.
+\def\eeconstrainedheight{28}
+\IfFileExists{plots/data/e2e-constrained.csv}{\def\eeconstrainedready{1}}{\let\eeconstrainedready\relax}
+\ifx\eeconstrainedready\relax\else
 \pgfplotstableread[col sep=comma,
   columns/transport/.style={string type},
   columns/label/.style={string type}]%
@@ -17,9 +22,13 @@
 \pgfplotstablegetelem{0}{total}\of\eeconstrained\let\eeconstrainedmax\pgfplotsretval
 \pgfplotstablegetelem{1}{total}\of\eeconstrained
 \pgfmathsetmacro\eeconstrainedxmax{2*ceil(max(\eeconstrainedmax,\pgfplotsretval)/2 + 0.25)}
+\fi
 
 \begin{figure}[t]
   \centering
+  \ifx\eeconstrainedready\relax
+  \fbox{\parbox[c][2.4cm][c]{0.8\linewidth}{\centering\textcolor{red}{No data yet: the phone's direct and relayed series at $2^{28}$ (\texttt{make phone}).}}}
+  \else
   \begin{tikzpicture}
     \begin{axis}[
       evalplot,
@@ -60,6 +69,7 @@
       }%
     \end{axis}
   \end{tikzpicture}
+  \fi
   \caption{\evalnewcaption{End-to-end latency of a presence check in the deployed system for $2^{\eeconstrainedheight}$ credentials on a phone over a constrained link, sending requests directly and through an Oblivious HTTP relay.}}
   \label{fig:e2e:constrained}
 \end{figure}
