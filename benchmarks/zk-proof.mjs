@@ -177,6 +177,7 @@ async function createInputs(barretenberg, merklePathLength) {
     crossOrigin: false,
   }));
   const challengeOffset = clientData.toString().indexOf(encodedChallenge);
+  if (challengeOffset !== 36) throw new Error('challenge must start at byte 36 of clientDataJSON');
 
   const rpIdHash = crypto.createHash('sha256').update('verena.id').digest();
   const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([0x05]), Buffer.alloc(4)]);
@@ -209,6 +210,8 @@ async function createInputs(barretenberg, merklePathLength) {
     auth_data_len: authenticatorData.length,
     client_data_json: pad(clientData, MAX_CLIENT_DATA_LENGTH),
     client_data_json_len: clientData.length,
+    // Only read by circuit artifacts compiled before the fixed-prefix check (the circuit
+    // now reads the challenge at byte 36); inputsFor drops it for newer artifacts.
     challenge_offset: challengeOffset,
     commitment_randomness: commitmentRandomness.toString(),
     merkle_path: merklePath.map(String),

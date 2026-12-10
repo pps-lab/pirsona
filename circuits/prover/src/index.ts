@@ -87,12 +87,11 @@ export class VerenaProver {
     }
     rawSig = normalizeLowS(rawSig);
 
-    // Find challenge offset in clientDataJSON
+    // The circuit reads the challenge at a fixed position: right after the fixed prefix.
     const clientDataStr = new TextDecoder().decode(data.clientDataJSON);
     const challengeB64 = uint8ArrayToBase64Url(data.challenge);
-    const challengeOffset = clientDataStr.indexOf(challengeB64);
-    if (challengeOffset === -1) {
-      throw new Error('Challenge not found in clientDataJSON');
+    if (!clientDataStr.startsWith(`{"type":"webauthn.get","challenge":"${challengeB64}"`)) {
+      throw new Error('clientDataJSON does not start with {"type":"webauthn.get","challenge":"<challenge>"');
     }
 
     // Prepare circuit inputs
@@ -104,7 +103,6 @@ export class VerenaProver {
       auth_data_len: data.authenticatorData.length,
       client_data_json: padArray(data.clientDataJSON, MAX_CLIENT_DATA_LEN),
       client_data_json_len: data.clientDataJSON.length,
-      challenge_offset: challengeOffset,
       challenge: Array.from(data.challenge),
       pub_key_commitment: pubKeyCommitment,
     };

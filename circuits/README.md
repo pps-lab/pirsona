@@ -39,7 +39,6 @@ Everything else (public key coordinates, signature, authenticator data, clientDa
 | `auth_data_len` | `u32` | Actual length (typically 37) |
 | `client_data_json` | `[u8; 256]` | Zero-padded clientDataJSON |
 | `client_data_json_len` | `u32` | Actual length (typically 106-140) |
-| `challenge_offset` | `u32` | Byte offset of challenge in clientDataJSON (typically 36) |
 | `commitment_randomness` | `Field` | Blinding shared with the accumulator proof |
 
 The protocol uses two circuits. This package proves WebAuthn signature validity;
@@ -49,7 +48,7 @@ the TreePIR round.
 
 ### Circuit logic
 1. **Key commitment** - Splits each P-256 coordinate into 128-bit limbs (avoids BN254 field overflow), computes Poseidon2 hash, asserts it matches the public `pub_key_commitment`.
-2. **Challenge binding** - Base64url-encodes the challenge in-circuit and asserts it appears at `challenge_offset` in `client_data_json`.
+2. **Challenge binding** - Asserts that `client_data_json` begins with the 36-byte literal `{"type":"webauthn.get","challenge":"`, followed by the in-circuit base64url encoding of the challenge at byte 36 and a closing `"`, and that `client_data_json_len` covers all of it (at least 80), so the challenge lies inside the hashed bytes. The position is fixed; there is no prover-supplied offset. No authenticatorData flags and no rpIdHash are checked.
 3. **WebAuthn hash chain** - `msg_hash = SHA-256(authenticator_data || SHA-256(client_data_json))`
 4. **ECDSA P-256 verification** - Verifies the signature over `msg_hash` using `std::ecdsa_secp256r1::verify_signature`.
 
