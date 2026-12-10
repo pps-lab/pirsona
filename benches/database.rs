@@ -180,11 +180,7 @@ pub fn hash_table(c: &mut Criterion) {
     heights.extend(rescaling_heights_large());
 
     for height in heights {
-        let mut old = CuckooTable::new(config(height - 1).cuckoo);
-        old.enable_synthetic(synthetic::DEFAULT_SEED);
-        for leaf in 0..1u32 << (height - 1) {
-            old.insert_synthetic(leaf, None).unwrap();
-        }
+        let old = CuckooTable::build(config(height - 1).cuckoo, [], Some(synthetic::DEFAULT_SEED), 0..1u32 << (height - 1)).unwrap();
         c.bench_function(&format!("hashing_h_{height}_c_{cores}"), |b| {
             b.iter(|| old.rehashed(config(height).cuckoo).unwrap());
         });

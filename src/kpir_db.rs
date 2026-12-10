@@ -31,17 +31,7 @@ impl KeywordPirDatabase {
     synthetic_seed: Option<u64>,
     synthetic_leaves: impl IntoIterator<Item = u32>,
   ) -> Result<Self, PirError> {
-    let mut table = CuckooTable::new(cfg.cuckoo);
-    for s in slots {
-      table.insert(s)?;
-    }
-    if let Some(seed) = synthetic_seed {
-      table.enable_synthetic(seed);
-      for leaf in synthetic_leaves {
-        table.insert_synthetic(leaf, None)?;
-      }
-    }
-    Ok(Self::from_table(cfg, table))
+    Ok(Self::from_table(cfg, CuckooTable::build(cfg.cuckoo, slots, synthetic_seed, synthetic_leaves)?))
   }
 
   /// Packs a cuckoo table into its plaintext and Spiral sub-databases.
