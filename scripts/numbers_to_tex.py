@@ -239,8 +239,8 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
         cost[h] = add(compute_cents, egress_cents)
         n.put(f"RequestsPerDollar{w}", 100 / (compute_cents + egress_cents) if known(compute_cents, egress_cents) else None,
               lambda v: sig(v, 2).split(".")[0] if v >= 10 else sig(v, 2), "requests", f"requests served per US dollar, 2^{h}", "100 / CostTotalCents")
-    n.put("CostCentsTensOfMillionsBound", agg(max, (cost[h] for h in (24, 26))), up(0), "US cents",
-          "a request costs less than this with tens of millions of credentials (2^24, 2^26)", "max CostTotalCents at 2^24 and 2^26, rounded up")
+    n.put("CostCentsTensOfMillionsBound", agg(max, (cost[h] for h in (24, 26))), up(1), "US cents",
+          "a request costs less than this with tens of millions of credentials (2^24, 2^26)", "max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent")
 
     # --- communication ---------------------------------------------------------------------
     n.section("Communication (fig:network-costs)")
