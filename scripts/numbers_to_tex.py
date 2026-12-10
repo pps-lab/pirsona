@@ -208,18 +208,9 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
           "from this height on the signature proof ends before the Merkle-path PIR, on the link",
           f"{src}: sig_proof <= net_treepir_query + treepir + net_treepir_response")
 
-    # --- computation alone -----------------------------------------------------------------
-    src = "system-latency.csv"
-    compute = by_height(table(folder, src))
-    n.section("Latency of the computation alone, laptop proofs (fig:system:latency, the latency breakdown table)")
-    for h in HEIGHTS:
-        n.put(f"ComputeTotal{HEIGHT_WORDS[h]}", num(compute.get(h), "total"), dec(1), "s", f"computation of one authentication, 2^{h}", f"{src}: total")
-    n.put("ComputeSigHiddenFromHeight", hidden_from(compute, False), plain, "tree height",
-          "from this height on the signature proof ends before the Merkle-path PIR, computation alone", f"{src}: sig_proof <= treepir")
-
-    # --- server time and cost per request --------------------------------------------------
-    net_src = "system-network.csv"
-    net = by_height(table(folder, net_src))
+    # --- server time and cost per request: the server benchmark alone --------------------------
+    src = net_src = "server-pir.csv"
+    compute = net = by_height(table(folder, src))
     n.section("Server time and cost of one request: the whole machine for both PIR evaluations at the on-demand\n"
               "% price (an upper bound: one request at a time), and the traffic leaving the server (the PIR responses)")
     n.put("ServerPricePerHour", price_per_hour, plain, "USD/h", "on-demand price of the server (c8i.96xlarge)", "numbers_to_tex.py --price-per-hour")
@@ -242,7 +233,9 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
     n.put("CostCentsTensOfMillionsBound", agg(max, (cost[h] for h in (24, 26))), up(1), "US cents",
           "a request costs less than this with tens of millions of credentials (2^24, 2^26)", "max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent")
 
-    # --- communication ---------------------------------------------------------------------
+    # --- communication: the phone's messages ----------------------------------------------------
+    net_src = "system-network.csv"
+    net = by_height(table(folder, net_src))
     n.section("Communication (fig:network-costs)")
     for h in HEIGHTS:
         w, r = HEIGHT_WORDS[h], net.get(h)

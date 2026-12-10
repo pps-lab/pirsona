@@ -49,10 +49,10 @@ TO_RUN = {
     "zk-table.tex": f"make laptop (the phone's rows: {PHONE})",
     "zk-table-noir.tex": f"make laptop (the phone's rows: {PHONE})",
     "zcash-insertion.csv": SERVER,
-    "system-latency.csv": f"{SERVER} and make laptop",
-    "latency-table.tex": f"{SERVER} and make laptop",
-    "system-network.csv": f"{SERVER} and make laptop",
-    "network-table.tex": f"{SERVER} and make laptop (the Oblivious HTTP row: {PHONE})",
+    "system-latency.csv": PHONE,
+    "latency-table.tex": PHONE,
+    "system-network.csv": PHONE,
+    "network-table.tex": PHONE + " (the Oblivious HTTP row: direct and through the relay at 2^28)",
 }
 
 

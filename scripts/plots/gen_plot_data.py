@@ -26,6 +26,8 @@ import argparse
 import csv
 import json
 import math
+import re
+import statistics
 from pathlib import Path
 from typing import Optional
 
@@ -448,84 +450,101 @@ def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrai
     return out
 
 
-def build_latency(
-    benchmarks: Path,
-    out_dir: Path,
-    runs: dict[int, dict],
-    fallback: str,
-    verify_ms: dict[int, float],
-) -> None:
-    """Per-stage authentication latency, computation only, in seconds (system-latency.csv and
-    the latency table). ``runs`` holds the client's proving times, keyed by tree height, and
-    ``verify_ms`` overrides the server table's verification row where measured."""
-    path = benchmarks / "latency.tex"
-    rows = parse_table(path)
-    values = {
-        column: [None if ms is None else ms / 1000 for ms in require(rows, label, path)]
-        for column, label in LATENCY_ROWS
-    }
+def phone_series(e2e_results: Path, phones: list[str], profile: str = "constrained", transport: str = "relay") -> dict[int, dict]:
+    """{height: result file} of the phone's split-proof series on this link, per height the first
+    of ``phones`` that has one."""
+    import sys
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import e2e_to_csv as e
+
+    if not e2e_results.is_dir():
+        return {}
+    rank = {d: i for i, d in enumerate(phones)}
+    out: dict[int, dict] = {}
+    for s in sorted(e.load(e2e_results), key=lambda s: rank.get(s["device"], len(rank))):
+        if s["device"] in rank and s["height"] not in out and (s["profile"], s["transport"], s["form"]) == (profile, transport, "split"):
+            out[s["height"]] = s["data"] | {"device": s["device"]}
+    return out
+
+
+def server_timing(header: Optional[str], name: str) -> Optional[float]:
+    """The duration (ms) of ``name`` in a Server-Timing header, e.g. "answer;dur=198.1, total;dur=226"."""
+    m = re.search(rf"(?:^|,)\s*{name};dur=([0-9.]+)", header or "")
+    return float(m.group(1)) if m else None
+
+
+def phone_breakdown(data: dict) -> dict[str, Optional[float]]:
+    """The steps of one authentication (ms), each the median over the series' verified runs, from
+    the events the page records on the phone: the parameter generation (pir_keygen), per PIR
+    round the query generation (the round's time on the phone less its request), the server's
+    evaluation (its Server-Timing ``answer``) and the extraction (pir_decode), the two proofs, the
+    verification (the proof request's Server-Timing ``verify``), and tap to verified."""
+    steps: dict[str, list[float]] = {}
+    for run in data["runs"]:
+        if not run.get("ok"):
+            continue
+        ev: dict[str, list[dict]] = {}
+        for e in run.get("events", []):
+            ev.setdefault(e["event"], []).append(e)
+        def one(name: str, **meta) -> Optional[dict]:
+            return next((e for e in ev.get(name, []) if all((e.get("meta") or {}).get(k) == v for k, v in meta.items())), None)
+        values: dict[str, Optional[float]] = {}
+        keygen = one("pir_keygen")
+        values["pubparams"] = keygen and keygen.get("duration")
+        for column, event, decode in (("kpir", "pir_lookup", "lookup"), ("treepir", "pir_path", "path")):
+            e, d = one(event), one("pir_decode", round=decode)
+            meta = (e or {}).get("meta") or {}
+            values[f"{column}_query"] = e["duration"] - meta["fetchMs"] if e and meta.get("fetchMs") is not None else None
+            values[f"{column}_eval"] = server_timing(meta.get("serverTiming"), "answer")
+            values[f"{column}_extract"] = d and d.get("duration")
+        sig, acc, submit = one("prove_signature"), one("prove_accumulator"), one("proof_submit")
+        values["sig_proof"] = sig and sig.get("duration")
+        values["acc_proof"] = acc and acc.get("duration")
+        values["verify"] = server_timing(((submit or {}).get("meta") or {}).get("serverTiming"), "verify")
+        values["total"] = run.get("tapToVerifiedMs")
+        for column, value in values.items():
+            if isinstance(value, (int, float)):
+                steps.setdefault(column, []).append(float(value))
+    return {column: statistics.median(steps[column]) if column in steps else None
+            for column in [c for c, _ in LATENCY_ROWS] + ["total"]}
+
+
+def build_latency(out_dir: Path, series: dict[int, dict]) -> None:
+    """The steps of one authentication by tree height, in seconds (system-latency.csv and the latency
+    table), measured end to end on the phone (``phone_series``); a height without a series is
+    empty."""
     records = []
-    for index, height in enumerate(HEIGHTS):
-        stage = {column: values[column][index] for column, _ in LATENCY_ROWS}
-        # Proof generation moves to the client device where we measured it.
-        prover = "server"
-        if height in runs:
-            prover = "device"
-            source = runs[height]
-        elif runs and fallback == "nearest":
-            prover = "device-est"
-            source = runs[min(runs, key=lambda measured: abs(measured - height))]
-        else:
-            source = None
-        if source is not None:
-            if source["sig_proof_ms"] is not None:
-                stage["sig_proof"] = source["sig_proof_ms"] / 1000
-            if source["acc_proof_ms"] is not None:
-                stage["acc_proof"] = source["acc_proof_ms"] / 1000
-        if height in verify_ms:
-            stage["verify"] = verify_ms[height] / 1000
-
-        kpir = optional_sum(
-            stage[column] for column in ("kpir_query", "kpir_eval", "kpir_extract")
-        )
-        treepir = optional_sum(
-            stage[column]
-            for column in ("treepir_query", "treepir_eval", "treepir_extract")
-        )
-        total = None
-        if kpir is not None and treepir is not None and stage["sig_proof"] is not None:
-            # The client proves the signature statement while the server answers the
-            # Merkle-path queries, so the two overlap on the critical path.
-            total = optional_sum(
-                (stage["pubparams"], kpir, max(treepir, stage["sig_proof"]), stage["acc_proof"], stage["verify"])
-            )
-
-        record: dict[str, object] = {
-            "h": height,
-            "label": tick_label(height),
-            "credentials": 2**height,
-            "prover": prover,
-            **{column: fmt(value) for column, value in stage.items()},
-            "kpir": fmt(kpir),
-            "treepir": fmt(treepir),
-            "total": fmt(total),
-        }
+    for height in HEIGHTS:
+        record: dict[str, object] = {"h": height, "label": tick_label(height), "credentials": 2**height,
+                                     "device": series[height]["device"] if height in series else ""}
+        steps = phone_breakdown(series[height]) if height in series else {}
+        for column in [c for c, _ in LATENCY_ROWS] + ["total"]:
+            value = steps.get(column)
+            record[column] = fmt(None if value is None else value / 1000)
         records.append(record)
+    write_csv(out_dir / "system-latency.csv", ["h", "label", "credentials", "device"] + [c for c, _ in LATENCY_ROWS] + ["total"], records)
+    write_latency_table(out_dir, records)
 
-    fieldnames = ["h", "label", "credentials", "prover"] + [column for column, _ in LATENCY_ROWS] + ["kpir", "treepir"]
-    write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
-    write_latency_table(out_dir, values, records)
 
+def build_server_pir(benchmarks: Path, out_dir: Path) -> None:
+    """The server's own numbers for the cost of a request (server-pir.csv, the text's cost per
+    request): both PIR evaluations (s) and responses (MB), from the server benchmark alone."""
+    lat_path, net_path = benchmarks / "latency.tex", benchmarks / "network.tex"
+    lat = {column: list(require(parse_table(lat_path), label, lat_path)) for column, label in LATENCY_ROWS if column in ("kpir_eval", "treepir_eval")}
+    net = {column: list(require(parse_table(net_path), label, net_path)) for column, label in NETWORK_ROWS if column in ("kpir_response", "treepir_response")}
+    records = [{"h": height, **{c: fmt(None if v[i] is None else v[i] / 1000) for c, v in lat.items()},
+                **{c: fmt(v[i]) for c, v in net.items()}} for i, height in enumerate(HEIGHTS)]
+    write_csv(out_dir / "server-pir.csv", ["h", "kpir_eval", "treepir_eval", "kpir_response", "treepir_response"], records)
 
 # (row label of the latency breakdown table, csv column of system-latency.csv).
 LATENCY_TABLE_ROWS = (
     ("Public Params (ms)", "pubparams"),
     ("KPIR Query (ms)", "kpir_query"),
-    ("KPIR Eval (ms)$^\\dagger$", "kpir_eval"),
+    ("KPIR Eval (ms)", "kpir_eval"),
     ("KPIR Extract (ms)", "kpir_extract"),
     ("TreePIR Query (ms)", "treepir_query"),
-    ("TreePIR Eval (ms)$^\\dagger$", "treepir_eval"),
+    ("TreePIR Eval (ms)", "treepir_eval"),
     ("TreePIR Extract (ms)", "treepir_extract"),
     ("ZK Signature Proof (ms)", "sig_proof"),
     ("ZK Accumulator Proof (ms)", "acc_proof"),
@@ -533,11 +552,12 @@ LATENCY_TABLE_ROWS = (
 )
 
 
-def write_latency_table(out_dir: Path, server_values: dict[str, list], records: list[dict[str, object]]) -> None:
+def write_latency_table(out_dir: Path, records: list[dict[str, object]]) -> None:
     """The latency breakdown table's body (table-latency.tex): the rows of system-latency.csv in
-    milliseconds, two significant figures; the total is the figure's."""
+    milliseconds, two significant figures, -- where the phone has no series; the total is tap to
+    verified."""
     def cells(column: str) -> str:
-        return " & ".join(sigfig(None if r[column] in ("", None) else float(r[column]) * 1000) for r in records)
+        return " & ".join("--" if r[column] in ("", None) else sigfig(float(r[column]) * 1000) for r in records)
 
     lines = [rf"{label} & {cells(column)} \\" for label, column in LATENCY_TABLE_ROWS]
     lines += [r"\hline", rf"Total Latency (ms) & {cells('total')}"]
@@ -625,55 +645,47 @@ def kb_value(kilobytes: float) -> str:
     return sigfig(kilobytes)
 
 
-def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None,
-                  ohttp_bytes: Optional[float] = None) -> None:
-    """Per-message communication cost of one authentication, in megabytes, and the network table.
+# A message of the network table on the wire: (CSV column, end-to-end request, direction).
+E2E_MESSAGES = (
+    ("pubparams", "/v1/pir/params", "bytesUp"),
+    ("kpir_query", "/v1/pir/lookup", "bytesUp"),
+    ("kpir_response", "/v1/pir/lookup", "bytesDown"),
+    ("treepir_query", "/v1/pir/path", "bytesUp"),
+    ("treepir_response", "/v1/pir/path", "bytesDown"),
+    ("zk_proof", "/widget/:id/verify/proof", "bytesUp"),
+)
 
-    ``proof_kb`` ({height: KB}) replaces the proof size of the server table, which is the
-    Noir proof's, when the paper reports another proof system (Vega). ``ohttp_bytes``, what the
-    Oblivious HTTP relay adds to these messages (``ohttp_overhead_bytes``, the same at every
-    height, measured on the phone), is a row of its own, not counted in the total, which is the
-    server benchmark's messages; without the phone's direct and relayed series the row shows
-    a dash.
-    """
-    path = benchmarks / "network.tex"
-    rows = parse_table(path)
-    values = {column: list(require(rows, label, path)) for column, label in NETWORK_ROWS}
-    if proof_kb and "zk_proof" in values:
-        for index, height in enumerate(HEIGHTS):
-            if height in proof_kb:
-                values["zk_proof"][index] = proof_kb[height] / 1000
 
+def build_network(out_dir: Path, series: dict[int, dict], ohttp_bytes: Optional[float] = None) -> None:
+    """Per-message communication of one authentication, in megabytes (system-network.csv), and the
+    network table: the messages as the phone sent and received them through the relay (median
+    bytes per request, ``phone_series``; the proof row is the proof submission), -- at a height
+    without a series. ``ohttp_bytes``, what the relay's encapsulation adds to these messages
+    (``ohttp_overhead_bytes``, the phone's direct and relayed pair), is a row of its own, already
+    contained in the messages and so not added to the total; -- without the pair."""
+    values: dict[str, list[Optional[float]]] = {column: [] for column, _, _ in E2E_MESSAGES}
+    for height in HEIGHTS:
+        requests = series[height]["summary"]["requests"] if height in series else {}
+        for column, request, direction in E2E_MESSAGES:
+            nbytes = (requests.get(request) or {}).get(direction)
+            values[column].append(None if nbytes is None else nbytes / 1e6)
     records = []
     for index, height in enumerate(HEIGHTS):
-        stage = {column: values[column][index] for column, _ in NETWORK_ROWS}
-        records.append(
-            {
-                "h": height,
-                "label": tick_label(height),
-                "credentials": 2**height,
-                **{column: fmt(value) for column, value in stage.items()},
-                "total": fmt(optional_sum(stage.values())),
-            }
-        )
-
-    fieldnames = (
-        ["h", "label", "credentials"]
-        + [column for column, _ in NETWORK_ROWS]
-        + ["total"]
-    )
-    write_csv(out_dir / "system-network.csv", fieldnames, records)
+        stage = {column: values[column][index] for column in values}
+        records.append({"h": height, "label": tick_label(height), "credentials": 2**height,
+                        **{column: fmt(value) for column, value in stage.items()}, "total": fmt(optional_sum(stage.values()))})
+    write_csv(out_dir / "system-network.csv", ["h", "label", "credentials"] + list(values) + ["total"], records)
 
     lines = []
     for label, column, unit in NETWORK_TABLE_ROWS:
         scale, show = (1, sigfig) if unit == "MB" else (1000, kb_value)
-        cells = " & ".join(show(values[column][index] * scale) for index in range(len(HEIGHTS)))
+        cells = " & ".join("--" if values[column][index] is None else show(values[column][index] * scale) for index in range(len(HEIGHTS)))
         lines.append(rf"{label} ({unit}) & {cells} \\")
     cells = " & ".join("--" if ohttp_bytes is None else kb_value(ohttp_bytes / 1000) for _ in HEIGHTS)
     lines.append(rf"Oblivious HTTP (KB) & {cells} \\")
     lines += [r"\hline", r"\hline"]
-    totals = [optional_sum(values[column][index] for column, _ in NETWORK_ROWS) for index in range(len(HEIGHTS))]
-    lines.append("Total (MB) & " + " & ".join(sigfig(t) for t in totals))
+    totals = [optional_sum(values[column][index] for column in values) for index in range(len(HEIGHTS))]
+    lines.append("Total (MB) & " + " & ".join("--" if t is None else sigfig(t) for t in totals))
     body = out_dir / "network-table.tex"
     body.write_text(
         "% GENERATED by plots/gen_plot_data.py -- do not edit, run `make data`.\n"
@@ -1124,8 +1136,8 @@ def main() -> None:
 
     server_need = (server, "server run (make server)")
     native_need = (native_ok, "native Vega run (make laptop)")
-    if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
-        build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
+    if not skip("server-pir.csv", [server_need]):
+        build_server_pir(benchmarks, args.out)
     # The latency figure on the link, once per client, each from that client's end-to-end series
     # alone: the phone's (make phone, the paper's) and the laptop's headless Chrome against the
     # server (make server REMOTE=..., the appendix's).
@@ -1138,11 +1150,18 @@ def main() -> None:
         if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
             print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
             build_latency_measured(args.out, series, f"system-latency-link-{variant}.csv")
-    if not skip("system-network.csv", [server_need, native_need]):
-        ohttp_bytes = ohttp_overhead_bytes(args.e2e_results.expanduser())
-        print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication (phone)" if ohttp_bytes is not None
-                                     else "no direct and relayed series on a phone (make phone): the Oblivious HTTP row shows a dash"))
-        build_network(benchmarks, args.out, proof_kb, ohttp_bytes)
+    # The latency and network tables: the phone's end-to-end series alone.
+    phone = phone_series(e2e_results, phones)
+    phone_need = [(bool(phone), "end-to-end series on the constrained link on a phone (make phone)")]
+    if not skip("system-latency.csv", phone_need):
+        print("  latency table (phone): " + ", ".join(f"2^{h}" for h in sorted(phone)) + "; -- at the other heights")
+        build_latency(args.out, phone)
+    if not skip("system-network.csv", phone_need):
+        ohttp_bytes = ohttp_overhead_bytes(e2e_results)
+        print("  network table (phone): " + ", ".join(f"2^{h}" for h in sorted(phone)) + "; "
+              + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None
+                 else "no direct and relayed pair, so the Oblivious HTTP row shows --"))
+        build_network(args.out, phone, ohttp_bytes)
     if args.zk_table == "vega":
         if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
             build_zk_table_vega(args.out, devices, vega_native)

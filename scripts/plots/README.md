@@ -88,15 +88,18 @@ automatically). Two producers are supported and auto-detected:
 | `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
 | `e2e/scripts/proofs.js` (the `/bench/proofs` page; the paper's recordings came from its predecessor) | `merklePathLength` (top level) | the `device` field, else inferred from `userAgent` |
 
-Every device found is reported in the table. The latency table needs a single
-client, chosen with `--plot-device` (default `laptop-chrome-vega`, the laptop); the `prover`
-column of `system-latency.csv` records where each row's proving numbers came from:
+Every device found is reported in the table.
 
-| Value | Meaning |
-| --- | --- |
-| `device` | A run for the plot device exists at this tree height |
-| `device-est` | Reused from the nearest measured height (`--device-fallback nearest`, the default) |
-| `server` | No device run at all, or `--device-fallback server` |
+The latency breakdown table (`data/system-latency.csv`) and the network table
+(`data/system-network.csv`) are the phone's alone, from its series through the relay on the
+constrained link (`e2e/results/<device>/h<H>-constrained-relay.json`), each value the median over
+the series' verified runs; a height without a phone series shows --. The latency steps come from
+the events the page records: the parameter generation (`pir_keygen`), per PIR round the query
+generation (the round on the phone less its request), the server's evaluation (the request's
+Server-Timing `answer`) and the extraction (`pir_decode`), the two proofs, the verification (the
+proof request's Server-Timing `verify`), and the total from tap to verified. The messages are the
+requests' bytes as sent and received through the relay; the Oblivious HTTP row is what the relay
+adds to them (the phone's direct and relayed series at 2^28), contained in the messages.
 
 Add a device by giving its runs a `device` field (node) or a recognisable
 `userAgent` (browser), and a display name in `DEVICE_LABELS`.
@@ -156,8 +159,7 @@ be added the same way with `proofMs`, and fill `Combined proof`.
 The paper reports Vega in the evaluation and the Noir circuits in the appendix. One call of
 `gen_plot_data.py` (with the default `--prover vega`) writes both: `data/zk-table.tex` and
 `data/zk-results.csv` for Vega, `data/zk-table-noir.tex` and `data/zk-results-noir.csv` for
-Noir. The latency figure and the proof size in `data/system-network.csv` use the proof system
-named by `--prover`.
+Noir.
 
 ## The ZK table
 
@@ -190,18 +192,19 @@ present.
 | `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex`, values in `data/zk-results-noir.csv` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
 | `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
-| `data/system-latency.csv` | Per-phase authentication latency, seconds |
-| `data/system-network.csv` | Per-message communication cost, megabytes |
+| `data/system-latency.csv` | Per-step authentication latency on the phone, seconds |
+| `data/system-network.csv` | Per-message communication on the phone, megabytes |
+| `data/server-pir.csv` | The server benchmark's PIR evaluation times and responses, for the cost per request |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
 | `figure-system-latency-link-laptop.tex` | `\label{fig:system:latency:link:laptop}` (appendix): the same figure with the laptop as the client, measured end to end from its headless Chrome against the server (`make server REMOTE=...`); data in `data/system-latency-link-laptop.csv` |
 | `figure-system-latency-link.tex` | the body both input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
-| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, the phone's at 2^28; a constant per request), a dash without the phone's series |
+| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the phone's messages (`system-network.csv`) and the bytes the Oblivious HTTP relay adds to them (relay minus direct, the phone's at 2^28; a constant per request, contained in the messages), -- without the phone's series |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
 | `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |
-| `table-latency.tex` | `\label{fig:latency-benchmarks}`: the latency breakdown of the appendix; body `data/latency-table.tex`, the rows of `data/system-latency.csv` in milliseconds |
+| `table-latency.tex` | `\label{fig:latency-benchmarks}`: the latency breakdown of the appendix; body `data/latency-table.tex`, the rows of `data/system-latency.csv` in milliseconds, measured on the phone |
 
 ## Numbers in the text
 
@@ -232,11 +235,11 @@ cores. The estimate bills the whole machine for that time at the on-demand price
 
     cost = (KPIR evaluation + TreePIR evaluation) x price per hour / 3600
 
-with the evaluation times of `data/system-latency.csv` (`\evalServerSeconds...`) and the price of
+with the evaluation times of the server benchmark (`data/server-pir.csv`, `\evalServerSeconds...`) and the price of
 the benchmark's instance (`--price-per-hour`, default 18 USD for a c8i.96xlarge; `\evalCostCents...`).
 This is an upper bound: one request at a time, no sharing of idle cores, on-demand pricing. Proof
 verification (about 40 ms on one core) would add less than 0.001 cent and is left out. Traffic is
-billed for what leaves the server, the two PIR responses of `data/system-network.csv`, at
+billed for what leaves the server, the two PIR responses of the server benchmark (`data/server-pir.csv`), at
 `--egress-per-gb` (default 0.09 USD; `\evalCostEgressCents...`); uploads are free.
 `\evalCostTotalCents...` is the sum.
 

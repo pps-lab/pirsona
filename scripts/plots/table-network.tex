@@ -1,7 +1,8 @@
 % Communication of one authentication, by message, and what the Oblivious HTTP relay adds to it.
-% Body: plots/data/network-table.tex, regenerate with plots/gen_plot_data.py: the messages of the
-% server benchmark (network.tex), the proof's size from the native Vega run, and the bytes the relay
-% adds, measured on the phone (a dash without its direct and relayed series).
+% Body: plots/data/network-table.tex, regenerate with plots/gen_plot_data.py: the messages as the
+% phone sent them through the relay (the proof row is the proof submission), -- at a height without
+% a phone series; the Oblivious HTTP row is what the relay adds to them (contained in the messages,
+% not added to the total), from the phone's direct and relayed series at 2^28.
 \begin{table}
   \centering
   \begin{tabular}{l | c c c c c}
