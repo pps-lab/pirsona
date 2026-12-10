@@ -136,6 +136,7 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 | End-to-end numbers in the text | 1 (laptop) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |
 | Latency, computation only | 2 (server) and 1 (laptop: proving and verification) | `scripts/latency.tex`, `results/*prove_results*`, `results/native_vega_results.json` | `figure-system-latency.tex` |
 | Network costs | 2 (server), 1 (proof size) | `scripts/network.tex`, `results/native_vega_results.json` | `figure-system-network.tex` |
+| Network costs table, with the Oblivious HTTP relay's overhead | 2 (server), 1 (proof size; the relay's overhead from the end-to-end runs) | as above, and `e2e/results/laptop-chrome/h20-constrained-*.json` | `table-network.tex` |
 | Database maintenance | 2 (server) | `target/criterion/database*` | `data/database-maintenance.csv` |
 | Zcash insertion | 2 (server) | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
 | Proof overhead (Vega) | 1 (laptop: native, and in Chrome), 3 (phone) | `results/native_vega_results.json`, `results/*prove_results*` | `table-zk.tex` |

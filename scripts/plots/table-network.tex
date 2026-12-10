@@ -1,0 +1,13 @@
+% Communication of one authentication, by message, and what the Oblivious HTTP relay adds to it.
+% Body: plots/data/network-table.tex, regenerate with plots/gen_plot_data.py (from network.tex,
+% the Vega proof size and the end-to-end runs through the relay and direct).
+\begin{table}
+  \centering
+  \begin{tabular}{l | c c c c c}
+      $h$& 20 & 22 & 24 & 26 & 28 \\
+      \hline
+      \input{plots/data/network-table}
+  \end{tabular}
+  \caption{Network costs of \oursystem with Merkle Trees, TreePIR, and Spiral.}
+  \label{fig:network-costs}
+\end{table}

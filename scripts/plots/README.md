@@ -200,6 +200,7 @@ present.
 | `figure-system-latency-link-laptop.tex`, `-server.tex` | the same figure from the other sources (`data/system-latency-link-laptop.csv`, `-server.csv`): only the laptop's end-to-end series; every height composed from the server's PIR tables, the device's proving times and the link model |
 | `figure-system-latency-link.tex` | the body the three input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
+| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, laptop at 2^20; a constant per request), left out without an end-to-end run |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
 | `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |
