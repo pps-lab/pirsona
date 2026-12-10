@@ -83,8 +83,9 @@ data:
 compare: data
 	python3 scripts/plots/compare.py
 
-# For the authors: copy the plot data into the paper (PAPER=../proof-of-person-paper);
-# FIGURES=--figures also replaces the figure and table sources there.
+# For the authors: copy the paper's plot data (scripts/plots/data-paper/, made by make paper-data)
+# into the paper (PAPER=../proof-of-person-paper); FIGURES=--figures also replaces the figure and
+# table sources there.
 PAPER ?= ../proof-of-person-paper
 paper:
 	scripts/export_to_paper.sh $(FIGURES) "$(PAPER)"
@@ -97,10 +98,9 @@ paper-data:
 	rm -rf $(PD) && mkdir -p $(PD)
 	python3 scripts/plots/gen_plot_data.py --benchmarks $(P)/server/tables --zcash-tables $(P)/server/tables \
 	  --device-results $(P) --vega-native $(P)/native_vega_results.json --e2e-results $(P)/e2e \
-	  --plot-device m5-vega --out $(PD)
-	python3 scripts/database_to_csv.py --insertion-dir $(P)/server/m8i-24x-zcash/pirsona-criterion \
-	  --maintenance-dir $(P)/server/c8i-96x-2026-12-10/criterion --rescaling-dir $(P)/server/c8i-96x-database/criterion \
-	  --out $(PD)/database-maintenance.csv
+	  --plot-device m5-vega --pirsona-insertion $(P)/server/c8i-96x-2026-12-10/criterion --out $(PD)
+	python3 scripts/database_to_csv.py --criterion-dir $(P)/server/c8i-96x-2026-12-10/criterion \
+	  --rescaling-dir $(P)/server/c8i-96x-database/criterion --out $(PD)/database-maintenance.csv
 	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD) --figure-height 28
 	python3 scripts/numbers_to_tex.py --data $(PD)
 

@@ -7,13 +7,11 @@ no measurement is left empty.
 
 By default it reads this checkout's own run (`cargo bench --bench database`, part of make server)
 in target/criterion/, and writes nothing if there is none. The paper's runs are stored in
-results/paper/server/: insertion from the m8i.24xlarge run (the one the Zcash comparison uses, so
-both systems were measured on one machine), removal from the c8i.96xlarge run of 2026-12-10 and
-rescaling from the earlier one (make paper-data does this):
+results/paper/server/: insertion and removal from the c8i.96xlarge run of 2026-12-10 and
+rescaling from the earlier c8i.96xlarge run (make paper-data does this):
 
     python3 scripts/database_to_csv.py \
-      --insertion-dir results/paper/server/m8i-24x-zcash/pirsona-criterion \
-      --maintenance-dir results/paper/server/c8i-96x-2026-12-10/criterion \
+      --criterion-dir results/paper/server/c8i-96x-2026-12-10/criterion \
       --rescaling-dir results/paper/server/c8i-96x-database/criterion --out /tmp/database.csv
 """
 

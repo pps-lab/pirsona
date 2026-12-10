@@ -7,16 +7,21 @@ left out.
 
 | Folder | Machine | Benchmark | Used for |
 |---|---|---|---|
-| `c8i-96x-2026-12-10/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, 2026-12-10, commit 8b52d76 (`machine-info.json`) | `make server REMOTE=...`: `full_protocol` at heights 20 to 28 and `database` insertion and removal at 19 to 28. `server-run.log` is the whole run, with Criterion's estimates for `full_protocol` (its Criterion files were not fetched); `criterion/` has the `database` estimates | **Latency figures, latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's); removal row of the maintenance table |
+| `c8i-96x-2026-12-10/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, 2026-12-10, commit 8b52d76 (`machine-info.json`) | `make server REMOTE=...`: `full_protocol` at heights 20 to 28 and `database` insertion and removal at 19 to 28. `server-run.log` is the whole run, with Criterion's estimates for `full_protocol` (its Criterion files were not fetched); `criterion/` has the `database` estimates | **Latency figures, latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's); insertion and removal rows of the maintenance table; the insertion time of the introduction and conclusion |
 | `c8i-96x-full-protocol/` (superseded by the run above) | AWS c8i.96xlarge, 384 vCPU, 743 GiB, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.99.1, eu-central-1, 2026-12-09 | `full_protocol` (`scripts/run_all.sh --only pir`), heights 20 to 28, 20 timed runs per operation, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query`; 14 minutes including the build | Latency figure; latency breakdown table |
-| `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion, superseded by the run below) | Database maintenance table: rescaling row (removal is superseded by the run of 2026-12-10) |
-| `m8i-24x-zcash/` | AWS m8i.24xlarge, 96 vCPU, 384 GiB, Amazon Linux 2023, rustc 1.98.0, eu-central-1, 2026-08-25/26 | `zcash-pir`'s `insertion` bench (`zcash-criterion/`) and the root crate's `database` bench, insertion only (`pirsona-criterion/`), heights 19 to 28 | Zcash insertion figure; insertion row of the maintenance table; the abstract's insertion time |
+| `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion) | Database maintenance table: rescaling row (insertion and removal are superseded by the run of 2026-12-10) |
+| `m8i-24x-zcash/` | AWS m8i.24xlarge, 96 vCPU, 384 GiB, Amazon Linux 2023, rustc 1.98.0, eu-central-1, 2026-08-25/26 | `zcash-pir`'s `insertion` bench (`zcash-criterion/`) and the root crate's `database` bench, insertion only (`pirsona-criterion/`), heights 19 to 28 | Zcash insertion figure: the Zcash bars (`pirsona-criterion/` is superseded by the run of 2026-12-10) |
 | `tables/` | | The LaTeX tables the scripts generated from the runs above | Input of `scripts/plots/gen_plot_data.py` |
 
 Notes on what these runs do and do not cover:
 
-- **Both sides of the Zcash comparison were measured on the m8i.24xlarge**, so the insertion row
-  of the maintenance table comes from that machine, not from the c8i.96xlarge.
+- **The Zcash figure compares across two machines.** Zcash's rebuild was measured on the
+  m8i.24xlarge (96 vCPU); our insertion is the c8i.96xlarge run of 2026-12-10 (384 vCPU), the same
+  numbers as the maintenance table. A fresh run of step 2 measures both on one machine.
+- **The stored insertion times are of insertion into an empty database** sized for the height.
+  The benchmark now inserts into a full database with one free leaf (`benches/database.rs`), so a
+  fresh run of step 2 gives higher insertion times: about 1.4 to 1.5 times on a laptop at heights
+  20 and 22.
 - **Rescaling at heights 26 and 28 has no stored run.** The paper reports 390 s and 1800 s (five
   trials each); those cells of the maintenance table stay empty until a run provides them.
 - **The peak resident memory** of `full_protocol` at height 28 was about 326 GB.
