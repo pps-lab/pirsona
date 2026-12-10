@@ -34,6 +34,36 @@ def figures():
     return preamble, re.findall(r"\\input\{plots/((?:figure|table)-[a-z0-9-]+)\}", body)
 
 
+# What to run to collect a data file, for figures shown as "not run" (README.md, "Reproducing
+# the results"); make compare then remakes the plot data and this file.
+SERVER = "make server REMOTE=ubuntu@<address>"
+PHONE = "make phone REMOTE=ubuntu@<address>"
+TO_RUN = {
+    "system-latency-link-phone.csv": PHONE,
+    "e2e-constrained.csv": PHONE + " (2^28, direct and through the relay)",
+    "system-latency-link-server.csv": f"{SERVER} and make laptop",
+    "system-latency-link-laptop.csv": f"{SERVER} E2E=1 (not in the paper)",
+    "system-latency-link.csv": f"{SERVER} and make laptop, or {PHONE}",
+    "zk-table.tex": f"make laptop (the phone's rows: {PHONE})",
+    "zk-table-noir.tex": f"make laptop (the phone's rows: {PHONE})",
+    "zcash-insertion.csv": SERVER,
+    "system-latency.csv": f"{SERVER} and make laptop",
+    "latency-table.tex": f"{SERVER} and make laptop",
+    "system-network.csv": f"{SERVER} and make laptop",
+    "network-table.tex": f"{SERVER} and make laptop (the messages as sent: {PHONE})",
+}
+
+
+def to_run(missing):
+    """What to run for these missing data files, each command once."""
+    steps = []
+    for f in missing:
+        step = TO_RUN.get(f)
+        if step and step not in steps:
+            steps.append(step)
+    return "; ".join(steps)
+
+
 def data_files(name):
     """The plot data files a figure reads."""
     src = (PLOTS / f"{name}.tex").read_text()
@@ -124,6 +154,8 @@ def build(variant, data_dir, preamble, names, work):
         missing = [f for f in data_files(name) if not (data_dir / f).is_file()]
         if missing:
             built[name] = ("no paper data" if variant == "paper" else "not run") + " (no " + ", ".join(missing) + ")"
+            if variant == "yours" and to_run(missing):
+                built[name] += ". To collect it: " + to_run(missing) + ", then make compare"
             continue
         tex = root / f"{name}.tex"
         tex.write_text(f"{preamble}\\pagestyle{{empty}}\n\\begin{{document}}\n"
