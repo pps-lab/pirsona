@@ -26,7 +26,7 @@ help:
 # The whole system on localhost, to try it with the software key or your own passkey or security key
 # (see e2e/README.md). Builds e2e/ the first time.
 local:
-	@test -x e2e/pir/target/release/pir-server -a -d e2e/vega/pkg/web-mt -a -d e2e/pir/pkg/web -a -f e2e/widget/dist/bench-e2e.min.js \
+	@test -x e2e/pir/target/release/pir-server -a -d e2e/vega/pkg/web-mt -a -d e2e/pir/pkg/web -a -f e2e/widget/dist/bench-e2e.min.js -a -f e2e/vega/pkg/native/pop_vega.node \
 	  || (cd e2e && npm install && npm run build)
 	cd e2e && node scripts/run-local.js --height $(HEIGHT)
 
@@ -66,7 +66,7 @@ noir:
 
 # The plot data from your own runs only: the server tables in scripts/ and zcash-pir/scripts/ and
 # the database benchmark in target/criterion/ (make server), the device proving runs and native
-# Vega results in results/ and the end-to-end runs in e2e/results/ (make laptop, make phone). An
+# Vega results in results/ and the end-to-end runs in e2e/results/ (make server REMOTE=..., make phone). An
 # output whose inputs you have not run is not written. The paper's runs are in results/paper/ and
 # the plot data made from them in scripts/plots/data-paper/.
 data:

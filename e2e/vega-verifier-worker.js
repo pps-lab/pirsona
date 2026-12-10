@@ -8,7 +8,8 @@
 //
 // The verifier is the native build of vega/node (N-API, `npm run build:vega-native`), the same
 // Rust code the wasm module runs, at native speed. VEGA_VERIFIER=wasm loads the wasm build
-// (vega/pkg/node) instead, for comparison.
+// (vega/pkg/node) instead, for comparison. The native verifier runs on at most 32 threads
+// (VEGA_VERIFIER_THREADS; see vega/node/src/lib.rs).
 const { parentPort, workerData } = require('worker_threads');
 
 const backend = process.env.VEGA_VERIFIER === 'wasm' ? 'wasm' : 'native';
@@ -33,7 +34,7 @@ for (const [circuit, v] of Object.entries(verifiers)) {
   v.init();
   circuits.push({ circuit: Number(circuit), ms: Date.now() - start });
 }
-parentPort.postMessage({ ready: true, backend, circuits, depth });
+parentPort.postMessage({ ready: true, backend, threads: backend === 'native' ? mod.verifierThreads() : 1, circuits, depth });
 
 parentPort.on('message', ({ id, proof, circuit, accumulator }) => {
   const v = verifiers[circuit];
