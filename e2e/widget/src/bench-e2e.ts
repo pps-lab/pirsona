@@ -520,6 +520,9 @@ function download() {
 }
 
 function init() {
+  // Started by a runner (a phone, the suite): the server shapes the link, the tip about throttling
+  // in the developer tools does not apply.
+  if (params.get('report') === '1' || params.get('autostart') === '1') $('#slower-network-tip').hidden = true;
   for (const id of ['runs', 'promptMs', 'thinkMs', 'pauseMs']) if (params.get(id)) $<HTMLInputElement>('#' + id).value = params.get(id)!;
   if (params.has('coldCache')) $<HTMLInputElement>('#coldCache').checked = params.get('coldCache') !== '0';
   showKey(loadMockPasskey());
