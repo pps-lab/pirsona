@@ -10,6 +10,7 @@
 use crate::config::PirConfig;
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::SeedableRng;
+use spiral_rs::aligned_memory::AlignedMemory64;
 use spiral_rs::arith::{barrett_coeff_u64, log2_ceil, recenter};
 use spiral_rs::discrete_gaussian::DiscreteGaussian;
 use spiral_rs::ntt::{ntt_forward, ntt_inverse};
@@ -19,8 +20,10 @@ use spiral_rs::util::read_arbitrary_bits;
 
 pub struct DecodeCtx {
   q2_params: Params,
-  /// NTT (mod q2) of each of the `n` polynomials of the GSW secret key.
-  sk_ntt: Vec<Vec<u64>>,
+  /// NTT (mod q2) of each of the `n` polynomials of the GSW secret key. Every buffer handed to
+  /// spiral-rs's NTT is an `AlignedMemory64`: its AVX2 path loads with `_mm256_load_si256`, which
+  /// faults on a `Vec<u64>` that is not 32-byte aligned (builds with `-C target-cpu=native`).
+  sk_ntt: Vec<AlignedMemory64>,
   n: usize,
   q1: u64,
   q2: u64,
@@ -57,8 +60,11 @@ impl DecodeCtx {
     let poly_len = params.poly_len;
     let sk_ntt = (0..params.n)
       .map(|r| {
-        let mut v: Vec<u64> = (0..poly_len).map(|z| recenter(sk_gsw.data[r * poly_len + z], params.modulus, q2)).collect();
-        ntt_forward(&q2_params, &mut v);
+        let mut v = AlignedMemory64::new(poly_len);
+        for (z, o) in v.as_mut_slice().iter_mut().enumerate() {
+          *o = recenter(sk_gsw.data[r * poly_len + z], params.modulus, q2);
+        }
+        ntt_forward(&q2_params, v.as_mut_slice());
         v
       })
       .collect();
@@ -72,11 +78,11 @@ impl DecodeCtx {
     let n = self.n;
     let q1_bits = log2_ceil(self.q1) as usize;
     let q2_bits = log2_ceil(self.q2) as usize;
-    let mut first: Vec<Vec<u64>> = vec![vec![0u64; len]; n];
+    let mut first: Vec<AlignedMemory64> = (0..n).map(|_| AlignedMemory64::new(len)).collect();
     let mut rest = vec![0u64; n * n * len];
     let mut bit_offs = 0;
     for row in first.iter_mut() {
-      for v in row.iter_mut() {
+      for v in row.as_mut_slice().iter_mut() {
         *v = read_arbitrary_bits(data, bit_offs, q2_bits);
         bit_offs += q2_bits;
       }
@@ -86,7 +92,7 @@ impl DecodeCtx {
       bit_offs += q1_bits;
     }
     for row in first.iter_mut() {
-      ntt_forward(&self.q2_params, row);
+      ntt_forward(&self.q2_params, row.as_mut_slice());
     }
 
     let q1 = self.q1 as i64;
@@ -94,13 +100,13 @@ impl DecodeCtx {
     let p = self.p as i128;
     let denom = (self.q2 * (self.q1 / self.p)) as i64;
     let mut out = vec![0u8; n * n * len];
-    let mut prod = vec![0u64; len];
+    let mut prod = AlignedMemory64::new(len);
     for i in 0..n {
       for j in 0..n {
-        for ((o, f), s) in prod.iter_mut().zip(&first[j]).zip(&self.sk_ntt[i]) {
+        for ((o, f), s) in prod.as_mut_slice().iter_mut().zip(first[j].as_slice()).zip(self.sk_ntt[i].as_slice()) {
           *o = barrett_coeff_u64(&self.q2_params, *f * *s, 0);
         }
-        ntt_inverse(&self.q2_params, &mut prod);
+        ntt_inverse(&self.q2_params, prod.as_mut_slice());
         let base = (i * n + j) * len;
         for z in 0..len {
           let mut val_first = prod[z] as i64;
