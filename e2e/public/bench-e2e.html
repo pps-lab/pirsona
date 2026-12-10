@@ -41,6 +41,18 @@
     #keyStatus[data-state="ok"]::before { content: '●'; color: var(--ok); margin-right: 6px; }
     #keyStatus[data-state="none"]::before { content: '○'; margin-right: 6px; }
 
+    .auth { margin-top: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 16px; max-width: 760px; }
+    .auth legend { font: 500 15px/1.2 Outfit, system-ui, sans-serif; padding: 0 6px; margin-left: -6px; }
+    .auth-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 4px; }
+    .auth-option { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--fg); font-size: 14px; }
+    .auth-option input { grid-row: span 2; margin: 3px 0 0; width: auto; accent-color: var(--accent); }
+    .auth-option b { font-weight: 500; }
+    .auth-option small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .auth-option:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: 0 0 0 1px var(--accent); }
+    .auth .actions { margin-top: 12px; }
+    .tip { margin-top: 20px; font-size: 13px; padding: 8px 10px; border-radius: 6px; background: #f0eeeb; color: var(--fg); max-width: 760px; }
+    .tip p { margin: 0; color: var(--fg); max-width: none; }
+
     aside { position: sticky; top: 24px; }
     aside .frame { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 16px; min-height: 120px; }
     #stage iframe { border: 0; width: 100%; height: 96px; display: block; }
@@ -78,20 +90,34 @@
   <main>
     <h1>End-to-end benchmark</h1>
     <p>Full verifications in a row: each run creates a session, loads a fresh widget, taps the checkbox,
-      signs with a mock passkey, fetches the key over PIR, proves and submits. Only the passkey prompt
-      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code>).
-      The proofs are Vega proofs; the Noir proofs of the appendix run on <a href="/bench/noir/">their own page</a>.</p>
+      signs with the passkey, fetches the key over PIR, proves and submits. The proofs are Vega proofs;
+      the Noir proofs of the appendix run on <a href="/bench/noir/">their own page</a>.</p>
+
+    <fieldset class="auth" id="authenticator">
+      <legend>1. Choose the passkey</legend>
+      <div class="auth-options">
+        <label class="auth-option"><input type="radio" name="authenticator" value="mock" checked>
+          <b>Mock passkey</b><small>A software P-256 key in this page signs at once, with no prompt. Runs back to back without you; what the benchmark runners use.</small></label>
+        <label class="auth-option"><input type="radio" name="authenticator" value="platform">
+          <b>Passkey on this device</b><small>Face ID, Touch ID or Windows Hello. Register once, then confirm every run yourself; the times include your interaction.</small></label>
+        <label class="auth-option"><input type="radio" name="authenticator" value="cross-platform">
+          <b>Security key</b><small>A hardware key over USB or NFC. Register once, then touch the key every run.</small></label>
+      </div>
+      <div class="actions"><span id="keyStatus"></span><button id="registerReal" hidden>Register</button><button id="resetKey" class="link">New key</button></div>
+      <div id="attestationNote" class="note" hidden></div>
+    </fieldset>
+
+    <div class="tip"><p><b>A slower network.</b> To see how a presence check behaves on a slower link, throttle the network in your browser’s developer tools: Network tab, then the throttling menu (e.g. “Fast 4G”, or a custom profile such as 10 Mbit/s with 100 ms latency, the paper’s constrained link). Keep the developer tools open while the runs go, and turn throttling off afterwards. The benchmark runners shape the link on the server instead (<code>scripts/bench.js --profile constrained</code>).</p></div>
 
     <div class="layout">
       <section>
+        <h2 style="margin-top:0">2. Run</h2>
         <form onsubmit="return false">
           <label>Runs <input id="runs" type="number" min="1" max="200" value="10"></label>
-          <label title="How long the fake passkey prompt stays open, like a real biometric">Passkey delay (ms) <input id="promptMs" type="number" min="0" step="100" value="0"></label>
+          <label title="Mock passkey only: how long its prompt stays open, like a real biometric">Mock prompt delay (ms) <input id="promptMs" type="number" min="0" step="100" value="0"></label>
           <label title="Time between the checkbox tap and “Use existing”">Think time (ms) <input id="thinkMs" type="number" min="0" step="100" value="0"></label>
           <label title="Pause between runs">Pause (ms) <input id="pauseMs" type="number" min="0" step="100" value="500"></label>
           <label class="check wide" title="The prover and PIR workers fetch their wasm with cache: 'reload' on every run, close to a first visit. The widget's own scripts stay cached and the connections stay open; scripts/bench.js gives every run a new browser context instead."><input id="coldCache" type="checkbox" checked> Re-download the prover and PIR wasm every run</label>
-          <label class="wide" title="Mock: the page's software key signs at once (no prompt). Passkey / security key: a real authenticator; you confirm every run in the widget (tap “Use existing”, then Face ID, Touch ID or the key), so the measured times include your interaction.">Authenticator
-            <select id="authenticator"><option value="mock">Mock passkey (software key, no prompt)</option><option value="platform">Passkey on this device</option><option value="cross-platform">Security key (hardware)</option></select></label>
         </form>
         <div class="actions">
           <button id="start" class="primary">Start</button>
@@ -99,8 +125,6 @@
           <button id="export" disabled>Download JSON</button>
           <span id="progress"></span>
         </div>
-        <div class="actions"><span id="keyStatus"></span><button id="registerReal" hidden>Register</button><button id="resetKey" class="link">New key</button></div>
-        <div id="attestationNote" class="note" hidden></div>
 
         <h2>Timeline</h2>
         <div id="timeline"><p>Each run on its own clock, from the session request to verified.</p></div>
