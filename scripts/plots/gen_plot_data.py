@@ -6,7 +6,7 @@ full_protocol_to_latex.py emits (``latency.tex`` and ``network.tex``).  We parse
 than the raw Criterion JSON so that the figures are numerically identical to
 the breakdown tables reported in the paper.
 
-Proof *generation* is a client cost, so when browser-prover result files are
+Proof *generation* is a client cost, so when browser prover result files are
 available (``--device-results``) the two proving columns are taken from the
 device run instead of the server table, keyed by ``merklePathLength``.  Proof
 *verification* stays with the server numbers: the relying party verifies, and
@@ -32,7 +32,7 @@ from typing import Optional
 PAPER_ROOT = Path(__file__).resolve().parent.parent
 ZK_PASSKEYS = PAPER_ROOT.parent
 DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
-# browser-prover output; a directory is scanned for every *prove_results* file.
+# browser prover output; a directory is scanned for every *prove_results* file.
 DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
 # Zcash nullifier-PIR baseline tables, produced by
 # zk-passkeys/zcash-pir/scripts/zcash_pir_to_latex.py.
@@ -195,7 +195,7 @@ def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
 
     Accepts both result shapes: the node benchmark (``benchmarks/zk-proof.mjs``,
     which nests its height under ``configuration``) and the browser prover
-    (``browser-prover``, which reports it at the top level).
+    (``browser prover``, which reports it at the top level).
     """
     if path.is_dir():
         files = sorted(
@@ -287,7 +287,7 @@ def sample_drift(samples: list[float]) -> Optional[float]:
 
 
 def parse_runs(file: Path) -> list[dict]:
-    """Parse one browser-prover file into a list of runs.
+    """Parse one browser prover file into a list of runs.
 
     Accepts a single JSON object, a JSON array of them, or the comma-separated
     sequence (trailing comma and all) you get from appending runs to one file.
@@ -300,7 +300,7 @@ def parse_runs(file: Path) -> list[dict]:
             data = json.loads(f"[{text.rstrip().rstrip(',')}]")
         except json.JSONDecodeError as error:
             raise ValueError(
-                f"{file}: not valid browser-prover JSON, and not a comma-separated "
+                f"{file}: not valid browser prover JSON, and not a comma-separated "
                 f"sequence of runs either ({error})"
             ) from error
     return data if isinstance(data, list) else [data]
@@ -404,9 +404,9 @@ def ohttp_overhead(e2e_results: Path, profile: str = "constrained") -> float:
     from the end-to-end runs through the relay and direct (0 if they are missing)."""
     sums = {}
     for transport in ("relay", "direct"):
-        path = e2e_results / f"{profile}-{transport}.json"
+        path = e2e_results / "laptop-chrome" / f"h20-{profile}-{transport}.json"
         if not path.is_file():
-            print(f"  no {path.name}; the latency figure's link model assumes no relay overhead")
+            print(f"  no {shown(path)}; the latency figure's link model assumes no relay overhead")
             return 0.0
         requests = json.loads(path.read_text(encoding="utf-8"))["summary"]["requests"]
         sums[transport] = sum(requests[r]["bytesUp"] + requests[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in requests)
@@ -893,7 +893,7 @@ def main() -> None:
         "--device-results",
         type=Path,
         default=DEFAULT_DEVICE_RESULTS,
-        help="browser-prover result file, or a directory of them "
+        help="browser prover result file, or a directory of them "
              f"(default: {DEFAULT_DEVICE_RESULTS})",
     )
     parser.add_argument(

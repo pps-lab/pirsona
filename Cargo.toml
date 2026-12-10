@@ -46,15 +46,6 @@ name = "full_protocol"
 harness = false
 required-features = ["server"]
 
-[[bench]]
-name = "spiral"
-harness = false
-required-features = ["server"]
-
-[profile.samply]
-inherits = "release"
-debug = true
-
 # pop-vega (vega/core) depends on vega-prover through vega's workspace; its [patch] lives in
 # vega/Cargo.toml and does not reach this package, so it is repeated here (and in
 # e2e/pir/Cargo.toml). Run vega/scripts/fetch-vega-prover.sh before building with the `server`

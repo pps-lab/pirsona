@@ -120,16 +120,14 @@ def collect() -> dict:
 
 NEEDS = {
     "pir": ["cargo"], "database": ["cargo"], "zcash": ["cargo"], "vega": ["cargo"], "test": ["cargo", "node"],
-    "e2e": ["cargo", "node", "wasm-pack", "chrome"], "tables": [], "check": [], "figures": ["latexmk"],
+    "e2e": ["cargo", "node", "wasm-pack", "chrome"], "tables": [], "figures": [], "noir": ["nargo", "node"],
 }
 
 
-def check(info: dict, parts: list[str], heights: list[int], fresh_tables: bool) -> tuple[list[str], list[str]]:
+def check(info: dict, parts: list[str], heights: list[int]) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
     tools = info["tools"]
     needed = {tool for part in parts for tool in NEEDS.get(part, [])}
-    if "tables" in parts and fresh_tables:
-        needed |= {"nargo", "node"}  # the Noir proof benchmark runs with the PIR tables
     for tool in sorted(needed):
         if not tools.get(tool):
             errors.append(f"'{tool}' not found" + (" (set CHROME_PATH)" if tool == "chrome" else ""))
@@ -158,7 +156,6 @@ def main() -> int:
     p.add_argument("--out", type=Path)
     p.add_argument("--check", nargs="*", metavar="PART", help="parts of run_all.sh that are about to run")
     p.add_argument("--heights", type=int, nargs="*", default=[])
-    p.add_argument("--fresh-tables", action="store_true", help="the tables part will run the Noir proof benchmark")
     a = p.parse_args()
     info = collect()
     if a.out:
@@ -170,7 +167,7 @@ def main() -> int:
     c, t = info["cpu"], info["tools"]
     print(f"machine: {c['model']}, {c['cores']} cores, {info['memoryGB']} GB, {info['os']} {info['arch']}, AVX512 {'yes' if c['avx512'] else 'no'}")
     print("tools:   " + ", ".join(f"{k} {v or 'missing'}" for k, v in t.items()))
-    errors, warnings = check(info, a.check, a.heights, a.fresh_tables)
+    errors, warnings = check(info, a.check, a.heights)
     for w in warnings:
         print(f"warning: {w}")
     for e in errors:

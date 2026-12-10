@@ -79,7 +79,8 @@
     <h1>End-to-end benchmark</h1>
     <p>Full verifications in a row: each run creates a session, loads a fresh widget, taps the checkbox,
       signs with a mock passkey, fetches the key over PIR, proves and submits. Only the passkey prompt
-      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code>).</p>
+      is simulated (a software P-256 key, registered once with <code>ALLOW_UNATTESTED_REGISTRATION=1</code>).
+      The proofs are Vega proofs; the Noir proofs of the appendix run on <a href="/bench/noir/">their own page</a>.</p>
 
     <div class="layout">
       <section>

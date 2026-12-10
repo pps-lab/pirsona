@@ -115,6 +115,12 @@ app.get('/vega-mt/', (req, res) => res.type('text/javascript').sendFile(require(
 app.use('/vega-mt', express.static('vega/pkg/web-mt', { maxAge: '1d' }));
 // PIR browser client (wasm-pack --target web output of pir/wasm, built by `npm run build:pir`)
 app.use('/pir', express.static('pir/pkg/web', { maxAge: '1d' }));
+// The Noir proofs in a browser (noir/, built by `npm run build:noir`; not part of `npm run build`).
+if (require('fs').existsSync(require('path').join(__dirname, 'noir/dist/index.html'))) {
+  app.use('/bench/noir', express.static('noir/dist'));
+} else {
+  app.get('/bench/noir', (req, res) => res.status(404).type('text/plain').send('The Noir prover page is not built: run `npm run build:noir` in e2e/ and restart.\n'));
+}
 // Public URL of the PIR service (pir/), from which clients fetch their own key and Merkle path
 // privately. This server pushes credential changes to its internal API via pir-sync.js
 // (PIR_INTERNAL_URL + PIR_ADMIN_TOKEN).

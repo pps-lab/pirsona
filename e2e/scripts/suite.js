@@ -10,13 +10,14 @@
 //   [--series 20:relay,28:direct]   instead of the two above: exactly these series, in this order
 //   [--profile constrained] [--runs 10] [--pause-ms 5000] [--cooldown-s 30] [--suite-port 3399]
 //   [--skip-existing]           leave out the series that already have a results file
+//   [--no-caddy]                --external: do not start Caddy (the HTTPS front); run it yourself
 //   and bench.js's other options (--authenticator, --prover-threads, …), passed on to every series.
 //
 // Every series is a scripts/bench.js run of its own (its own deployment at that height, written to
 // results/<device>/h<height>-<profile>-<transport>.json); this script runs them in turn.
 //
-// --external (a phone): this also serves a small page at https://suite.HOST (Caddy routes it; the
-// Caddyfile is written before the first series) that waits for each series and opens it. On the
+// --external (a phone): this also starts Caddy for HTTPS and serves a small page at
+// https://suite.HOST (Caddy routes it; the Caddyfile is written before the first series) that waits for each series and opens it. On the
 // phone: open that address once and press Start. The page then runs every series by itself: the
 // bench page sends its results to the server and comes back to the suite page, which opens the next
 // series once that deployment is up. A few seconds' pause between runs (--pause-ms) and a cooldown
@@ -64,7 +65,7 @@ let series = seriesList();
 if (flag('skip-existing')) series = series.filter((s) => !fs.existsSync(resultPath(s)));
 
 // The options bench.js gets for every series: everything but this script's own.
-const own = new Set(['heights', 'direct-at', 'series', 'cooldown-s', 'suite-port', 'skip-existing', 'profile', 'height', 'transport', 'out']);
+const own = new Set(['heights', 'direct-at', 'series', 'cooldown-s', 'suite-port', 'skip-existing', 'no-caddy', 'profile', 'height', 'transport', 'out']);
 const passOn = [];
 for (let i = 0; i < argv.length; i++) {
   const name = argv[i].startsWith('--') ? argv[i].slice(2) : null;
@@ -173,7 +174,26 @@ function runSeries(s) {
 }
 
 let current = null;
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { if (current) current.kill('SIGTERM'); setTimeout(() => process.exit(130), 500); });
+let caddy = null;
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { if (current) current.kill('SIGTERM'); if (caddy) caddy.kill('SIGTERM'); setTimeout(() => process.exit(130), 500); });
+}
+
+// The HTTPS front (ports 80 and 443, certificates from Let's Encrypt), for as long as the suite
+// runs. --no-caddy leaves it to you: caddy run --config Caddyfile.local, in e2e/.
+function startCaddy() {
+  const manual = 'in e2e/, in a second terminal: caddy run --config Caddyfile.local   (ports 80 and 443 open)';
+  if (flag('no-caddy')) { console.error(`\nHTTPS: ${manual}`); return; }
+  caddy = spawn('caddy', ['run', '--config', 'Caddyfile.local', '--adapter', 'caddyfile'], { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'ignore', 'pipe'] });
+  let tail = '';
+  caddy.stderr.on('data', (c) => { tail = (tail + c).slice(-2000); });
+  caddy.on('error', () => { caddy = null; console.error(`\nCaddy is not installed (https://caddyserver.com/docs/install). Install it and start again, or ${manual}`); });
+  caddy.on('exit', (code) => {
+    if (caddy && code) console.error(`\nCaddy stopped (code ${code}); its last output:\n${tail}\nFix it and start again, or ${manual}`);
+    caddy = null;
+  });
+  caddy.on('spawn', () => console.error('HTTPS: started Caddy (ports 80 and 443 must be open to the internet).'));
+}
 
 async function main() {
   if (!series.length) { console.error('Nothing to run (every series has a results file; drop --skip-existing to rerun).'); return; }
@@ -185,7 +205,7 @@ async function main() {
       const port = Number(option(argv, 'port', 3400));
       writeCaddyfile({ publicHost, port, pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
         relayUrl: option(argv, 'relay-url', null), suitePort });
-      console.error('\nIn e2e/, in a second terminal: caddy run --config Caddyfile.local   (ports 80 and 443 open)');
+      startCaddy();
     }
     const page = publicHost ? `https://suite.${publicHost}` : `http://localhost:${suitePort}`;
     console.error(`\nOn the device, open ${page} and press Start.\n`);
@@ -211,8 +231,9 @@ async function main() {
   }
   state.finished = true;
   state.next = null;
+  if (caddy) setTimeout(() => caddy && caddy.kill('SIGTERM'), 60000).unref();
   console.error(`\nSuite done: ${series.length - failed.length} of ${series.length} series complete${failed.length ? `; failed: ${failed.join(', ')}` : ''}.`);
-  console.error('Then, in the repository root: make data figures   (and make compare for the figures next to the paper\'s)');
+  console.error('Then, in the repository root: make compare   (the figures from your results next to the paper\'s)');
   if (server) setTimeout(() => server.close(), 10_000); // let the page see "finished"
   if (failed.length) process.exitCode = 1;
 }

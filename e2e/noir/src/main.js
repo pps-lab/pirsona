@@ -1,3 +1,6 @@
+// The two Noir (UltraHonk) proofs of the paper's appendix, generated in this browser: the signature
+// proof and the accumulator proof, over a WebCrypto key or a real passkey. Prover only: the
+// presence checks of the benchmark page use the Vega proofs, which the server verifies.
 import { Noir } from '@noir-lang/noir_js';
 import { Barretenberg, BarretenbergVerifier, UltraHonkBackend } from '@aztec/bb.js';
 import { seedCrsFromSameOrigin } from './crs.js';
@@ -21,7 +24,6 @@ const threadsInput = document.querySelector('#threads');
 const iterationsInput = document.querySelector('#iterations');
 const verifyInput = document.querySelector('#verify');
 const heightInput = document.querySelector('#height');
-const proverInput = document.querySelector('#prover');
 const copyButton = document.querySelector('#copy-results');
 
 // Everything written to the log, kept so a run can be copied off a phone as a
@@ -91,7 +93,6 @@ function reportEnvironment() {
   }
   const requested = Number(params.get('height'));
   heightInput.value = String(HEIGHTS.includes(requested) ? requested : HEIGHTS[0]);
-  if (params.get('prover') === 'vega') proverInput.value = 'vega';
 }
 
 async function time(label, operation) {
@@ -135,13 +136,10 @@ async function run(mode) {
   document.addEventListener('visibilitychange', trackVisibility);
 
   try {
-    const prover = proverInput.value;
     const summary = {
-      prover,
+      prover: 'noir',
       mode,
-      ...(prover === 'vega'
-        ? await proveVega({ mode, threads, iterations, height })
-        : await proveNoir({ mode, threads, iterations, verifyLocally, height })),
+      ...(await proveNoir({ mode, threads, iterations, verifyLocally, height })),
       crossOriginIsolated,
       stayedVisible,
       hardwareConcurrency: navigator.hardwareConcurrency,
@@ -160,9 +158,7 @@ async function run(mode) {
     } else if (/memory|allocat|OOM/i.test(message)) {
       write('That looks like an out-of-memory failure. Things to try, cheapest first:');
       write('  1. ?threads=2 or ?threads=1 — each worker adds stack and scheduling pressure.');
-      write('  2. ?st=1 — drops cross-origin isolation, so the WASM heap is non-shared and');
-      write('     does not have to reserve its maximum up front. Slower, smallest footprint.');
-      write('  3. Close other tabs; mobile browsers cap total memory per tab, not per page.');
+      write('  2. Close other tabs; mobile browsers cap total memory per tab, not per page.');
     }
     console.error(error);
     window.__pirsona = { error: message, phase, threads, crossOriginIsolated };
@@ -271,116 +267,6 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
     publicInputs: signature.proof.publicInputs.length + accumulator.proof.publicInputs.length,
     verified: verifyLocally ? true : 'skipped',
   };
-}
-
-/**
- * Vega (../vega, the pps-lab/vega-passkeys submodule) for the same assertion. By default
- * the split pair, mirroring the Noir signature + accumulator proofs and linked by a
- * blinded commitment; `?vega=combined` proves the single statement verena.se uses.
- * With threads > 1 on a cross-origin-isolated page it loads the multithreaded build.
- * Witness generation happens inside prove, so it is part of the proof time.
- * Verification is not timed here: the relying party verifies natively
- * (vega/core/examples/bench_split.rs), which is where the tables take it from.
- */
-async function proveVega({ mode, threads: requestedThreads, iterations, height }) {
-  const form = params.get('vega') === 'combined' ? 'combined' : 'split';
-  const timings = {};
-  write(`Vega (${form}), Merkle path length ${height}, ${iterations} measured iteration(s).`);
-  phase = 'assertion';
-  const assertion = mode === 'passkey' ? await usePasskey() : await useSyntheticKey();
-
-  const worker = new VegaWorker();
-  try {
-    phase = 'vega wasm';
-    const loaded = await worker.call('load', { threads: requestedThreads });
-    timings.wasmLoadMs = loaded.ms;
-    const threads = loaded.threads;
-    write(`Vega wasm loaded (${threads > 1 ? `multithreaded, ${threads} threads` : 'single-threaded'}): ${timings.wasmLoadMs.toFixed(0)} ms`);
-    phase = 'vega setup';
-    const setup = await worker.call('setup', { depth: height, form });
-    timings.setupMs = setup.ms;
-    if (form === 'split') Object.assign(timings, { signatureSetupMs: setup.signatureMs, accumulatorSetupMs: setup.accumulatorMs });
-    write(`Prover keys (transparent setup, h=${height}): ${setup.ms.toFixed(0)} ms`);
-
-    phase = 'inputs';
-    const { inputs, root, ms: inputsMs } = await worker.call('inputs', { assertion, depth: height });
-    write(`Inputs + Poseidon commitment and root: ${inputsMs.toFixed(0)} ms`);
-
-    let proofs;
-    if (form === 'combined') {
-      phase = 'vega proof';
-      const cold = await worker.call('prove', { inputs });
-      timings.proofColdMs = cold.ms;
-      if (cold.publicValues[2] !== root) throw new Error('Vega proof exposes an unexpected Merkle root');
-      timings.proofMs = await sample(iterations, async () => (await worker.call('prove', { inputs })).ms);
-      write(`Vega proof: cold ${cold.ms.toFixed(0)} ms, median ${timings.proofMs.median.toFixed(0)} ms`);
-      proofs = { proofBytes: cold.proof.length, publicInputs: cold.publicValues.length };
-    } else {
-      const blind = randomBlind();
-      phase = 'signature proof';
-      const sig = await worker.call('proveSignature', { inputs, blind });
-      timings.signatureProofColdMs = sig.ms;
-      timings.signatureProofMs = await sample(iterations, async () =>
-        (await worker.call('proveSignature', { inputs, blind })).ms);
-      write(`Signature proof: cold ${sig.ms.toFixed(0)} ms, median ${timings.signatureProofMs.median.toFixed(0)} ms`);
-      phase = 'accumulator proof';
-      const acc = await worker.call('proveAccumulator', { inputs, blind });
-      timings.accumulatorProofColdMs = acc.ms;
-      timings.accumulatorProofMs = await sample(iterations, async () =>
-        (await worker.call('proveAccumulator', { inputs, blind })).ms);
-      write(`Accumulator proof: cold ${acc.ms.toFixed(0)} ms, median ${timings.accumulatorProofMs.median.toFixed(0)} ms`);
-      // Public values [hi, lo, link] and [link, root]: the halves must share the link.
-      if (sig.publicValues[2] !== acc.publicValues[0]) throw new Error('Split proofs do not share their link');
-      if (acc.publicValues[1] !== root) throw new Error('Accumulator proof exposes an unexpected Merkle root');
-      proofs = {
-        signatureProofBytes: sig.proof.length,
-        accumulatorProofBytes: acc.proof.length,
-        proofBytes: sig.proof.length + acc.proof.length,
-        publicInputs: sig.publicValues.length + acc.publicValues.length,
-      };
-    }
-
-    write('Done. Verification is measured natively (vega/core/examples/bench_split.rs).');
-    return { vegaForm: form, threads, iterations, merklePathLength: height, ...timings, ...proofs, verified: 'native' };
-  } finally {
-    worker.terminate();
-  }
-}
-
-/** A random field element below 2^248, as 0x-hex, for the split proofs' link. */
-function randomBlind() {
-  const bytes = crypto.getRandomValues(new Uint8Array(31));
-  return '0x' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-class VegaWorker {
-  constructor() {
-    this.worker = new Worker(new URL('./vega-worker.js', import.meta.url), { type: 'module' });
-    this.pending = new Map();
-    this.nextId = 0;
-    this.worker.onmessage = ({ data }) => {
-      const request = this.pending.get(data.id);
-      this.pending.delete(data.id);
-      if (data.ok) request?.resolve(data.result);
-      else request?.reject(new Error(data.error));
-    };
-    this.worker.onerror = event => {
-      for (const request of this.pending.values()) request.reject(new Error(event.message || 'Vega worker failed'));
-      this.pending.clear();
-    };
-  }
-
-  call(type, args = {}) {
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ id, type, ...args });
-    });
-  }
-
-  terminate() {
-    this.worker.terminate();
-  }
 }
 
 async function copyResults() {

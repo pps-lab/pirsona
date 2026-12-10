@@ -17,10 +17,10 @@ export async function seedCrsFromSameOrigin({ points, onProgress = () => {} }) {
 
   onProgress(`Fetching ${(requiredBytes / 1e6).toFixed(1)} MB of CRS from this origin...`);
   const [g1, g2] = await Promise.all([
-    fetch('/crs/g1.dat', { headers: { Range: `bytes=0-${requiredBytes - 1}` } })
+    fetch('crs/g1.dat', { headers: { Range: `bytes=0-${requiredBytes - 1}` } })
       .then(response => response.arrayBuffer())
       .then(buffer => new Uint8Array(buffer)),
-    fetch('/crs/g2.dat').then(response => response.arrayBuffer()).then(buffer => new Uint8Array(buffer)),
+    fetch('crs/g2.dat').then(response => response.arrayBuffer()).then(buffer => new Uint8Array(buffer)),
   ]);
 
   if (g1.length < requiredBytes) {
