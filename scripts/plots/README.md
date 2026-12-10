@@ -48,8 +48,8 @@ make data       # scripts/plots/data/ from your own runs only
 make compare    # scripts/plots/build/compare.pdf: each figure from data-paper/ next to data/
 ```
 
-`data-paper/` is the plot data as it went into the paper (`make paper` refreshes it when it
-copies `data/` there). `compare.py` builds every figure of `figures.tex` once from each folder
+`data-paper/` is the plot data as it went into the paper: `make paper-data` makes it from the
+stored runs in `results/paper/`, and `make paper` copies it into the paper. `compare.py` builds every figure of `figures.tex` once from each folder
 and puts the two next to each other, marking the figures whose data differs, so after a run of
 your own you see your figures beside the paper's.
 
@@ -59,8 +59,8 @@ and native Vega results in `results/`, and the end-to-end runs in `e2e/results/`
 inputs are not all there is not written, and `compare.pdf` shows its figure as not run. The
 paper's runs are kept in `results/paper/` (same layout: `server/tables/`, the device files,
 `e2e/`); point the scripts at them with their options (`--benchmarks`, `--device-results`,
-`--vega-native`, `--e2e-results`, `--zcash-tables`, and `database_to_csv.py --insertion-dir`
-and `--maintenance-dir`) to remake the paper's data. A laptop run without a server run
+`--vega-native`, `--e2e-results`, `--zcash-tables`, `--pirsona-insertion`, and
+`database_to_csv.py --criterion-dir` and `--rescaling-dir`) to remake the paper's data. A laptop run without a server run
 starts from a copy of the paper's tables; `scripts/.paper-pir-rows` then marks the PIR rows as
 the paper's, and only the proof tables are made from them.
 

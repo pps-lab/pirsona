@@ -6,8 +6,8 @@ from (scripts/plots/data-paper/) and from the data in scripts/plots/data/ (yours
 
 Writes scripts/plots/build/compare.pdf, and the same as a static page that opens without a server,
 scripts/plots/build/compare.html (the figures embedded as SVG; needs pdftocairo from poppler): one row per figure, the paper's on the left, yours on the
-right, marked "same data" when none of the files the figure reads differ. data-paper/ is a copy of
-the plot data as it went into the paper (scripts/export_to_paper.sh refreshes it). data/ holds only
+right, marked "same data" when none of the files the figure reads differ. data-paper/ is
+the plot data as it went into the paper (make paper-data makes it from results/paper/). data/ holds only
 what your own runs produced, so a figure whose data you have not made yet is marked "not run".
 data-paper/ holds only what the paper's figures were made from: a figure it has no data for (one
 that is not in the paper, or whose runs were not recorded) is marked "no paper data" on the left.

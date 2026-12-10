@@ -696,16 +696,27 @@ def build_network(out_dir: Path, series: dict[int, dict], ohttp_bytes: Optional[
     print(f"Wrote {shown(body)}")
 
 
-def build_zcash_insertion(tables: Path, out_dir: Path) -> None:
-    """Cost of admitting one credential: the Zcash baseline against ours."""
+def build_zcash_insertion(tables: Path, out_dir: Path, pirsona_insertion: Optional[Path] = None) -> None:
+    """Cost of admitting one credential: the Zcash baseline against ours. ``pirsona_insertion``,
+    a Criterion directory of the ``database`` benchmark, replaces the table's own insertion row
+    (the paper's: insertion as its maintenance table reports it, from the c8i.96xlarge run)."""
     _build_zcash_comparison(
         tables / "zcash_pir_insertion.tex",
         ZCASH_INSERTION_ROWS,
         out_dir / "zcash-insertion.csv",
+        pirsona_insertion,
     )
 
 
-def _build_zcash_comparison(path: Path, row_spec, out_path: Path) -> None:
+def criterion_insertion_ms(criterion: Path, height: int) -> Optional[float]:
+    """Mean insertion time (ms) at a height from the database benchmark's Criterion output."""
+    path = criterion / f"database insertion height {height}" / "new" / "estimates.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))["mean"]["point_estimate"] / 1e6
+
+
+def _build_zcash_comparison(path: Path, row_spec, out_path: Path, pirsona_insertion: Optional[Path] = None) -> None:
     """One CSV pairing the Zcash baseline against ours, height by height.
 
     Only heights where both systems have a measurement are emitted, so a
@@ -717,6 +728,9 @@ def _build_zcash_comparison(path: Path, row_spec, out_path: Path) -> None:
         if label not in rows:
             raise KeyError(f"{path}: expected row {label!r}")
         series[column] = [None if v is None else v * scale for v in rows[label]]
+    if pirsona_insertion is not None:
+        series["pirsona_insert"] = [criterion_insertion_ms(pirsona_insertion, height) for height in heights]
+        print(f"  zcash-insertion.csv: our insertion times from {in_repo(pirsona_insertion)}")
 
     records = []
     for index, height in enumerate(heights):
@@ -1027,6 +1041,13 @@ def main() -> None:
              f"(default: {DEFAULT_ZCASH_TABLES})",
     )
     parser.add_argument(
+        "--pirsona-insertion",
+        type=Path,
+        default=None,
+        help="Criterion directory of the database benchmark whose insertion times the Zcash figure "
+             "shows for our system (default: the insertion row of zcash_pir_insertion.tex)",
+    )
+    parser.add_argument(
         "--e2e-device",
         default="iphone17pro-safari",
         help="phones whose end-to-end series (constrained link, relay, split proof) make "
@@ -1189,7 +1210,7 @@ def main() -> None:
 
     zcash_tables = args.zcash_tables.expanduser()
     if (zcash_tables / "zcash_pir_insertion.tex").is_file():
-        build_zcash_insertion(zcash_tables.resolve(), args.out)
+        build_zcash_insertion(zcash_tables.resolve(), args.out, args.pirsona_insertion and args.pirsona_insertion.expanduser().resolve())
     else:
         print(f"  skipping zcash-insertion.csv: no zcash_pir_insertion.tex in {in_repo(zcash_tables)}/ (make server writes it)")
 

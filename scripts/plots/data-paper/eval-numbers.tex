@@ -125,11 +125,11 @@
 \newcommand{\evalOhttpUnshapedPercent}{\evalmissing}  % % | the same, relative to direct | as above
 
 % --- Database maintenance (fig:db-maintenence-benchmarks)
-\newcommand{\evalInsertMsTwenty}{2.0}  % ms | insert one credential, 2^20 | database-maintenance.csv: insertion_ms
-\newcommand{\evalInsertMsTwentyTwo}{2.2}  % ms | insert one credential, 2^22 | database-maintenance.csv: insertion_ms
-\newcommand{\evalInsertMsTwentyFour}{2.6}  % ms | insert one credential, 2^24 | database-maintenance.csv: insertion_ms
-\newcommand{\evalInsertMsTwentySix}{2.8}  % ms | insert one credential, 2^26 | database-maintenance.csv: insertion_ms
-\newcommand{\evalInsertMsTwentyEight}{3.1}  % ms | insert one credential, 2^28 | database-maintenance.csv: insertion_ms
+\newcommand{\evalInsertMsTwenty}{3.1}  % ms | insert one credential, 2^20 | database-maintenance.csv: insertion_ms
+\newcommand{\evalInsertMsTwentyTwo}{3.0}  % ms | insert one credential, 2^22 | database-maintenance.csv: insertion_ms
+\newcommand{\evalInsertMsTwentyFour}{3.4}  % ms | insert one credential, 2^24 | database-maintenance.csv: insertion_ms
+\newcommand{\evalInsertMsTwentySix}{3.9}  % ms | insert one credential, 2^26 | database-maintenance.csv: insertion_ms
+\newcommand{\evalInsertMsTwentyEight}{4.3}  % ms | insert one credential, 2^28 | database-maintenance.csv: insertion_ms
 \newcommand{\evalRemovalMsTwenty}{2.5}  % ms | remove one credential, 2^20 | database-maintenance.csv: removal_ms
 \newcommand{\evalRemovalMsTwentyTwo}{2.7}  % ms | remove one credential, 2^22 | database-maintenance.csv: removal_ms
 \newcommand{\evalRemovalMsTwentyFour}{2.9}  % ms | remove one credential, 2^24 | database-maintenance.csv: removal_ms
@@ -140,25 +140,25 @@
 \newcommand{\evalRescaleSecondsTwentyFour}{59}  % s | rebuild at this height, 2^24 | database-maintenance.csv: rescaling_s
 \newcommand{\evalRescaleSecondsTwentySix}{\evalmissing}  % s | rebuild at this height, 2^26 | database-maintenance.csv: rescaling_s
 \newcommand{\evalRescaleSecondsTwentyEight}{\evalmissing}  % s | rebuild at this height, 2^28 | database-maintenance.csv: rescaling_s
-\newcommand{\evalInsertMsMax}{3.1}  % ms | slowest insertion, 2^20 to 2^28 | database-maintenance.csv: max insertion_ms
+\newcommand{\evalInsertMsMax}{4.3}  % ms | slowest insertion, 2^20 to 2^28 | database-maintenance.csv: max insertion_ms
 \newcommand{\evalRemovalMsMax}{3.9}  % ms | slowest removal, 2^20 to 2^28 | database-maintenance.csv: max removal_ms
 
 % --- Insertion in the Zcash construction (fig:zcash:insertion)
 \newcommand{\evalZcashInsertSecondsNineteen}{7.5}  % s | Zcash insertion (rebuild), 2^19 | zcash-insertion.csv: zcash_rebuild
 \newcommand{\evalZcashInsertMinutesNineteen}{0.12}  % min | the same in minutes | zcash-insertion.csv: zcash_rebuild
-\newcommand{\evalZcashOverheadNineteen}{3900}  % x | Zcash insertion over ours, 2^19 | zcash-insertion.csv: overhead
+\newcommand{\evalZcashOverheadNineteen}{2700}  % x | Zcash insertion over ours, 2^19 | zcash-insertion.csv: overhead
 \newcommand{\evalZcashInsertSecondsTwenty}{8.2}  % s | Zcash insertion (rebuild), 2^20 | zcash-insertion.csv: zcash_rebuild
 \newcommand{\evalZcashInsertMinutesTwenty}{0.14}  % min | the same in minutes | zcash-insertion.csv: zcash_rebuild
-\newcommand{\evalZcashOverheadTwenty}{4100}  % x | Zcash insertion over ours, 2^20 | zcash-insertion.csv: overhead
+\newcommand{\evalZcashOverheadTwenty}{2700}  % x | Zcash insertion over ours, 2^20 | zcash-insertion.csv: overhead
 \newcommand{\evalZcashInsertSecondsTwentyTwo}{21}  % s | Zcash insertion (rebuild), 2^22 | zcash-insertion.csv: zcash_rebuild
 \newcommand{\evalZcashInsertMinutesTwentyTwo}{0.35}  % min | the same in minutes | zcash-insertion.csv: zcash_rebuild
-\newcommand{\evalZcashOverheadTwentyTwo}{9500}  % x | Zcash insertion over ours, 2^22 | zcash-insertion.csv: overhead
+\newcommand{\evalZcashOverheadTwentyTwo}{6900}  % x | Zcash insertion over ours, 2^22 | zcash-insertion.csv: overhead
 \newcommand{\evalZcashInsertSecondsTwentyFour}{55}  % s | Zcash insertion (rebuild), 2^24 | zcash-insertion.csv: zcash_rebuild
 \newcommand{\evalZcashInsertMinutesTwentyFour}{0.92}  % min | the same in minutes | zcash-insertion.csv: zcash_rebuild
-\newcommand{\evalZcashOverheadTwentyFour}{21000}  % x | Zcash insertion over ours, 2^24 | zcash-insertion.csv: overhead
+\newcommand{\evalZcashOverheadTwentyFour}{16000}  % x | Zcash insertion over ours, 2^24 | zcash-insertion.csv: overhead
 \newcommand{\evalZcashInsertSecondsTwentySix}{180}  % s | Zcash insertion (rebuild), 2^26 | zcash-insertion.csv: zcash_rebuild
 \newcommand{\evalZcashInsertMinutesTwentySix}{3}  % min | the same in minutes | zcash-insertion.csv: zcash_rebuild
-\newcommand{\evalZcashOverheadTwentySix}{64000}  % x | Zcash insertion over ours, 2^26 | zcash-insertion.csv: overhead
+\newcommand{\evalZcashOverheadTwentySix}{46000}  % x | Zcash insertion over ours, 2^26 | zcash-insertion.csv: overhead
 
 % --- Zero-knowledge proofs, Vega (tab:zk); ranges are over the tree heights 2^20 to 2^28
 \newcommand{\evalZkLaptopAccMsMin}{127}  % ms | accumulator proof, laptop, fastest height | zk-results.csv: min m5-vega_acc_proof_ms
