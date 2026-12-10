@@ -67,6 +67,8 @@
   evaltotal/.style={font=\scriptsize, inner sep=0pt, above=1.5pt},
   % Time a message spends on the link (needs the tikz patterns library).
   evalnet/.style={pattern=north east lines, pattern color=black!55},
+  % Error bar of a measured total: one standard deviation over the runs, each way.
+  evalerror/.style={draw=black, line width=0.5pt},
   % Reference line for a measured baseline, plus its inline label.
   evalbaseline/.style={draw=black!75, dashed, line width=0.7pt},
   evalbaselinelabel/.style={font=\scriptsize, inner sep=0pt, anchor=south west,
@@ -75,6 +77,28 @@
 
 % Half the width of a hand-drawn bar, in axis units (one unit per category).
 \newcommand{\evalbarhalfwidth}{0.3}
+
+% \evalensurecol{<column>}{<table>}: add <column> to a table read with \pgfplotstableread, all
+% zeros, if it has none (plot data written before the column existed).
+\newcommand{\evalensurecol}[2]{%
+  \def\evalhascol{0}%
+  \pgfplotstableforeachcolumn#2\as\evalcolname{\edef\evaltmp{#1}\ifx\evalcolname\evaltmp\gdef\evalhascol{1}\fi}%
+  \if\evalhascol0\pgfplotstablecreatecol[create col/set={0}]{#1}#2\fi}
+
+% \evalerrorbar{<x>}{<y>}{<sd>}: a vertical error bar of +-<sd> around (<x>,<y>) in axis
+% units, with caps; \evalhorrorbar{<x>}{<y>}{<sd>}: the same, horizontal. Nothing for sd 0.
+\newcommand{\evalerrorbar}[3]{%
+  \ifdim #3pt>0pt
+    \draw[evalerror] (axis cs:#1,#2-#3) -- (axis cs:#1,#2+#3)
+      (axis cs:#1-0.09,#2-#3) -- (axis cs:#1+0.09,#2-#3)
+      (axis cs:#1-0.09,#2+#3) -- (axis cs:#1+0.09,#2+#3);
+  \fi}
+\newcommand{\evalhorrorbar}[3]{%
+  \ifdim #3pt>0pt
+    \draw[evalerror] (axis cs:#1-#3,#2) -- (axis cs:#1+#3,#2)
+      (axis cs:#1-#3,#2-0.12) -- (axis cs:#1-#3,#2+0.12)
+      (axis cs:#1+#3,#2-0.12) -- (axis cs:#1+#3,#2+0.12);
+  \fi}
 
 % \evallegend{<fill>}{<label>}: legend swatch with no associated data series
 % (the latency bars are drawn by hand, so they carry no \addplot).

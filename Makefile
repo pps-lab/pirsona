@@ -3,7 +3,7 @@
 
 HEIGHT ?= 20
 
-.PHONY: help local laptop server phone noir data figures compare paper docker docker-laptop clean
+.PHONY: help local laptop server phone noir data compare paper docker docker-laptop clean
 
 help:
 	@echo "Try it:"
@@ -15,8 +15,7 @@ help:
 	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
 	@echo "Look at the results:"
 	@echo "  make compare   scripts/plots/build/compare.pdf: each figure from the paper's data next to this checkout's"
-	@echo "  make figures   scripts/plots/build/figures.pdf: every generated figure and table"
-	@echo "  make data      only regenerate scripts/plots/data/ from the results in the repository"
+	@echo "  make data      only regenerate scripts/plots/data/ from your own runs"
 	@echo "Container with the pinned toolchain:"
 	@echo "  make docker    build the image;   make docker-laptop   run the laptop step inside it"
 
@@ -50,23 +49,19 @@ phone:
 noir:
 	scripts/run_all.sh --only noir,tables,figures
 
-# The plot data from the stored results: the server runs in results/server/, the device proving
-# times in results/ (*prove_results*), the end-to-end runs in e2e/results/. (After a server run of your own,
-# scripts/run_all.sh --only tables,figures --fresh reads this checkout's Criterion output instead.)
-# A browser proving run of this laptop (make laptop, results/laptop-chrome_vega_prove_results.json)
-# replaces the paper's Apple M5 Pro recording in the computation-only latency figure.
-PLOT_DEVICE ?= $(if $(wildcard results/laptop-chrome_vega_prove_results.json),laptop-chrome-vega)
+# The plot data from your own runs only: the server tables in scripts/ and zcash-pir/scripts/ and
+# the database benchmark in target/criterion/ (make server), the device proving runs and native
+# Vega results in results/ and the end-to-end runs in e2e/results/ (make laptop, make phone). An
+# output whose inputs you have not run is not written. The paper's runs are in results/paper/ and
+# the plot data made from them in scripts/plots/data-paper/.
 data:
-	python3 scripts/plots/gen_plot_data.py --benchmarks results/server/tables --zcash-tables results/server/tables $(if $(PLOT_DEVICE),--plot-device $(PLOT_DEVICE))
+	rm -rf scripts/plots/data && mkdir -p scripts/plots/data
+	python3 scripts/plots/gen_plot_data.py
 	python3 scripts/database_to_csv.py
 	python3 scripts/e2e_to_csv.py
 
-figures: data
-	cd scripts && latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
-	@echo "scripts/plots/build/figures.pdf"
-
 # Each figure built from scripts/plots/data-paper/ (the data in the paper) next to one from
-# scripts/plots/data/ (regenerated from this checkout's results).
+# scripts/plots/data/ (your runs; "not run" where you have none).
 compare: data
 	python3 scripts/plots/compare.py
 

@@ -402,6 +402,12 @@ def shown(path: Path) -> str:
     return str(path.relative_to(PAPER_ROOT)) if path.resolve().is_relative_to(PAPER_ROOT) else str(path)
 
 
+def in_repo(path: Path) -> str:
+    """A path as the messages show it: relative to the repository root."""
+    path = path.resolve()
+    return str(path.relative_to(ZK_PASSKEYS)) if path.is_relative_to(ZK_PASSKEYS) else str(path)
+
+
 def write_csv(path: Path, fieldnames: list[str], records: list[dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -447,7 +453,8 @@ def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrai
         seg = e.segments(s, e.interaction_model(s["data"]["runs"], e.INTERACTION_MS))
         if seg:
             out[s["height"]] = {k: v / 1000 for k, v in seg.items()} | {
-                "total": s["data"]["summary"]["medianMs"]["tapToVerified"] / 1000, "device": s["device"]}
+                "total": s["data"]["summary"]["medianMs"]["tapToVerified"] / 1000,
+                "total_sd": e.total_sd(s["data"]["runs"]) / 1000, "device": s["device"]}
     return out
 
 
@@ -564,7 +571,7 @@ def build_latency(
             **{column: fmt(value) for column, value in net.items()},
             **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
-            **({"source": "model", "measured": 0} if net else {}),
+            **({"total_sd": 0, "source": "model", "measured": 0} if net else {}),
         }
         if net and measured and height in measured:
             m = measured[height]
@@ -577,6 +584,7 @@ def build_latency(
                 "net_treepir": fmt(m["net_treepir_query"] + m["net_treepir_response"]),
                 "compute_total": fmt(m["pubparams"] + m["kpir"] + max(m["treepir"], m["sig_proof"]) + m["acc_proof"] + m["verify"]),
                 "total": fmt(m["total"]),
+                "total_sd": fmt(m["total_sd"]),
                 "source": f"measured:{m['device']}",
                 "measured": 1,
             })
@@ -587,7 +595,7 @@ def build_latency(
         write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
     else:
         fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
-                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "source", "measured"]
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured"]
         write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
 
 
@@ -696,7 +704,7 @@ def _build_zcash_comparison(path: Path, row_spec, out_path: Path) -> None:
 def load_vega_native(path: Path) -> dict[int, dict]:
     """{depth: native split-pair verification (ms) and proof size (KB)}."""
     if not path.is_file():
-        print(f"  no native Vega results at {path}; Vega verification left blank")
+        print(f"  no native Vega results at {in_repo(path)} (make laptop writes them)")
         return {}
     native = {}
     for run in parse_runs(path):
@@ -912,13 +920,13 @@ def main() -> None:
         "--plot-device",
         default=None,
         help="which client's proving times the computation-only latency figure uses "
-             "(default: m5-vega with --prover vega, m5 with --prover noir)",
+             "(default: laptop-chrome-vega, else m5-vega, else any Vega run; without -vega with --prover noir)",
     )
     parser.add_argument(
         "--link-device",
         default=None,
         help="which client's proving times the latency figure on the constrained link uses "
-             "(default: iphone-vega with --prover vega, iphone with --prover noir)",
+             "(default: iphone-vega, else iphone17pro-safari-vega, else the --plot-device; without -vega with --prover noir)",
     )
     parser.add_argument(
         "--verify-from",
@@ -983,40 +991,59 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    # Only this checkout's own runs go in: an output whose inputs are not all there is skipped
+    # (scripts/plots/compare.py shows it as not run). The paper's runs are in results/paper/ and
+    # the plot data made from them in scripts/plots/data-paper/.
     benchmarks = args.benchmarks.expanduser().resolve()
-    if not benchmarks.is_dir():
-        raise SystemExit(f"benchmark directory not found: {benchmarks}")
+    tables = (benchmarks / "latency.tex").is_file() and (benchmarks / "network.tex").is_file()
+    # A Noir run alone (make noir) fills its rows into a copy of the paper's tables, whose PIR
+    # rows are then still the paper's (scripts/run_all.sh marks that).
+    server = tables and not (benchmarks / ".paper-pir-rows").exists()
+    if not tables:
+        print(f"  no latency.tex and network.tex in {in_repo(benchmarks)}/ (make server writes them)")
+    elif not server:
+        print(f"  the PIR rows in {in_repo(benchmarks)}/ are the paper's (no make server yet)")
 
     devices: dict[str, dict[int, dict]] = {}
     if args.device_results.exists():
         devices = load_device_results(args.device_results.expanduser().resolve())
-        for name in sorted(devices):
-            heights = ", ".join(str(height) for height in sorted(devices[name]))
-            print(f"  {name}: h={heights}")
-    else:
-        print(f"  no device results at {args.device_results}; using server proving times")
+    for name in sorted(devices):
+        heights = ", ".join(str(height) for height in sorted(devices[name]))
+        print(f"  {name}: h={heights}")
+    if not devices:
+        print(f"  no device proving runs in {in_repo(args.device_results.expanduser())}/ (make laptop writes one)")
+
+    suffix = VEGA_SUFFIX if args.prover == "vega" else ""
+    candidates = [name for name in sorted(devices) if name.endswith(VEGA_SUFFIX) == (args.prover == "vega")]
+
+    def pick(preferred: list[str]) -> Optional[str]:
+        for name in preferred + candidates:
+            if name in devices and name in candidates:
+                return name
+        return None
 
     if args.plot_device is None:
-        args.plot_device = "m5-vega" if args.prover == "vega" else "m5"
+        args.plot_device = pick([f"laptop-chrome{suffix}", f"m5{suffix}"])
     if args.link_device is None:
-        args.link_device = "iphone-vega" if args.prover == "vega" else "iphone"
+        args.link_device = pick([f"iphone{suffix}", f"iphone17pro-safari{suffix}", args.plot_device or ""])
     if args.zk_table is None:
         args.zk_table = args.prover
     vega_native = load_vega_native(args.vega_native.expanduser())
 
-    def device_runs(name: str, option: str, figure: str) -> dict[int, dict]:
+    def device_runs(name: Optional[str], option: str, figure: str) -> dict[int, dict]:
+        if name is None:
+            return {}
         runs = devices.get(name, {})
-        if devices and not runs:
-            raise SystemExit(f"{option} {name!r} has no runs; available: " + ", ".join(sorted(devices)))
-        if runs:
-            print(f"  {figure} uses '{name}' proving times")
-            missing = [height for height in HEIGHTS if height not in runs]
-            if missing and args.device_fallback == "nearest":
-                print(
-                    f"  warning: no {name} run for h="
-                    + ", ".join(map(str, missing))
-                    + "; reusing the nearest measured height (marked device-est)"
-                )
+        if not runs:
+            raise SystemExit(f"{option} {name!r} has no runs; available: " + (", ".join(sorted(devices)) or "none"))
+        print(f"  {figure} uses '{name}' proving times")
+        missing = [height for height in HEIGHTS if height not in runs]
+        if missing and args.device_fallback == "nearest":
+            print(
+                f"  warning: no {name} run for h="
+                + ", ".join(map(str, missing))
+                + "; reusing the nearest measured height (marked device-est)"
+            )
         return runs
 
     runs = device_runs(args.plot_device, "--plot-device", "latency figure (computation)")
@@ -1030,7 +1057,6 @@ def main() -> None:
     if args.prover == "vega":
         # The relying party verifies the Vega pair natively (bench_split).
         verify_ms = {height: native["verify_ms"] for height, native in vega_native.items()}
-        print("  verification: native Vega (signature + accumulator)")
     elif args.verify_from == "device":
         for name in [args.plot_device] + [n for n in sorted(devices) if not n.endswith(VEGA_SUFFIX)]:
             measured = {
@@ -1046,21 +1072,38 @@ def main() -> None:
             print("  no device measured verification; using the server table")
 
     proof_kb = {height: native["proof_kb"] for height, native in vega_native.items()} if args.prover == "vega" else None
-    overhead = ohttp_overhead(args.e2e_results.expanduser())
-    print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
-    build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
-    for height in HEIGHTS:
-        print(f"  link figure, 2^{height}: " + (f"measured end to end ({measured[height]['device']})" if height in measured
-                                               else "composed (no end-to-end series yet)"))
-    build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
-                  args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
-    build_network(benchmarks, args.out, proof_kb)
+    # With Vega, verification and the proof size come from the native run (make laptop).
+    native_ok = args.prover != "vega" or bool(vega_native)
+
+    def skip(output: str, needs: list[tuple[bool, str]]) -> bool:
+        missing = [what for ok, what in needs if not ok]
+        if missing:
+            print(f"  skipping {output}: no " + ", ".join(missing))
+        return bool(missing)
+
+    server_need = (server, "server run (make server)")
+    native_need = (native_ok, "native Vega run (make laptop)")
+    if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
+        build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
+    if not skip("system-latency-link.csv", [server_need, (bool(link_runs), "device proving run (make laptop)"), native_need]):
+        overhead = ohttp_overhead(args.e2e_results.expanduser())
+        print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
+        measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
+        for height in HEIGHTS:
+            print(f"  link figure, 2^{height}: " + (f"measured end to end ({measured[height]['device']})" if height in measured
+                                                   else "composed (no end-to-end series yet)"))
+        build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
+                      args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
+    if not skip("system-network.csv", [server_need, native_need]):
+        build_network(benchmarks, args.out, proof_kb)
     if args.zk_table == "vega":
-        build_zk_table_vega(args.out, devices, vega_native)
+        if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
+            build_zk_table_vega(args.out, devices, vega_native)
+        else:
+            print("  skipping zk-table.tex: no Vega run (make laptop)")
         # The Noir proofs are reported next to it (appendix), in files of their own.
         noir = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
-        if noir:
+        if noir and not skip("zk-table-noir.tex", [(tables, "Noir tables (make noir)")]):
             noir_verify: dict[int, float] = {}
             for name in ["m5"] + sorted(noir):
                 measured = {
@@ -1075,22 +1118,14 @@ def main() -> None:
     else:
         if args.zk_table == "noir":
             devices = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
-        build_zk_table(benchmarks, args.out, devices, verify_ms, vega_native)
+        if not skip("zk-table.tex", [server_need]):
+            build_zk_table(benchmarks, args.out, devices, verify_ms, vega_native)
 
-    # The baseline tables are generated output and are not checked in, so a
-    # checkout without them still regenerates everything else. The CSV this
-    # produces *is* checked in, so the figure keeps building either way.
     zcash_tables = args.zcash_tables.expanduser()
-    built_any = False
-    for name, builder in (
-        ("zcash_pir_insertion.tex", build_zcash_insertion),
-    ):
-        if (zcash_tables / name).is_file():
-            builder(zcash_tables.resolve(), args.out)
-            built_any = True
-    if not built_any:
-        print(f"  no Zcash baseline tables at {zcash_tables}; keeping the committed CSVs")
-
+    if (zcash_tables / "zcash_pir_insertion.tex").is_file():
+        build_zcash_insertion(zcash_tables.resolve(), args.out)
+    else:
+        print(f"  skipping zcash-insertion.csv: no zcash_pir_insertion.tex in {in_repo(zcash_tables)}/ (make server writes it)")
 
 if __name__ == "__main__":
     main()

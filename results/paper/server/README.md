@@ -30,14 +30,20 @@ Notes on what these runs do and do not cover:
 The latency table is a function of `c8i-96x-full-protocol/criterion`:
 
 ```bash
-cp results/server/tables/latency.tex results/server/tables/network.tex scripts/
+cp results/paper/server/tables/latency.tex results/paper/server/tables/network.tex scripts/
 python3 scripts/full_protocol_to_latex.py --pir-only --cores 384 \
-    --criterion-dir results/server/c8i-96x-full-protocol/criterion
-diff scripts/latency.tex results/server/tables/latency.tex    # no difference
+    --criterion-dir results/paper/server/c8i-96x-full-protocol/criterion
+diff scripts/latency.tex results/paper/server/tables/latency.tex    # no difference
 ```
 
-and the plot data in `scripts/plots/data/` is a function of `tables/` and the client results:
+and the plot data is a function of `tables/` and the client results next to it in `results/paper/`
+(`make data` reads only your own runs, so name these explicitly):
 
 ```bash
-make data      # gen_plot_data.py, database_to_csv.py, e2e_to_csv.py
+P=results/paper; O=/tmp/paper-data; mkdir -p $O
+python3 scripts/plots/gen_plot_data.py --benchmarks $P/server/tables --zcash-tables $P/server/tables \
+    --device-results $P --vega-native $P/native_vega_results.json --e2e-results $P/e2e --plot-device m5-vega --out $O
+python3 scripts/database_to_csv.py --insertion-dir $P/server/m8i-24x-zcash/pirsona-criterion \
+    --maintenance-dir $P/server/c8i-96x-database/criterion --out $O/database-maintenance.csv
+python3 scripts/e2e_to_csv.py --e2e-results $P/e2e --out $O
 ```

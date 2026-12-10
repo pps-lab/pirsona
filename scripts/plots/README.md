@@ -44,8 +44,7 @@ scale is logarithmic.
 From the root of this repository:
 
 ```sh
-make data       # scripts/plots/data/ from results/server/tables, results/ and e2e/results
-make figures    # scripts/plots/build/figures.pdf: every figure and table below, standalone
+make data       # scripts/plots/data/ from your own runs only
 make compare    # scripts/plots/build/compare.pdf: each figure from data-paper/ next to data/
 ```
 
@@ -54,9 +53,16 @@ copies `data/` there). `compare.py` builds every figure of `figures.tex` once fr
 and puts the two next to each other, marking the figures whose data differs, so after a run of
 your own you see your figures beside the paper's.
 
-`make data` reads the stored server tables. After a fresh benchmark run the tables are in
-`scripts/` and `zcash-pir/scripts/`; `scripts/run_all.sh --server` picks those up by itself, and
-`scripts/run_all.sh --only tables,figures --fresh` does so again later.
+`make data` empties `data/` and fills it from your own runs only: the server tables in `scripts/`
+and `zcash-pir/scripts/`, the database benchmark in `target/criterion/`, the device proving runs
+and native Vega results in `results/`, and the end-to-end runs in `e2e/results/`. A file whose
+inputs are not all there is not written, and `compare.pdf` shows its figure as not run. The
+paper's runs are kept in `results/paper/` (same layout: `server/tables/`, the device files,
+`e2e/`); point the scripts at them with their options (`--benchmarks`, `--device-results`,
+`--vega-native`, `--e2e-results`, `--zcash-tables`, and `database_to_csv.py --insertion-dir`
+and `--maintenance-dir`) to remake the paper's data. A `make noir` run without a server run
+fills its rows into a copy of the paper's tables; `scripts/.paper-pir-rows` then marks the PIR
+rows as the paper's, and only the Noir table is made from them.
 
 `figures.tex` is a small standalone document that loads the same packages as the paper,
 `plotstyle.tex` and every figure and table source in this folder. The sources are the ones the
@@ -127,7 +133,7 @@ pair, a signature proof and an accumulator proof linked by a blinded commitment,
 mirroring the Noir circuits. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
 gets its own block in the ZK table and never feeds the latency figure. Browser runs
 on a Mac aren't recognised from the user agent, so the result file carries
-`"device": "m5"` explicitly (`results/m5_vega_prove_results.json`, 8 threads).
+`"device": "m5"` explicitly (`results/paper/m5_vega_prove_results.json`, 8 threads).
 
 Per device, the block shows `Sig. proof` and `Accum. proof` (from
 `signatureProofMs` / `accumulatorProofMs`) and `Combined proof` (from `proofMs`),
@@ -143,7 +149,7 @@ medians (a ~20 ms native verify is sensitive to single outliers), and both proof
 bytes.
 
 iPhone Vega numbers are runs in Safari (4 threads, split pair),
-in `results/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
+in `results/paper/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
 no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
 be added the same way with `proofMs`, and fill `Combined proof`.
 
@@ -178,7 +184,7 @@ present.
 | `gen_plot_data.py` | Benchmark tables and client results → CSV and table bodies |
 | `../database_to_csv.py` | Criterion output of the `database` benchmark → `data/database-maintenance.csv` |
 | `../e2e_to_csv.py` | End-to-end results → `data/e2e-*.csv`, `data/e2e-numbers.tex` |
-| `figures.tex` | Standalone document with every figure and table (`make figures`) |
+| `figures.tex` | Preamble and figure list that `compare.py` builds each figure from; also a standalone document with every figure and table, given a complete `data/` |
 | `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
 | `data/e2e-constrained.csv` | Its data, in seconds |
 | `figure-e2e-interaction.tex` | `\label{fig:e2e:interaction}`: timeline at 2^28 on the link through Oblivious HTTP, the parameter generation and upload overlapping a `\interactiontime` s interaction; data in `data/system-latency-link.csv` |
@@ -225,7 +231,7 @@ macros directly would draw every bar with the last row's values.
 `figure-system-latency-link.tex` (`data/system-latency-link.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
 round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
-overhead measured in `e2e/results/constrained-*.json`) over the link plus one round trip. The
+overhead measured in `e2e/results/laptop-chrome/h20-constrained-*.json`) over the link plus one round trip. The
 parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
 (`net_treepir`) and the proof (`net_proof`) are separate columns.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.

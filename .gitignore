@@ -15,15 +15,20 @@ __pycache__/
 *.out
 *.tex
 !/scripts/plots/*.tex
-!/scripts/plots/data/*.tex
 !/scripts/plots/data-paper/*.tex
-!/results/server/tables/*.tex
+!/results/paper/server/tables/*.tex
 /scripts/plots/build/
+# Your own runs; the paper's are in results/paper/ and its plot data in scripts/plots/data-paper/.
+/scripts/plots/data/
+/results/*prove_results*
+/results/native_vega_results.json
+/e2e/results/
 /results/machine-info.json
-# Tables a benchmark run writes; the ones the paper uses are stored in results/server/tables
+# Tables a benchmark run writes; the ones the paper uses are stored in results/paper/server/tables
 /scripts/latency.tex
 /scripts/network.tex
 /scripts/mutations.tex
+/scripts/.paper-pir-rows
 /venv
 profile.json.gz
 
