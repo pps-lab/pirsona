@@ -1,11 +1,12 @@
 //! Benchmarks for time it takes to maintain the database. These include (for various database heights)
-//! - Time to add a credential to the database (without rescaling)
-//! - Time to remove a credential from the database
+//! - Time to add a credential to a full database with one free leaf (without rescaling)
+//! - Time to remove a credential from a full database
 //! - Time to rescale a full database to one twice as large (one tree level higher)
 //! - Time to hash the credentials of a rescaled database into its new cuckoo table, the
 //!   sequential part of rescaling
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use pirsona::config::PirConfig;
 use pirsona::cuckoo::CuckooTable;
@@ -22,7 +23,7 @@ const RESCALING_LARGE_TEST_RANGE: [u8; 2] = [26, 28];
 ///
 /// This matters more here than a name filter does. Every height in the list
 /// pays its setup cost inside the loop body, before Criterion's filter is
-/// consulted: `remove_credential` builds a full 2^h database and
+/// consulted: `mutate_credentials` builds a full 2^h database and
 /// `rescale_database` builds a full 2^(h-1) one per sample. Restricting the list is the only way to
 /// avoid that work.
 ///
@@ -49,9 +50,8 @@ fn mutation_heights() -> Vec<u8> {
     heights_from_env("PIR_MUTATION_HEIGHTS", &MUTATION_TEST_RANGE)
 }
 
-/// Removal has its own knob because it is the expensive half of the group:
-/// insertion starts from an empty tree, removal builds a full 2^h database
-/// first. An insertion-only sweep sets this to empty.
+/// Removal has its own knob so a sweep can time insertion alone (set this to empty). Both run on
+/// one full 2^h database per height, built once for the two of them.
 fn removal_heights() -> Vec<u8> {
     heights_from_env("PIR_REMOVAL_HEIGHTS", &MUTATION_TEST_RANGE)
 }
@@ -86,46 +86,58 @@ fn full_database(height: u8) -> PirDatabase {
     PirDatabase::from_entries_with_fill(cfg, std::iter::empty(), Some(fill)).unwrap()
 }
 
-/// Inserting a credential, without rescaling.
-/// Assumes the size of the database is large enough that criterion won't insert more items than can fit in the database
-pub fn insert_credential(c: &mut Criterion) {
-    for height in mutation_heights() {
-        println!("Benchmarking insertions for height {}", height);
-        let mut db = PirDatabase::empty(config(height));
-        let mut next_leaf = 0;
+/// Inserting and removing a credential, on one full database per height.
+///
+/// Insertion: a random leaf of the full database is freed (not timed) and a new credential is
+/// inserted there, so every insertion goes into a database holding 2^h - 1 credentials, with the
+/// keyword table at the load it has when the tree is full. No rescaling. The database is full
+/// again afterwards.
+///
+/// Removal: a random credential of the full database is removed; no leaf is removed twice.
+pub fn mutate_credentials(c: &mut Criterion) {
+    let (insertion, removal) = (mutation_heights(), removal_heights());
+    let mut heights: Vec<u8> = insertion.iter().chain(&removal).copied().collect();
+    heights.sort_unstable();
+    heights.dedup();
 
-        c.bench_function(&format!("database insertion height {}", height), |b| {
-            b.iter_batched(
-                || {
-                    next_leaf += 1;
-                    random_entry(next_leaf - 1)
-                },
-                |entry| db.upsert(entry).unwrap(),
-                BatchSize::SmallInput,
-            )
-        });
-    }
-}
-
-pub fn remove_credential(c: &mut Criterion) {
-    for height in removal_heights() {
-        println!("Benchmarking removals for height {}", height);
+    for height in heights {
+        println!("Building a full database of height {}", height);
         let mut db = full_database(height);
         let leaves = db.cfg().leaves();
-        let mut removed = HashSet::new();
 
-        c.bench_function(&format!("database removal height {}", height), |b| {
-            b.iter_batched(
-                || loop {
-                    let leaf = fastrand::u32(..leaves);
-                    if removed.insert(leaf) {
-                        break leaf;
-                    }
-                },
-                |leaf| assert!(db.remove(leaf).unwrap()),
-                BatchSize::PerIteration,
-            );
-        });
+        if insertion.contains(&height) {
+            println!("Benchmarking insertions for height {}", height);
+            // The setup and the timed routine both change the database, one after the other.
+            let cell = RefCell::new(&mut db);
+            c.bench_function(&format!("database insertion height {}", height), |b| {
+                b.iter_batched(
+                    || {
+                        let leaf = fastrand::u32(..leaves);
+                        assert!(cell.borrow_mut().remove(leaf).unwrap());
+                        random_entry(leaf)
+                    },
+                    |entry| cell.borrow_mut().upsert(entry).unwrap(),
+                    BatchSize::PerIteration,
+                )
+            });
+        }
+
+        if removal.contains(&height) {
+            println!("Benchmarking removals for height {}", height);
+            let mut removed = HashSet::new();
+            c.bench_function(&format!("database removal height {}", height), |b| {
+                b.iter_batched(
+                    || loop {
+                        let leaf = fastrand::u32(..leaves);
+                        if removed.insert(leaf) {
+                            break leaf;
+                        }
+                    },
+                    |leaf| assert!(db.remove(leaf).unwrap()),
+                    BatchSize::PerIteration,
+                );
+            });
+        }
     }
 }
 
@@ -191,7 +203,7 @@ fn twenty_runs() -> Criterion {
 criterion_group!(
     name=mutation_benches;
     config = twenty_runs();
-    targets = insert_credential, remove_credential, rescale_database_small
+    targets = mutate_credentials, rescale_database_small
 );
 
 // Creating the new databases (slow)
