@@ -2,8 +2,8 @@
 # Run the benchmarks of this repository, one part after another, and regenerate the tables and
 # figures. One mode per place where things run (README.md, "Reproducing the results"):
 #
-#   scripts/run_all.sh --laptop     # any laptop, about 15 minutes once built: native Vega proofs,
-#                                   #   tests, end-to-end presence checks in headless Chrome
+#   scripts/run_all.sh --laptop     # any laptop, about 20 minutes once built: Vega proofs natively
+#                                   #   and in Chrome, tests, end-to-end presence checks in headless Chrome
 #   scripts/run_all.sh --server     # x86-64 with AVX512 (the paper: AWS c8i.96xlarge, 512 GB):
 #                                   #   the PIR protocol, database maintenance, Zcash comparison
 #
@@ -15,6 +15,9 @@
 #   database    cargo bench database: insertion, removal, rescaling           (server)
 #   zcash       cargo bench in zcash-pir                                      (server)
 #   vega        native Vega proofs -> results/native_vega_results.json        (laptop)
+#   proofs      Vega proofs in headless Chrome, 2^20 to 2^28 (e2e/scripts/proofs.js)
+#               -> results/laptop-chrome_vega_prove_results.json; the figures then use these
+#               proving times instead of the paper's Apple M5 Pro recording        (laptop)
 #   noir        the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)    (only with --only noir,...)
 #   test        tests of the PIR crate and of the end-to-end setup            (laptop)
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (laptop)
@@ -32,9 +35,9 @@
 #                       own sweep, 20 to 28; "20 22" fits a machine with 32 GB)
 #   --threads N         RAYON_NUM_THREADS for pir, database, zcash and vega, and --cores for the tables
 #   --runs N            presence checks per end-to-end configuration (default 10)
-#   --vega-runs N       timed runs per Vega operation (default 10)
-#   --fresh             tables: read this checkout's Criterion output even if the PIR parts
-#                       did not run in this invocation
+#   --vega-runs N       timed runs per Vega operation, natively and in Chrome (default 10)
+#   --fresh             tables: read this checkout's Criterion output and proving times even if
+#                       the parts that measure them did not run in this invocation
 #   --no-build          e2e and test: skip npm install and the wasm/widget build
 #   --dry-run           print the commands without running them
 #
@@ -45,9 +48,9 @@
 
 set -euo pipefail
 
-ALL_PARTS="pir database zcash vega noir test e2e tables figures"
+ALL_PARTS="pir database zcash vega proofs noir test e2e tables figures"
 SERVER_PARTS="pir database zcash tables figures"
-LAPTOP_PARTS="vega test e2e tables figures"
+LAPTOP_PARTS="vega proofs test e2e tables figures"
 
 parts=""
 skip=""
@@ -204,6 +207,19 @@ if wanted vega; then
   done_parts+=(vega)
 fi
 
+# The same proofs in the browser, as on a client device: headless Chrome, 8 prover threads.
+fresh_proofs=0
+if wanted proofs; then
+  section "proofs: Vega proofs in headless Chrome"
+  build_e2e
+  proof_heights=()
+  # shellcheck disable=SC2086
+  [ -n "$heights" ] && proof_heights=(--heights "$(echo $heights | tr ' ' ',')")
+  run -C "$ROOT/e2e" node scripts/proofs.js --iterations "$vega_runs" ${proof_heights[@]+"${proof_heights[@]}"}
+  fresh_proofs=1
+  done_parts+=(proofs)
+fi
+
 # The appendix's Noir proofs: compiles the circuits per height with nargo and times the proofs
 # in Node (benchmarks/zk-proof.mjs), into the zero-knowledge rows of scripts/latency.tex.
 stored_tables() {
@@ -289,7 +305,15 @@ if wanted tables; then
     echo "Zcash numbers: stored run in results/server/ (scripts/run_all.sh --server measures them)"
   fi
 
-  run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables"
+  # The computation-only latency figure takes its proving times from this laptop's browser run if
+  # there is one, else from the paper's Apple M5 Pro recording.
+  plot_device=()
+  if [ "$fresh_proofs" = 1 ] || { [ "$fresh" = 1 ] && [ -f results/laptop-chrome_vega_prove_results.json ]; }; then
+    plot_device=(--plot-device laptop-chrome-vega)
+  else
+    echo "Proving times on the client: the paper's recordings in results/ (the proofs part measures them)"
+  fi
+  run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables" ${plot_device[@]+"${plot_device[@]}"}
   run "$py" scripts/database_to_csv.py ${database[@]+"${database[@]}"}
   run "$py" scripts/e2e_to_csv.py
   done_parts+=(tables)

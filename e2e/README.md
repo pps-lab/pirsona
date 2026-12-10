@@ -112,7 +112,8 @@ Caddy itself, which gets the certificates from Let's Encrypt; with `--no-caddy` 
 `caddy run --config Caddyfile.local` in a second terminal instead. The repository's
 [README](../README.md#3-phone) has the whole procedure on a fresh server. Then open
 `https://suite.203-0-113-7.sslip.io` on the phone and press **Start**. That is the only step on
-the phone: the suite runs every series the figures use, 2^20, 2^22, 2^24, 2^26 and 2^28 through
+the phone: the suite runs every series the figures use. First the proofs alone at every height
+([below](#the-proofs-alone)), then presence checks at 2^20, 2^22, 2^24, 2^26 and 2^28 through
 the Oblivious HTTP relay on the constrained link (`constrained`), and 2^28 also direct, 10 runs
 each. For every series the server starts the system at that height (2^26 and 2^28 take a few
 minutes), the suite page opens the benchmark page, which runs the checks and sends its results
@@ -248,6 +249,23 @@ for a first visit and counts as data transfer: the direct path is about 0.5 s sl
 PIR endpoint on the PIR service's origin needs its own CORS preflight (one round trip each for the
 parameters and both rounds; the relay has a single URL, preflighted with `/config` before the
 tap), and the proof submission opens a new connection after the upload.
+
+### The proofs alone
+
+`/bench/proofs` times the Vega proofs on the device without the rest of the system: per tree
+height it loads the widget's prover, derives its keys, makes one untimed proof pair and then
+times `iterations` pairs (the signature proof and the accumulator proof). A software key signs
+the assertion and the Merkle path is synthetic, so nothing needs to be registered. The runner:
+
+```bash
+node scripts/proofs.js                       # headless Chrome, 2^20 to 2^28, 10 proofs, 8 threads
+node scripts/proofs.js --external --device iphone17pro-safari --public-host 203-0-113-7.sslip.io
+```
+
+writes `../results/<device>_vega_prove_results.json`, which `scripts/plots/gen_plot_data.py` reads
+as the device `<device>-vega`. `--heights 20,24`, `--iterations N` and `--threads N` change the
+defaults (with `--external` 4 threads, as on the phone). The phone suite runs it as its first
+series (`--no-proofs` leaves it out).
 
 ### The Noir proofs in the browser
 

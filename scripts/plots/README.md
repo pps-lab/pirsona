@@ -80,7 +80,7 @@ automatically). Two producers are supported and auto-detected:
 | Producer | Height field | Device |
 | --- | --- | --- |
 | `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
-| a prover page in the browser (the recorded device runs; `e2e/noir` for Noir) | `merklePathLength` (top level) | inferred from `userAgent` |
+| `e2e/scripts/proofs.js` (the `/bench/proofs` page; the paper's recordings came from its predecessor) | `merklePathLength` (top level) | the `device` field, else inferred from `userAgent` |
 
 Every device found is reported in the table. The latency *figure* needs a single
 client, chosen with `--plot-device` (default `m5-vega`, the laptop), and the figure on the

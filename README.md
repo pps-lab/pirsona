@@ -15,7 +15,7 @@ There is one command per place where something runs. Each step stands alone: the
 | Step | Where it runs | Command | Time | What it measures |
 |---|---|---|---|---|
 | [0. Try it](#0-try-it) | your laptop | `make local` | a few minutes to build | Nothing: the system on localhost, to click through |
-| [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 15 minutes once built | Tests, native Vega proofs, presence checks end to end in headless Chrome (direct and Oblivious HTTP, unshaped and constrained link) |
+| [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 20 minutes once built | Tests, Vega proofs natively and in Chrome, presence checks end to end in headless Chrome (direct and Oblivious HTTP, unshaped and constrained link) |
 | [2. Server](#2-server) | an x86-64 server with AVX512 (we used an AWS c8i.96xlarge) | `make server` | hours at all heights; under an hour at heights 20 and 22 | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), the Zcash comparison |
 | [3. Phone](#3-phone) | a server with a public address (HTTPS), and your phone | `make phone HOST=...` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
 | [Optional: Noir](#optional-the-noir-proofs) | your laptop | `make noir` | about 30 minutes | The Noir proofs of the appendix |
@@ -50,13 +50,12 @@ make laptop            # RUNS=2 for a shorter run
 Any laptop; no AVX512 needed. It runs, in order:
 
 1. the native Vega proofs (setup, proving, verification per tree height) → `results/native_vega_results.json`;
-2. the tests of the PIR crate and of the end-to-end system;
-3. presence checks in headless Chrome at 2^20 credentials, 10 per configuration: direct and through the Oblivious HTTP relay, on an unshaped link and on the constrained one (10 Mbit/s, 100 ms) → `e2e/results/laptop-chrome/`;
-4. the plot data, `figures.pdf` and `compare.pdf` (the last two need `latexmk`; skipped without it).
+2. the Vega proofs in headless Chrome, as on a client device, at tree heights 2^20 to 2^28 with 8 prover threads (the page `/bench/proofs`, run by `e2e/scripts/proofs.js`) → `results/laptop-chrome_vega_prove_results.json`. The figures then use these proving times in place of the paper's Apple M5 Pro recording;
+3. the tests of the PIR crate and of the end-to-end system;
+4. presence checks in headless Chrome at 2^20 credentials, 10 per configuration: direct and through the Oblivious HTTP relay, on an unshaped link and on the constrained one (10 Mbit/s, 100 ms) → `e2e/results/laptop-chrome/`;
+5. the plot data, `figures.pdf` and `compare.pdf` (the last two need `latexmk`; skipped without it).
 
 Besides the tools of step 0 it needs Chrome and Python 3.9 or later. Without them installed, `make docker-laptop` runs the same step in the [container](#container).
-
-Expect the request times on the constrained link to match ours on any machine, since the link sets them. Proving and verification times depend on your CPU.
 
 ### 2. Server
 
@@ -83,8 +82,6 @@ The paper's PIR numbers were measured on an AWS c8i.96xlarge (384 vCPU, 768 GB o
    ```
    (With `scripts/setup-ubuntu.sh --tex` the server builds `scripts/plots/build/compare.pdf` itself.) Stop the server afterwards.
 
-Message sizes are exact on any machine. Timings depend on the core count: on the c8i.96xlarge every request has all 384 cores, so on a smaller machine expect the same ordering and scaling across heights, not the same values.
-
 ### 3. Phone
 
 The end-to-end figures show a presence check on a phone (iPhone 17 Pro, Safari). A phone only runs passkeys and WebCrypto on an HTTPS page, so the system has to run on a server with a public address; the phone then needs one tap. The server from step 2 can be reused.
@@ -100,10 +97,11 @@ The end-to-end figures show a presence check on a phone (iPhone 17 Pro, Safari).
    make phone HOST=203-0-113-7.sslip.io SERIES=--heights\ 20,22,24   # a small server
    ```
    This starts the system and Caddy, which gets the HTTPS certificates from Let's Encrypt by itself.
-4. **On the phone**, open `https://suite.203-0-113-7.sslip.io` in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs six series by itself (2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link), 10 presence checks each, and shows each series' median as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
-5. **Collect the results.** Each finished series is written on the server to `e2e/results/<device>/h<height>-constrained-<transport>.json`. After an interruption, add `SERIES=--skip-existing` to run only the missing ones. Then, in your own checkout:
+4. **On the phone**, open `https://suite.203-0-113-7.sslip.io` in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs seven series by itself: first the Vega proofs alone at 2^20 to 2^28 (4 prover threads, 10 proofs per height), then presence checks at 2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link, 10 each. It shows each series' result as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
+5. **Collect the results.** Each finished series is written on the server: the proofs to `results/<device>_vega_prove_results.json`, the presence checks to `e2e/results/<device>/h<height>-constrained-<transport>.json`. After an interruption, add `SERIES=--skip-existing` to run only the missing ones. Then, in your own checkout:
    ```bash
    rsync -a <server>:zk-passkeys/e2e/results/ e2e/results/
+   rsync -a '<server>:zk-passkeys/results/*_vega_prove_results.json' results/
    make compare
    ```
 
@@ -145,11 +143,11 @@ The steps overwrite result files that are checked in, so `git diff` also shows h
 | Direct against Oblivious HTTP on the constrained link | 3 (phone), else 1 (laptop) | `e2e/results/<device>/h*-constrained-*.json` | `figure-e2e-constrained.tex` |
 | Timeline with the user's interaction | 3 (phone), else composed | same | `figure-e2e-interaction.tex` |
 | End-to-end numbers in the text | 1 (laptop) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |
-| Latency, computation only | 2 (server), stored device proving times | `results/server/`, `results/*prove_results*` | `figure-system-latency.tex` |
+| Latency, computation only | 2 (server); proving times from 1 (laptop), else the paper's Apple M5 Pro recording | `results/server/`, `results/*prove_results*` | `figure-system-latency.tex` |
 | Network costs | 2 (server), 1 (proof size) | `results/server/tables/network.tex` | `figure-system-network.tex` |
 | Database maintenance | 2 (server) | Criterion output of `database` | `data/database-maintenance.csv` |
 | Zcash insertion | 2 (server) | Criterion output of `zcash-pir` | `figure-zcash-insertion.tex` |
-| Proof overhead (Vega) | 1 (laptop, native); stored device proving times | `results/native_vega_results.json` | `table-zk.tex` |
+| Proof overhead (Vega) | 1 (laptop: native, and in Chrome), 3 (phone) | `results/native_vega_results.json`, `results/*prove_results*` | `table-zk.tex` |
 | Proof overhead (Noir, appendix) | optional | `results/server/tables/latency.tex` | `table-zk-noir.tex` |
 
 The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plots/README.md) describes how each data file is derived.
@@ -157,7 +155,7 @@ The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plo
 ### What the stored results cover
 
 - **Server runs** ([results/server](./results/server/README.md)): the PIR protocol and database maintenance on a c8i.96xlarge, insertion and the Zcash comparison on an m8i.24xlarge. They were recorded before the PIR code was unified into `src` (an earlier implementation with a different Merkle hash), so a fresh run of step 2 differs somewhat; rescaling in particular is faster now. Rescaling at heights 26 and 28 has no stored run.
-- **Proving times on the client devices** (`results/*prove_results*`: Apple M5 Pro, iPhone 17 Pro): recorded in the devices' browsers and not re-measured by any step. Steps 1 and 3 time the same Vega proofs on your device as part of each presence check.
+- **Proving times on the client devices** (`results/m5_*`, `results/ios17_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. Steps 1 and 3 measure the pinned circuit on your devices and add them to the proof table as rows of their own.
 - **Native Vega proofs** (`results/native_vega_results.json`): recorded with an earlier version of the Vega circuit. The pinned version, which the end-to-end system uses and which accepts a longer `clientDataJSON`, has a signature proof of 84.4 KB instead of 79.9 KB.
 - **End-to-end runs** (`e2e/results/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials.
 
