@@ -10,10 +10,11 @@
 //   [--series 20:relay,28:direct]   instead of the two above: exactly these series, in this order
 //   [--profile constrained] [--runs 10] [--pause-ms 5000] [--cooldown-s 30] [--suite-port 3399]
 //   [--no-proofs]               leave out the proving series (first by default: the Vega proofs alone,
-//                               2^20 to 2^28, scripts/proofs.js -> results/<device>_vega_prove_results.json)
+//                               2^20 to 2^28, scripts/proofs.js -> results/<device>_vega_prove_results.json,
+//                               then the Noir proofs of the appendix -> results/<device>_noir_prove_results.json)
 //   [--skip-existing]           leave out the series that already have a results file
 //   [--from 26]                 start further down the list: at this height's first series, at one
-//                               series (--from 28:direct), or at "proofs"; the series before it are
+//                               series (--from 28:direct), or at "proofs" or "noir"; the series before it are
 //                               left out, whether or not they have results
 //   [--no-caddy]                --external: do not start Caddy (the HTTPS front); run it yourself
 //   and bench.js's other options (--authenticator, --prover-threads, …), passed on to every series.
@@ -66,15 +67,17 @@ function seriesList() {
   return heights.flatMap((height) => [{ height, transport: 'relay' }, ...(direct.includes(height) ? [{ height, transport: 'direct' }] : [])]);
 }
 
+// A proving series: s.proofs is the prover, 'vega' or 'noir'.
 const resultPath = (s) => (s.proofs
-  ? path.join(__dirname, '..', '..', 'results', `${device}_vega_prove_results.json`)
+  ? path.join(__dirname, '..', '..', 'results', `${device}_${s.proofs}_prove_results.json`)
   : path.join(__dirname, '..', 'results', device, `h${s.height}-${profile}-${s.transport}.json`));
-const label = (s) => (s.proofs ? 'proofs alone, 2^20 to 2^28' : `2^${s.height}, ${s.transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`);
-let series = [...(flag('no-proofs') || option(argv, 'series', null) ? [] : [{ proofs: true }]), ...seriesList()];
+const label = (s) => (s.proofs ? `${s.proofs === 'noir' ? 'Noir' : 'Vega'} proofs alone, 2^20 to 2^28` : `2^${s.height}, ${s.transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`);
+let series = [...(flag('no-proofs') || option(argv, 'series', null) ? [] : [{ proofs: 'vega' }, { proofs: 'noir' }]), ...seriesList()];
 const from = option(argv, 'from', null);
 if (from) {
   const [h, transport] = from.split(':');
-  const at = series.findIndex((s) => (from === 'proofs' ? s.proofs : !s.proofs && s.height === Number(h) && (!transport || s.transport === transport)));
+  const at = series.findIndex((s) => (from === 'proofs' ? s.proofs : from === 'noir' ? s.proofs === 'noir'
+    : !s.proofs && s.height === Number(h) && (!transport || s.transport === transport)));
   if (at < 0) throw new Error(`--from ${from}: no such series (the list: ${series.map(label).join('; ')})`);
   series = series.slice(at);
 }
@@ -127,7 +130,7 @@ async function poll() {
   try { s = await (await fetch('/state', { cache: 'no-store' })).json(); }
   catch (_) { document.getElementById('status').textContent = 'The suite runner is not reachable; retrying…'; return; }
   document.getElementById('series').innerHTML = s.series.map((x) =>
-    '<tr class="' + x.status + '"><td>' + (x.proofs ? 'Proofs alone, 2<sup>20</sup> to 2<sup>28</sup>' : '2<sup>' + x.height + '</sup>, ' + (x.transport === 'relay' ? 'Oblivious HTTP' : 'direct'))
+    '<tr class="' + x.status + '"><td>' + (x.proofs ? (x.proofs === 'noir' ? 'Noir' : 'Vega') + ' proofs alone, 2<sup>20</sup> to 2<sup>28</sup>' : '2<sup>' + x.height + '</sup>, ' + (x.transport === 'relay' ? 'Oblivious HTTP' : 'direct'))
     + '</td><td>' + x.status + (x.summary ? ' (' + x.summary + ')' : '') + '</td></tr>').join('');
   const btn = document.getElementById('start');
   btn.disabled = armed() || s.finished;
@@ -178,7 +181,7 @@ function runSeries(s) {
   const suiteArgs = external ? ['--suite-port', String(suitePort)] : [];
   const threads = option(argv, 'prover-threads', null);
   const args = s.proofs
-    ? [path.join(__dirname, 'proofs.js'), ...passOn, ...(threads ? ['--threads', threads] : []), '--device', device, ...suiteArgs]
+    ? [path.join(__dirname, 'proofs.js'), ...passOn, '--prover', s.proofs, ...(threads ? ['--threads', threads] : []), '--device', device, ...suiteArgs]
     : [path.join(__dirname, 'bench.js'), ...passOn, '--height', String(s.height), '--transport', s.transport, '--profile', profile, '--device', device, ...suiteArgs];
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] });

@@ -2,8 +2,8 @@
 # Run the benchmarks of this repository, one part after another, and regenerate the tables and
 # figures. One mode per place where things run (README.md, "Reproducing the results"):
 #
-#   scripts/run_all.sh --laptop     # any laptop, about 15 minutes once built: Vega proofs natively
-#                                   #   and in Chrome, tests
+#   scripts/run_all.sh --laptop     # any laptop, about 20 minutes once built: Vega proofs natively
+#                                   #   and in Chrome, Noir proofs in Chrome, tests
 #   scripts/run_all.sh --server     # x86-64 with AVX512 (the paper: AWS c8i.96xlarge, 768 GB):
 #                                   #   the PIR protocol, database maintenance, Zcash comparison
 #   scripts/run_all.sh --server --remote ubuntu@<address>
@@ -22,7 +22,8 @@
 #   proofs      Vega proofs in headless Chrome, 2^20 to 2^28 (e2e/scripts/proofs.js)
 #               -> results/laptop-chrome_vega_prove_results.json; the figures then use these
 #               proving times instead of the paper's Apple M5 Pro recording        (laptop)
-#   noir        the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)    (only with --only noir,...)
+#   noir        the Noir proofs of the appendix in headless Chrome, 2^20 to 2^28 (e2e/scripts/proofs.js
+#               --prover noir) -> results/laptop-chrome_noir_prove_results.json         (laptop)
 #   test        tests of the PIR crate and of the end-to-end setup            (laptop)
 #   e2e         end to end at 2^20, direct and Oblivious HTTP, unshaped and constrained link
 #               -> e2e/results/laptop-chrome/. With --server --remote: the system on the server,
@@ -60,7 +61,7 @@ set -euo pipefail
 
 ALL_PARTS="pir database zcash vega proofs noir test e2e tables figures"
 SERVER_PARTS="pir database zcash tables figures"
-LAPTOP_PARTS="vega proofs test tables figures"
+LAPTOP_PARTS="vega proofs noir test tables figures"
 
 parts=""
 skip=""
@@ -241,11 +242,9 @@ if wanted proofs; then
   done_parts+=(proofs)
 fi
 
-# The appendix's Noir proofs: compiles the circuits per height with nargo and times the proofs
-# in Node (benchmarks/zk-proof.mjs), into the zero-knowledge rows of scripts/latency.tex.
-# Both parts edit their rows into scripts/latency.tex and network.tex, starting from the paper's
-# tables if there are none yet; scripts/.paper-pir-rows marks PIR rows that are still the paper's,
-# which the plot data then leaves out.
+# The plot data reads scripts/latency.tex and network.tex; without a server run of this checkout
+# they start as copies of the paper's tables, and scripts/.paper-pir-rows marks PIR rows that are
+# still the paper's, which the plot data then leaves out.
 stored_tables() {
   if [ ! -f scripts/latency.tex ] || [ ! -f scripts/network.tex ]; then
     for f in latency.tex network.tex; do
@@ -254,11 +253,18 @@ stored_tables() {
     run touch scripts/.paper-pir-rows
   fi
 }
+# The appendix's Noir proofs in the browser, as the Vega proofs above: the compiled circuits in
+# e2e/noir/public/circuits/, barretenberg (UltraHonk) in headless Chrome, 8 prover threads.
+# (benchmarks/zk-proof.mjs times them in Node instead and needs nargo; no step runs it.)
 if wanted noir; then
-  section "noir: the Noir proofs (appendix)"
+  section "noir: Noir proofs in headless Chrome"
+  build_e2e
+  [ "$build" = 1 ] && run -C "$ROOT/e2e" npm run build:noir
   stored_tables
-  run -C "$ROOT/benchmarks" npm ci
-  run python3 scripts/full_protocol_to_latex.py --zk-only
+  noir_heights=()
+  # shellcheck disable=SC2086
+  [ -n "$heights" ] && noir_heights=(--heights "$(echo $heights | tr ' ' ',')")
+  run -C "$ROOT/e2e" node scripts/proofs.js --prover noir --iterations "$vega_runs" ${noir_heights[@]+"${noir_heights[@]}"}
   done_parts+=(noir)
 fi
 

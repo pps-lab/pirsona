@@ -5,8 +5,8 @@ This is the artifact of the Pirsona paper. It contains the implementation, the b
 It measures Pirsona in three ways:
 
 - **The PIR protocol and the database**, in process on a server: the Rust crate in [src](./src/), timed with Criterion, with no network in between.
-- **The proofs**: the Vega prover natively, and in the browser of the client device as part of a presence check.
-- **A presence check end to end**: a Node.js app server (sessions, the credential tree, the Oblivious HTTP gateway; it verifies the proofs with the Vega verifier built natively), the PIR service (an HTTP service around `src`; the browser runs the same crate's client as WebAssembly), an Oblivious HTTP relay and a proxy that shapes the link, all on the server. A browser on a client device (headless Chrome on your laptop, or Safari on a phone) opens the benchmark page, which runs complete presence checks and records the time and bytes of every stage and request.
+- **The proofs**: the Vega prover natively, and the Vega and Noir provers in the browser of the client devices (a laptop's Chrome, a phone's Safari).
+- **A presence check end to end**: a Node.js app server (sessions, the credential tree, the Oblivious HTTP gateway; it verifies the proofs with the Vega verifier built natively), the PIR service (an HTTP service around `src`; the browser runs the same crate's client as WebAssembly), an Oblivious HTTP relay and a proxy that shapes the link, all on a server. A phone opens the benchmark page, which runs complete presence checks and records the time and bytes of every stage and request.
 
 ## Reproducing the results
 
@@ -14,11 +14,10 @@ There is one command per place where something runs. Each step stands alone, and
 
 | Step | Where it runs | Command | Time | What it measures |
 |---|---|---|---|---|
-| [0. Try it](#0-try-it) | your laptop | `make local` | a few minutes to build | Nothing: the system on localhost, to click through |
-| [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 15 minutes once built | Tests, Vega proofs natively and in Chrome |
-| [2. Server](#2-server) | an x86-64 Ubuntu server with AVX512 (we used an AWS c8i.96xlarge), driven from your laptop over SSH; then the server and your laptop's Chrome | `make server REMOTE=ubuntu@<address>` | hours at all heights, under an hour at heights 20 and 22; then about 30 minutes end to end | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), the Zcash comparison; then presence checks end to end from your laptop's headless Chrome against the server (direct and Oblivious HTTP, unshaped and constrained link) |
-| [3. Phone](#3-phone) | a server with a public address (HTTPS), driven from your laptop over SSH, and your phone | `make phone REMOTE=ubuntu@<address>` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
-| [Optional: Noir](#optional-the-noir-proofs) | your laptop | `make noir` | about 30 minutes | The Noir proofs of the appendix |
+| [0. Local](#0-local) | your laptop | `make local` | a few minutes to build | Nothing: the whole system on localhost at 2^20 credentials, to click through a presence check |
+| [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 20 minutes once built | The Vega proofs and the Noir proofs (appendix) in headless Chrome, the Vega proofs natively, tests |
+| [2. Server](#2-server) | an x86-64 Ubuntu server with AVX512 (we used an AWS c8i.96xlarge), driven from your laptop over SSH | `make server REMOTE=ubuntu@<address>` | hours at all heights, under an hour at heights 20 and 22 | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), Zcash insertion |
+| [3. Phone](#3-phone) | an Ubuntu server with a public address (HTTPS), set up from your laptop over SSH, and your phone | `make phone REMOTE=ubuntu@<address>` | about 1.5 hours, one button on the phone | On the phone: the Vega and Noir proofs in the browser, then presence checks end to end on the constrained link at 2^20 to 2^28 credentials, through the Oblivious HTTP relay, and directly at 2^28 |
 
 After any step, [look at the results](#looking-at-the-results) with `make compare`: every figure from the paper's data next to the same figure from your results, or "not run".
 
@@ -31,7 +30,7 @@ cd pirsona
 
 Already cloned without it (`vega/` is empty)? Run `git submodule update --init --recursive` in the repository. The steps also fetch it themselves when it is missing.
 
-### 0. Try it
+### 0. Local
 
 ```bash
 make local
@@ -49,12 +48,13 @@ make laptop            # RUNS=2 for a shorter run
 
 Any laptop; no AVX512 needed. It runs, in order:
 
-1. the native Vega proofs (setup, proving, verification per tree height) → `results/native_vega_results.json`;
-2. the Vega proofs in headless Chrome, as on a client device, at tree heights 2^20 to 2^28 with 8 prover threads (the page `/bench/proofs`, run by `e2e/scripts/proofs.js`) → `results/laptop-chrome_vega_prove_results.json`. These are the client's proving times in your latency figures;
-3. the tests of the PIR crate and of the end-to-end system;
-4. the plot data and `compare.pdf` (needs `pdflatex`; skipped without it). On its own, this step fills the proof table; the latency and network figures also need step 2.
+1. the native Vega proofs (setup, proving, verification per tree height) → `results/native_vega_results.json`: the verification time and proof size of the proof table;
+2. the Vega proofs in headless Chrome, as on a client device, at tree heights 2^20 to 2^28 with 8 prover threads (the page `/bench/proofs`, run by `e2e/scripts/proofs.js`) → `results/laptop-chrome_vega_prove_results.json`;
+3. the Noir proofs of the appendix in headless Chrome, the same way (the page `/bench/noir/`, `proofs.js --prover noir`; the circuits come compiled in `e2e/noir/public/circuits/`, so no `nargo` is needed) → `results/laptop-chrome_noir_prove_results.json`. `make noir` runs only this;
+4. the tests of the PIR crate and of the end-to-end system;
+5. the plot data and `compare.pdf` (needs `pdflatex`; skipped without it). On its own, this step fills the laptop rows of the proof tables.
 
-The presence checks end to end are not part of this step: they run against the server, in step 2.
+Chrome runs headless; `node e2e/scripts/proofs.js --headful` shows the window instead. The presence checks end to end are not part of this step: they run on the phone, in step 3.
 
 Besides the tools of step 0 it needs Chrome and Python 3.9 or later. Without them installed, `make docker-laptop` runs the same step in the [container](#container).
 
@@ -65,19 +65,16 @@ The paper's PIR numbers were measured on an AWS c8i.96xlarge (384 vCPU, 768 GB o
 1. **Start the server**: any x86-64 machine running Ubuntu (24.04 is what we used) that you can reach over SSH, with a user that has sudo, and a public IP address with ports 80 and 443 open to the internet (on AWS: allow HTTP and HTTPS from anywhere in the instance's security group; the end-to-end part needs them). For all heights a c8i.96xlarge with 100 GB of disk.
 2. **Run it from your laptop**, in the checkout where you ran step 1:
    ```bash
-   make server REMOTE=ubuntu@203.0.113.7                              # all heights, 20 to 28, then end to end
+   make server REMOTE=ubuntu@203.0.113.7                              # all heights, 20 to 28
    make server REMOTE=ubuntu@203.0.113.7 HEIGHTS="20 22"              # a machine with 32 GB
-   make server REMOTE=ubuntu@203.0.113.7 SKIP=database,zcash,e2e      # only the PIR protocol, the shortest part
-   make server REMOTE=ubuntu@203.0.113.7 SKIP=pir,database,zcash      # only the presence checks end to end
+   make server REMOTE=ubuntu@203.0.113.7 SKIP=database,zcash          # only the PIR protocol, the shortest part
    ```
-   `SSH_OPTS="-i ~/.ssh/key.pem"` passes options to `ssh` (or use `~/.ssh/config`). Over SSH this checks that the machine runs Ubuntu, copies this repository there at the commit you have checked out (sent over SSH, so it need not be pushed; the `vega` submodule is fetched from GitHub), and installs the build tools, Rust, Node, `wasm-pack` and Caddy (`scripts/setup-ubuntu.sh`, which may ask for the sudo password). It then runs two parts, one after the other ([scripts/remote_server.sh](./scripts/remote_server.sh)):
-   1. **The benchmarks, on the server.** The PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times. They run in `tmux` on the server, and the command shows their log as it goes.
-   2. **Presence checks end to end: the system on the server, the browser on your laptop.** The command builds the system on the server and, for each series, starts it there (the PIR service, the app server, the Oblivious HTTP relay and the link shaper, behind Caddy for HTTPS at `203-0-113-7.sslip.io`; Caddy gets the certificates from Let's Encrypt by itself). Your laptop's headless Chrome then runs 10 presence checks against it (`e2e/scripts/bench.js --url`), each in a new browser context, as a first visit, with the prover on 4 threads as on the phone (the proofs alone in step 1 use 8). Four series at 2^20 credentials: direct and through the relay, on an unshaped link and on the constrained one (10 Mbit/s, 100 ms, shaped on the server). This needs Node and Chrome on your laptop, as step 1 does.
-3. **The results come back by themselves.** The tables (`scripts/latency.tex`, `network.tex`, `mutations.tex`, `zcash-pir/scripts/zcash_pir_insertion.tex`), the database benchmark (`target/criterion/database*`), the run's log (`results/server-run.log`), the presence checks (`e2e/results/laptop-chrome/`) and the server's description (`results/server-machine-info.json`) end up in your checkout, and `compare.pdf` is built there, so the latency and network figures combine this run with the proofs of step 1. If the connection drops, or you stop following with Ctrl-C, the benchmarks go on: the same command follows them again, and `scripts/remote_server.sh ubuntu@203.0.113.7 --fetch-only` fetches the results of a finished run. The end-to-end part runs from your laptop, so it stops with the command; `SKIP=pir,database,zcash` runs it again on its own. Stop the server afterwards.
+   `SSH_OPTS="-i ~/.ssh/key.pem"` passes options to `ssh` (or use `~/.ssh/config`). Over SSH this checks that the machine runs Ubuntu, copies this repository there at the commit you have checked out (sent over SSH, so it need not be pushed; the `vega` submodule is fetched from GitHub), and installs the build tools, Rust, Node, `wasm-pack` and Caddy (`scripts/setup-ubuntu.sh`, which may ask for the sudo password). It then runs the benchmarks on the server ([scripts/remote_server.sh](./scripts/remote_server.sh)): the PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`: insertion, removal and rescaling) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times. They run in `tmux` on the server, and the command shows their log as it goes.
+3. **The results come back by themselves.** The tables (`scripts/latency.tex`, `network.tex`, `mutations.tex`, `zcash-pir/scripts/zcash_pir_insertion.tex`), the database benchmark (`target/criterion/database*`), the run's log (`results/server-run.log`) and the server's description (`results/server-machine-info.json`) end up in your checkout, and `compare.pdf` is built there. If the connection drops, or you stop following with Ctrl-C, the benchmarks go on: the same command follows them again, and `scripts/remote_server.sh ubuntu@203.0.113.7 --fetch-only` fetches the results of a finished run. Stop the server afterwards (or keep it for step 3).
 
-The link between your laptop and the server adds to the shaped one: the "unshaped" series measure your own connection to the server, and the constrained ones its round trip on top of the shaper's 100 ms. `bench.js` records the deployment it measured against in each results file (`deployment`).
+Not needed for the paper: `E2E=1` adds presence checks at 2^20 from your laptop's headless Chrome against the server (direct and through the relay, unshaped and constrained link; `E2E=1 SKIP=pir,database,zcash` runs only those), and `scripts/run_all.sh --only e2e` runs them with the system and Chrome on your laptop.
 
-To run the benchmarks on the server by hand instead: clone the repository there with `--recursive`, run `scripts/setup-ubuntu.sh && source ~/.cargo/env`, then `make server` (same options) inside `tmux`, and copy the files above into your checkout, except the end-to-end series: those need a browser, so run them from your laptop afterwards with `make server REMOTE=... SKIP=pir,database,zcash`. `scripts/run_all.sh --only e2e` runs the end-to-end series with the system and Chrome on one machine instead, without a network in between.
+To run the benchmarks on the server by hand instead: clone the repository there with `--recursive`, run `scripts/setup-ubuntu.sh && source ~/.cargo/env`, then `make server` (same options) inside `tmux`, and copy the files above into your checkout.
 
 ### 3. Phone
 
@@ -90,22 +87,16 @@ The end-to-end figures show a presence check on a phone (iPhone 17 Pro, Safari).
    make phone REMOTE=ubuntu@<address> SERIES=--heights\ 20,22,24   # a small server
    ```
    Over SSH this sets the server up (`scripts/setup-ubuntu.sh`), builds the system, and starts it with Caddy, which gets the HTTPS certificates from Let's Encrypt by itself. The server's name is its public IP address with dashes under `sslip.io`, which resolves such names, so you need no domain. The command prints the address for the phone and then follows the suite ([scripts/remote_phone.sh](./scripts/remote_phone.sh); it runs in tmux on the server, so the command can be stopped and started again).
-3. **On the phone**, open the address it printed, `https://suite.203-0-113-7.sslip.io`, in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs seven series by itself: first the Vega proofs alone at 2^20 to 2^28 (4 prover threads, 10 proofs per height), then presence checks at 2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct, on the 10 Mbit/s, 100 ms link, 10 each. It shows each series' result as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
-4. **The results** come back by themselves when the last series ends, and `compare.pdf` is rebuilt: the proofs in `results/<device>_vega_prove_results.json`, the presence checks in `e2e/results/<device>/h<height>-constrained-<transport>.json`. `make phone REMOTE=... FETCH=1` fetches what is measured so far; after an interruption, `SERIES=--skip-existing` runs only the missing series. `SERIES=--from\ 26` starts further down the list instead: at that height (or `28:direct`, or `proofs`), leaving out the series before it.
+3. **On the phone**, open the address it printed, `https://suite.203-0-113-7.sslip.io`, in Safari and press **Start**. Keep Safari in front and the phone on power; set Auto-Lock to Never if the screen turns off. The page runs eight series by itself: first the Vega proofs alone at 2^20 to 2^28 and then the Noir proofs alone (4 prover threads, 10 proofs per height), then presence checks at 2^20 to 2^28 through the Oblivious HTTP relay, and 2^28 direct (the direct-against-relay figure), on the 10 Mbit/s, 100 ms link, 10 each. It shows each series' result as it ends. Before 2^26 and 2^28 the server needs a few minutes to start; the page says so.
+4. **The results** come back by themselves when the last series ends, and `compare.pdf` is rebuilt: the proofs in `results/<device>_vega_prove_results.json` and `results/<device>_noir_prove_results.json`, the presence checks in `e2e/results/<device>/h<height>-constrained-<transport>.json`. `make phone REMOTE=... FETCH=1` fetches what is measured so far; after an interruption, `SERIES=--skip-existing` runs only the missing series. `SERIES=--from\ 26` starts further down the list instead: at that height (or `28:direct`, `proofs`, `noir`), leaving out the series before it.
 
 On the server itself, without SSH from a checkout: set it up (`scripts/setup-ubuntu.sh`), build (`cd e2e && npm install && npm run build`), run `make phone HOST=203-0-113-7.sslip.io`, and copy `e2e/results/` and `results/*_vega_prove_results.json` back.
 
 `DEVICE=<name>` records another phone under its own name (default `iphone17pro-safari`). [e2e/README.md](./e2e/README.md#on-a-phone) has the other options, such as using the phone's own passkey with Face ID for every check.
 
-### Optional: the Noir proofs
+### The Noir circuits
 
-The appendix reports the proofs with Noir circuits instead of Vega. No other step needs Noir.
-
-```bash
-make noir
-```
-
-compiles the two circuits per tree height and times proving and verification in Node ([benchmarks](./benchmarks/)). It needs `nargo` 1.0.0-beta.5 with one fix to its sha256 library:
+The appendix reports the proofs with Noir circuits and barretenberg (UltraHonk) instead of Vega; steps 1 and 3 time them in the browser from the compiled circuits in `e2e/noir/public/circuits/`. Recompiling the circuits (`circuits/`, `accumulator-circuit/`) or timing them in Node ([benchmarks](./benchmarks/)) needs `nargo` 1.0.0-beta.5 with one fix to its sha256 library; no step does either:
 
 ```bash
 curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash && noirup -v 1.0.0-beta.5
@@ -114,7 +105,7 @@ sed -i 's/let (msg_block) = build_msg_block/let msg_block = build_msg_block/' \
     "$HOME/nargo/github.com/noir-lang/sha256/v0.3.0/src/sha256/tests.nr"
 ```
 
-The [container](#container) has this installed. To run the Noir proofs in a browser, on a laptop or a phone: `(cd e2e && npm run build:noir)`, then the link on the benchmark page (`/bench/noir/`).
+The [container](#container) has this installed.
 
 ### Looking at the results
 
@@ -128,20 +119,16 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 
 | In the paper | Step that measures it | Results | Figure or table source |
 |---|---|---|---|
-| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28, measured end to end on a phone | 3 (phone) | `e2e/results/<device>/h*-constrained-relay.json` | `figure-system-latency-link-phone.tex` |
-| The same figure from the other sources: measured end to end from the laptop; composed from the server's PIR tables, the device's proofs and the link model | 2 (server, end to end); 2 and 1 | `e2e/results/laptop-chrome/`, and as below | `figure-system-latency-link-laptop.tex`, `-server.tex` |
-| Direct against Oblivious HTTP on the constrained link | 3 (phone), else 2 (server, end to end) | `e2e/results/<device>/h*-constrained-*.json` | `figure-e2e-constrained.tex` |
-| Timeline with the user's interaction | 3 (phone), else composed | same | `figure-e2e-interaction.tex` |
-| End-to-end numbers in the text | 2 (server, end to end) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |
-| Every other number in the text, and the cost per request | all steps: computed from the plot data of the rows above and below | `scripts/plots/data/*.csv` | `data/eval-numbers.tex` (one macro per number, `scripts/numbers_to_tex.py`); listed at the end of `compare.pdf`, the paper's value next to yours |
-| Latency, computation only | 2 (server) and 1 (laptop: proving and verification) | `scripts/latency.tex`, `results/*prove_results*`, `results/native_vega_results.json` | `figure-system-latency.tex` |
-| Latency breakdown table (appendix) | as above | as above | `table-latency.tex` |
-| Network costs | 2 (server), 1 (proof size) | `scripts/network.tex`, `results/native_vega_results.json` | `figure-system-network.tex` |
-| Network costs table, with the Oblivious HTTP relay's overhead | 2 (server; the relay's overhead from its end-to-end series), 1 (proof size) | as above, and `e2e/results/laptop-chrome/h20-constrained-*.json` | `table-network.tex` |
-| Database maintenance | 2 (server) | `target/criterion/database*` | `data/database-maintenance.csv` |
+| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28, measured end to end on a phone, with the user's interaction at 2^28 | 3 (phone) | `e2e/results/<device>/h*-constrained-relay.json` | `figure-system-latency-link-phone.tex` |
+| Direct against Oblivious HTTP on the constrained link, at 2^28, on the phone | 3 (phone) | `e2e/results/<device>/h28-constrained-{direct,relay}.json` | `figure-e2e-constrained.tex` |
+| Network costs table, with the Oblivious HTTP relay's overhead | 3 (phone: the messages as sent, and the relay's overhead from the direct and relayed series at 2^28); 2 (server) at heights without a phone series | as above, and `scripts/network.tex` | `table-network.tex` |
 | Zcash insertion | 2 (server) | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
-| Proof overhead (Vega) | 1 (laptop: native, and in Chrome), 3 (phone) | `results/native_vega_results.json`, `results/*prove_results*` | `table-zk.tex` |
-| Proof overhead (Noir, appendix) | optional | `scripts/latency.tex`, `results/*prove_results*` | `table-zk-noir.tex` |
+| Proof overhead (Vega) | 1 (laptop: in Chrome, and natively for verification and proof size), 3 (phone) | `results/*_vega_prove_results.json`, `results/native_vega_results.json` | `table-zk.tex` |
+| Latency breakdown table (appendix) | 2 (server) and 1 (laptop: proving and verification) | `scripts/latency.tex`, `results/*prove_results*`, `results/native_vega_results.json` | `table-latency.tex` |
+| Proof overhead (Noir, appendix) | 1 (laptop, in Chrome), 3 (phone) | `results/*_noir_prove_results.json` | `table-zk-noir.tex` |
+| Numbers in the text (database maintenance and rescaling, the relay's overhead, communication, cost per request, ...) | all steps: computed from the plot data of the rows above | `scripts/plots/data/*.csv`, `target/criterion/database*` (step 2) | `data/eval-numbers.tex` (one macro per number, `scripts/numbers_to_tex.py`); listed at the end of `compare.pdf`, the paper's value next to yours |
+
+`compare.pdf` also shows figures that are not in the paper: the latency on the link composed from the server's PIR tables, the device's proofs and a link model (`figure-system-latency-link-server.tex`) or measured from the laptop (`-laptop.tex`, with `make server E2E=1`), the computation-only latency (`figure-system-latency.tex`), the network costs (`figure-system-network.tex`) and the interaction timeline (`figure-e2e-interaction.tex`).
 
 The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plots/README.md) describes how each data file is derived.
 
@@ -150,10 +137,10 @@ The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plo
 They are in [results/paper](./results/paper/); `make data` never reads them, and `scripts/plots/data-paper/` holds the plot data the paper's figures and the numbers of its text were made from (`make paper-data` remakes it from `results/paper/`).
 
 - **Server runs** ([results/paper/server](./results/paper/server/README.md)): the PIR protocol and database maintenance on a c8i.96xlarge, insertion and the Zcash comparison on an m8i.24xlarge. They were recorded before the PIR code was unified into `src` (an earlier implementation with a different Merkle hash), so a fresh run of step 2 differs somewhat; rescaling in particular is faster now. Rescaling at heights 26 and 28 has no stored run.
-- **Proving times on the client devices** (`results/paper/m5_*`, `results/paper/ios17_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. Steps 1 and 3 measure the pinned circuit on your devices.
+- **Proving times on the client devices** (`results/paper/m5_*`, `results/paper/ios17_*`, `results/paper/iphone17pro-safari_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): the Vega proofs recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. The Noir proofs on the phone were recorded in Safari (`ios17_prove_results.txt`); those of the M5 Pro (`m5_prove_results.txt`) in Node (`benchmarks/zk-proof.mjs`), not in Chrome as step 1 now does. Steps 1 and 3 measure the pinned circuits on your devices.
 - **Native Vega proofs** (`results/paper/native_vega_results.json`): recorded with an earlier version of the Vega circuit. The pinned version, which the end-to-end system uses and which accepts a longer `clientDataJSON`, has a signature proof of 84.4 KB instead of 79.9 KB.
-- **End-to-end runs from the laptop** (`results/paper/e2e/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials, with the system on the same laptop (no network between browser and server) and the app server verifying proofs in WebAssembly, about 0.3 s slower than the native verifier it uses now. Step 2 measures them against the server instead.
-- **End-to-end runs on the phone** (`results/paper/e2e/iphone17pro-safari/`): iPhone 17 Pro, Safari, against a c8i.96xlarge, 2^20 to 2^24 through the relay, with the app server verifying proofs in WebAssembly (about 0.6 s per check on that server, against tens of milliseconds natively).
+- **End-to-end runs from the laptop** (`results/paper/e2e/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials, with the system on the same laptop (no network between browser and server) and the app server verifying proofs in WebAssembly, about 0.3 s slower than the native verifier it uses now. The relay's overhead in the paper's data comes from these, as long as there is no phone run of 2^28 direct and relayed.
+- **End-to-end runs on the phone** (`results/paper/e2e/iphone17pro-safari/`): iPhone 17 Pro, Safari, against a c8i.96xlarge, 2^20 to 2^24 through the relay, with the app server verifying proofs in WebAssembly (about 0.6 s per check on that server, against tens of milliseconds natively). 2^26, 2^28 and 2^28 direct have no stored run, so the paper's data has no `e2e-constrained.csv` yet.
 
 ## Contents
 
@@ -174,11 +161,11 @@ They are in [results/paper](./results/paper/); `make data` never reads them, and
 | Rust | 1.99.1, with the `wasm32-unknown-unknown` target (`rust-toolchain.toml`; `rustup` installs it on first use) | everything |
 | Node | 24 (22 or later works) | steps 0 to 3 (on your laptop; step 2 and 3 install it on the server) |
 | wasm-pack | 0.15.0 | steps 0, 1 (step 2 and 3 install it on the server) |
-| Chrome | 158 was used | steps 1 and 2, on your laptop |
+| Chrome | 158 was used | step 1, on your laptop |
 | Python | 3.9 or later; matplotlib only for the Zcash figures | tables and plot data |
 | Caddy | 2 | steps 2 and 3, on the server (installed by `scripts/setup-ubuntu.sh`) |
 | TeX | `pdflatex`, `pdfcrop`, pgfplots, siunitx | `compare.pdf` |
-| Noir | `nargo` 1.0.0-beta.5 | optional Noir step |
+| Noir | `nargo` 1.0.0-beta.5 | only to recompile the Noir circuits; no step needs it |
 
 Before a step runs, a preflight prints the machine and tool versions, warns about differences from this list (no AVX512, less memory than the chosen heights need) and stops if a tool is missing. The same information is written to `results/machine-info.json`.
 
