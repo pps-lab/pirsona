@@ -128,7 +128,9 @@ export async function buildCircuitInputs(api, assertion, merklePathLength, commi
 
   const clientDataString = new TextDecoder().decode(clientDataJSON);
   const challengeOffset = clientDataString.indexOf(base64url(challenge));
-  if (challengeOffset === -1) throw new Error('Challenge not found in clientDataJSON');
+  if (!clientDataString.startsWith(`{"type":"webauthn.get","challenge":"${base64url(challenge)}"`)) {
+    throw new Error('clientDataJSON does not start with {"type":"webauthn.get","challenge":"<challenge>"');
+  }
 
   const commitment = await keyCommitment(api, pubKeyX, pubKeyY, commitmentRandomness);
 
@@ -149,6 +151,8 @@ export async function buildCircuitInputs(api, assertion, merklePathLength, commi
     auth_data_len: authenticatorData.length,
     client_data_json: pad(clientDataJSON, MAX_CLIENT_DATA_LENGTH),
     client_data_json_len: clientDataJSON.length,
+    // Only read by circuit artifacts compiled before the fixed-prefix check (the circuit
+    // now reads the challenge at byte 36); inputsFor drops it for newer artifacts.
     challenge_offset: challengeOffset,
     commitment_randomness: commitmentRandomness.toString(),
     merkle_path: merklePath.map(String),

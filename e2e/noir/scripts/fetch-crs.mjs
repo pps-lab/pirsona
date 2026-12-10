@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = join(here, '../public/crs');
-const benchmarkCrs = join(here, '../../benchmarks/.bb-crs');
+const benchmarkCrs = join(here, '../../../benchmarks/.bb-crs');
 
 // The signature circuit is a 2^17 UltraHonk instance; barretenberg wants one
 // extra point on top of the subgroup size.

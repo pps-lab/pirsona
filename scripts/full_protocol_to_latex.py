@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate benchmark tables and stacked-bar figures."""
+"""Generate the LaTeX tables (latency, network, database maintenance) from the Criterion output
+of the PIR benchmarks and from the Noir proof benchmark (benchmarks/zk-proof.mjs)."""
 
 import argparse
 import json
@@ -8,7 +9,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from html import escape
 from pathlib import Path
 from typing import Optional
 
@@ -358,85 +358,6 @@ def render_mutations_table(criterion_dir: Path) -> str:
 \end{{figure}}"""
 
 
-def render_stacked_bar_svg(
-    components: list[tuple[str, str, list[float]]],
-    y_axis_label: str,
-    title: str,
-    heights: tuple[int, ...] = HEIGHTS,
-) -> str:
-    width, height = 1000, 580
-    left, top, plot_width, plot_height = 95, 55, 650, 430
-    bottom = top + plot_height
-    max_total = max(
-        (sum(component[2][i] for component in components) for i in range(len(heights))),
-        default=0,
-    )
-    tick_interval = 2.0
-    y_max = max(tick_interval, math.ceil(max_total / tick_interval) * tick_interval)
-    bar_width = 72
-    gap = plot_width / len(heights)
-
-    svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        '<rect width="100%" height="100%" fill="white"/>',
-        f'<text x="{left + plot_width / 2}" y="28" text-anchor="middle" font-family="sans-serif" font-size="20">{escape(title)}</text>',
-    ]
-
-    minor_interval = tick_interval / 5
-    for minor_tick in range(int(y_max / minor_interval) + 1):
-        value = minor_tick * minor_interval
-        y = bottom - plot_height * value / y_max
-        is_major = minor_tick % 5 == 0
-        svg.append(
-            f'<line x1="{left - (6 if is_major else 3)}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="{"#dddddd" if is_major else "#eeeeee"}"/>'
-        )
-        if is_major:
-            svg.append(
-                f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>'
-            )
-
-    svg.extend(
-        [
-            f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-            f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-        ]
-    )
-
-    for i, benchmark_height in enumerate(heights):
-        x = left + gap * (i + 0.5) - bar_width / 2
-        stacked_value = 0.0
-        for _, color, values in components:
-            value = values[i]
-            segment_height = plot_height * value / y_max
-            y = bottom - plot_height * (stacked_value + value) / y_max
-            if value:
-                svg.append(
-                    f'<rect x="{x:.2f}" y="{y:.2f}" width="{bar_width}" height="{segment_height:.2f}" fill="{color}" stroke="white" stroke-width="0.5"/>'
-                )
-            stacked_value += value
-        users_millions = (1 << benchmark_height) / 1_000_000
-        svg.append(
-            f'<text x="{x + bar_width / 2:.2f}" y="{bottom + 23}" text-anchor="middle" font-family="sans-serif" font-size="14">{users_millions:.1f}</text>'
-        )
-
-    svg.append(
-        f'<text x="{left + plot_width / 2}" y="{bottom + 58}" text-anchor="middle" font-family="sans-serif" font-size="15">Users (millions)</text>'
-    )
-    svg.append(
-        f'<text x="24" y="{top + plot_height / 2}" text-anchor="middle" font-family="sans-serif" font-size="15" transform="rotate(-90 24 {top + plot_height / 2})">{escape(y_axis_label)}</text>'
-    )
-
-    legend_x, legend_y = left + plot_width + 35, top + 15
-    for i, (label, color, _) in enumerate(components):
-        y = legend_y + i * 31
-        svg.append(f'<rect x="{legend_x}" y="{y}" width="18" height="18" fill="{color}"/>')
-        svg.append(
-            f'<text x="{legend_x + 27}" y="{y + 14}" font-family="sans-serif" font-size="13">{escape(label)}</text>'
-        )
-    svg.append("</svg>")
-    return "\n".join(svg)
-
-
 def table_rows(table: str) -> dict[str, list[Optional[float]]]:
     rows = {}
     for line in table.splitlines():
@@ -619,223 +540,6 @@ def pipeline_totals(table: str) -> list[str]:
     return totals
 
 
-def render_pipeline_svg(
-    specs: tuple[tuple[str, str, str], ...],
-    values: dict[str, list[float]],
-    heights: tuple[int, ...],
-) -> str:
-    """Render the protocol timeline, with signature proving parallel to TreePIR."""
-    width, height = 1060, 610
-    left, top, plot_width, plot_height = 95, 55, 650, 450
-    bottom = top + plot_height
-    setup_names = ("Public Parameters",)
-    kpir_names = ("KPIR Query", "KPIR Eval", "KPIR Extract")
-    tree_names = ("TreePIR Query", "TreePIR Eval", "TreePIR Extract")
-    totals = [
-        sum(values[name][i] for name in setup_names)
-        + sum(values[name][i] for name in kpir_names)
-        + max(sum(values[name][i] for name in tree_names), values["Signature Proof"][i])
-        + values["Accumulator Proof"][i]
-        + values["Proof Verification"][i]
-        for i in range(len(heights))
-    ]
-    tick_interval = 2.0
-    y_max = max(tick_interval, math.ceil(max(totals) / tick_interval) * tick_interval)
-    gap = plot_width / len(heights)
-    bar_width = 88
-    color = {label: fill for label, _, fill in specs}
-
-    svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        '<rect width="100%" height="100%" fill="white"/>',
-        f'<text x="{left + plot_width / 2}" y="28" text-anchor="middle" font-family="sans-serif" font-size="20">Authentication Latency</text>',
-    ]
-    minor_interval = tick_interval / 5
-    for minor_tick in range(int(y_max / minor_interval) + 1):
-        value = minor_tick * minor_interval
-        y = bottom - plot_height * value / y_max
-        is_major = minor_tick % 5 == 0
-        svg.append(f'<line x1="{left - (6 if is_major else 3)}" y1="{y:.2f}" x2="{left + plot_width}" y2="{y:.2f}" stroke="{"#dddddd" if is_major else "#eeeeee"}"/>')
-        if is_major:
-            svg.append(f'<text x="{left - 10}" y="{y + 5:.2f}" text-anchor="end" font-family="sans-serif" font-size="13">{escape(format_ms(value))}</text>')
-    svg.extend([
-        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-        f'<line x1="{left}" y1="{bottom}" x2="{left + plot_width}" y2="{bottom}" stroke="black" stroke-width="1.5"/>',
-    ])
-
-    def rect(x: float, stage_bottom: float, value: float, width_: float, fill: str) -> None:
-        if not value:
-            return
-        segment_height = plot_height * value / y_max
-        y = bottom - plot_height * (stage_bottom + value) / y_max
-        svg.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{width_:.2f}" height="{segment_height:.2f}" fill="{fill}" stroke="white" stroke-width="0.5"/>')
-
-    for i, benchmark_height in enumerate(heights):
-        x = left + gap * (i + 0.5) - bar_width / 2
-        elapsed = 0.0
-        for name in setup_names:
-            rect(x, elapsed, values[name][i], bar_width, color[name])
-            elapsed += values[name][i]
-        for name in kpir_names:
-            rect(x, elapsed, values[name][i], bar_width, color[name])
-            elapsed += values[name][i]
-
-        tree_elapsed = 0.0
-        half_width = bar_width / 2
-        for name in tree_names:
-            rect(x, elapsed + tree_elapsed, values[name][i], half_width, color[name])
-            tree_elapsed += values[name][i]
-        rect(x + half_width, elapsed, values["Signature Proof"][i], half_width, color["Signature Proof"])
-        elapsed += max(tree_elapsed, values["Signature Proof"][i])
-
-        rect(x, elapsed, values["Accumulator Proof"][i], bar_width, color["Accumulator Proof"])
-        elapsed += values["Accumulator Proof"][i]
-        rect(x, elapsed, values["Proof Verification"][i], bar_width, color["Proof Verification"])
-        users_millions = (1 << benchmark_height) / 1_000_000
-        svg.append(f'<text x="{x + bar_width / 2:.2f}" y="{bottom + 23}" text-anchor="middle" font-family="sans-serif" font-size="14">{users_millions:.1f}</text>')
-
-    svg.append(f'<text x="{left + plot_width / 2}" y="{bottom + 58}" text-anchor="middle" font-family="sans-serif" font-size="15">Users (millions)</text>')
-    svg.append(f'<text x="24" y="{top + plot_height / 2}" text-anchor="middle" font-family="sans-serif" font-size="15" transform="rotate(-90 24 {top + plot_height / 2})">Latency (seconds)</text>')
-    legend_x, legend_y = left + plot_width + 35, top + 10
-    for index, (label, _, fill) in enumerate(specs):
-        y = legend_y + index * 31
-        svg.append(f'<rect x="{legend_x}" y="{y}" width="18" height="18" fill="{fill}"/>')
-        svg.append(f'<text x="{legend_x + 27}" y="{y + 14}" font-family="sans-serif" font-size="13">{escape(label)}</text>')
-    svg.append("</svg>")
-    return "\n".join(svg)
-
-
-def render_latency_graph(table: str) -> str:
-    rows = table_rows(table)
-    specs = (
-        ("Public Parameters", "Public Parameter Generation (ms)", "#756bb1"),
-        ("KPIR Query", "KPIR Query (ms)", "#9ecae1"),
-        ("KPIR Eval", "KPIR Eval (ms)$^\\dagger$", "#4292c6"),
-        ("KPIR Extract", "KPIR Extract (ms)", "#08519c"),
-        ("TreePIR Query", "TreePIR Query (ms)", "#a1d99b"),
-        ("TreePIR Eval", "TreePIR Eval (ms)$^\\dagger$", "#41ab5d"),
-        ("TreePIR Extract", "TreePIR Extract (ms)", "#006d2c"),
-        ("Signature Proof", "ZK Signature Proof (ms)", "#cb181d"),
-        ("Accumulator Proof", "ZK Accumulator Proof (ms)", "#ef3b2c"),
-        ("Proof Verification", "ZK Proof Verification (ms)", "#fb6a4a"),
-    )
-    complete_indices = [
-        index for index in range(len(HEIGHTS))
-        if all(rows[row_label][index] is not None for _, row_label, _ in specs)
-    ]
-    heights = tuple(HEIGHTS[index] for index in complete_indices)
-    values = {
-        label: [rows[row_label][index] / 1_000 for index in complete_indices]
-        for label, row_label, _ in specs
-    }
-    return render_pipeline_svg(specs, values, heights)
-
-
-def render_network_graph(table: str) -> str:
-    rows = table_rows(table)
-    graph_rows = (
-        ("Spiral Public Params", "Spiral Public Params (MB)", "#969696"),
-        ("KPIR Query", "KPIR Query (MB)", "#9ecae1"),
-        ("KPIR Response", "KPIR Response (MB)", "#2171b5"),
-        ("TreePIR Query", "TreePIR Query (MB)", "#a1d99b"),
-        ("TreePIR Response", "TreePIR Response (MB)", "#238b45"),
-        ("ZK Proof", "ZK Proof (MB)", "#cb181d"),
-    )
-    complete_indices = [
-        index for index in range(len(HEIGHTS))
-        if all(rows[row_label][index] is not None for _, row_label, _ in graph_rows)
-    ]
-    heights = tuple(HEIGHTS[index] for index in complete_indices)
-    components = [
-        (label, color, [rows[row_label][index] for index in complete_indices])
-        for label, row_label, color in graph_rows
-    ]
-    return render_stacked_bar_svg(components, "Communication (MB)", "Network Costs", heights)
-
-
-def double_svg_font_sizes(svg: str) -> str:
-    """Return a presentation variant with every SVG font size doubled."""
-    return re.sub(
-        r'font-size="(?P<size>\d+(?:\.\d+)?)"',
-        lambda match: f'font-size="{float(match["size"]) * 2:g}"',
-        svg,
-    )
-
-
-def render_large_font_variant(svg: str) -> str:
-    """Create a 2x-font variant with multiline legend labels."""
-    svg = double_svg_font_sizes(svg)
-    # Lower the 40px title so its ascenders are not clipped.
-    svg = re.sub(
-        r'(<text [^>]* y=")28("[^>]*font-size="40")',
-        r'\g<1>45\g<2>',
-        svg,
-        count=1,
-    )
-    lines = svg.splitlines()
-    canvas_width_match = re.search(r'<svg [^>]*width="(?P<width>\d+)"', svg)
-    canvas_width = int(canvas_width_match["width"])
-    legend_labels = [
-        match["label"]
-        for line in lines
-        if (match := re.fullmatch(
-            r'<text x="807" y="\d+"[^>]*>(?P<label>[^<]+)</text>', line
-        ))
-    ]
-    available_legend_width = canvas_width - 807 - 12
-    wrap_legend = [
-        len(label) * 26 * 0.58 > available_legend_width
-        for label in legend_labels
-    ]
-    legend_index = 0
-    legend_top = None
-    next_legend_y = None
-    current_legend_y = None
-    current_wrap = False
-    for index, line in enumerate(lines):
-        rect_match = re.fullmatch(r'(<rect x="780" y=")(?P<y>\d+)(".*)', line)
-        if rect_match:
-            if legend_top is None:
-                legend_top = int(rect_match["y"])
-                next_legend_y = legend_top
-            current_legend_y = next_legend_y
-            current_wrap = wrap_legend[legend_index]
-            lines[index] = f'{rect_match.group(1)}{current_legend_y}{rect_match.group(3)}'
-            next_legend_y += 55 if current_wrap else 36
-            legend_index += 1
-            continue
-
-        text_match = re.fullmatch(
-            r'<text x="807" y="\d+"(?P<attrs>[^>]*)>(?P<label>[^<]+)</text>',
-            line,
-        )
-        if text_match and current_legend_y is not None:
-            words = text_match["label"].split()
-            split_at = (len(words) + 1) // 2
-            first = " ".join(words[:split_at])
-            second = " ".join(words[split_at:])
-            y = current_legend_y + 21
-            if current_wrap and second:
-                lines[index] = (
-                    f'<text x="807" y="{y}"{text_match["attrs"]}>'
-                    f'<tspan x="807">{first}</tspan>'
-                    f'<tspan x="807" dy="27">{second}</tspan></text>'
-                )
-            else:
-                lines[index] = (
-                    f'<text x="807" y="{y}"{text_match["attrs"]}>'
-                    f'{text_match["label"]}</text>'
-                )
-    svg = "\n".join(lines)
-    for height in HEIGHTS:
-        users_millions = (1 << height) / 1_000_000
-        svg = svg.replace(
-            f">{users_millions:.1f}</text>",
-            f">{users_millions:.0f}</text>",
-        )
-    return svg
-
-
 def main() -> None:
     global CORES
 
@@ -850,11 +554,6 @@ def main() -> None:
         "--pir-only",
         action="store_true",
         help="update only PIR/public-parameter rows and derived totals, preserving ZK data",
-    )
-    mode.add_argument(
-        "--figures-from-tables",
-        action="store_true",
-        help="generate SVG figures from existing LaTeX tables without rerunning other benchmarks",
     )
     parser.add_argument(
         "--precompiled-zk",
@@ -886,10 +585,6 @@ def main() -> None:
     latency_path = scripts_dir / "latency.tex"
     network_path = scripts_dir / "network.tex"
     mutations_path = scripts_dir / "mutations.tex"
-    latency_graph_path = scripts_dir / "latency.svg"
-    network_graph_path = scripts_dir / "network.svg"
-    latency_large_font_path = scripts_dir / "latency_2x_font.svg"
-    network_large_font_path = scripts_dir / "network_2x_font.svg"
 
     if args.zk_only:
         update_only_zk_data(
@@ -908,7 +603,7 @@ def main() -> None:
         )
         print(f"Updated PIR data in {latency_path}")
         print(f"Updated PIR data in {network_path}")
-    elif not args.figures_from_tables:
+    else:
         zk = run_zk_benchmarks()
         network_costs = server_network_costs()
         latency_path.write_text(
@@ -923,22 +618,6 @@ def main() -> None:
         print(f"Wrote {latency_path}")
         print(f"Wrote {network_path}")
         print(f"Wrote {mutations_path}")
-
-    if args.figures_from_tables or not args.zk_only:
-        latency_svg = render_latency_graph(latency_path.read_text(encoding="utf-8"))
-        network_svg = render_network_graph(network_path.read_text(encoding="utf-8"))
-        latency_graph_path.write_text(latency_svg + "\n", encoding="utf-8")
-        network_graph_path.write_text(network_svg + "\n", encoding="utf-8")
-        latency_large_font_path.write_text(
-            render_large_font_variant(latency_svg) + "\n", encoding="utf-8"
-        )
-        network_large_font_path.write_text(
-            render_large_font_variant(network_svg) + "\n", encoding="utf-8"
-        )
-        print(f"Wrote {latency_graph_path}")
-        print(f"Wrote {network_graph_path}")
-        print(f"Wrote {latency_large_font_path}")
-        print(f"Wrote {network_large_font_path}")
 
 
 if __name__ == "__main__":

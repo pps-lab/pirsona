@@ -2,7 +2,7 @@
 # The image holds no code: mount a fresh clone (with its vega submodule) at /artifact.
 #
 #   docker build -t pirsona-artifact .
-#   docker run --rm -v "$PWD":/artifact pirsona-artifact scripts/run_all.sh --quick
+#   docker run --rm -v "$PWD":/artifact pirsona-artifact scripts/run_all.sh --laptop
 #   docker run --rm -it -v "$PWD":/artifact pirsona-artifact bash
 #
 # Use a clone that has not been built on the host: node_modules and target/ hold binaries for

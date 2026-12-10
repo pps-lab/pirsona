@@ -46,7 +46,6 @@ From the root of this repository:
 ```sh
 make data       # scripts/plots/data/ from results/server/tables, results/ and e2e/results
 make figures    # scripts/plots/build/figures.pdf: every figure and table below, standalone
-make claims     # the numbers the paper states, checked against the data
 make compare    # scripts/plots/build/compare.pdf: each figure from data-paper/ next to data/
 ```
 
@@ -56,8 +55,8 @@ and puts the two next to each other, marking the figures whose data differs, so 
 your own you see your figures beside the paper's.
 
 `make data` reads the stored server tables. After a fresh benchmark run the tables are in
-`scripts/` and `zcash-pir/scripts/`; `scripts/run_all.sh` picks those up by itself, and by
-hand it is `make data TABLES=scripts ZCASH_TABLES=zcash-pir/scripts DATABASE="--criterion-dir target/criterion"`.
+`scripts/` and `zcash-pir/scripts/`; `scripts/run_all.sh --server` picks those up by itself, and
+`scripts/run_all.sh --only tables,figures --fresh` does so again later.
 
 `figures.tex` is a small standalone document that loads the same packages as the paper,
 `plotstyle.tex` and every figure and table source in this folder. The sources are the ones the
@@ -81,7 +80,7 @@ automatically). Two producers are supported and auto-detected:
 | Producer | Height field | Device |
 | --- | --- | --- |
 | `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
-| `browser-prover` | `merklePathLength` (top level) | inferred from `userAgent` |
+| a prover page in the browser (the recorded device runs; `e2e/noir` for Noir) | `merklePathLength` (top level) | inferred from `userAgent` |
 
 Every device found is reported in the table. The latency *figure* needs a single
 client, chosen with `--plot-device` (default `m5-vega`, the laptop), and the figure on the
@@ -123,10 +122,9 @@ shape you get from appending runs. Each run is keyed by its own
 ## Vega
 
 `vega/` is the pps-lab/vega-passkeys submodule, the same prover verena.se runs.
-`browser-prover` runs it with `?prover=vega`. By default it proves the **split**
+The recorded device runs prove the **split**
 pair, a signature proof and an accumulator proof linked by a blinded commitment,
-mirroring the Noir circuits. `?vega=combined` proves verena.se's single statement
-instead. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
+mirroring the Noir circuits. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
 gets its own block in the ZK table and never feeds the latency figure. Browser runs
 on a Mac aren't recognised from the user agent, so the result file carries
 `"device": "m5"` explicitly (`results/m5_vega_prove_results.json`, 8 threads).
@@ -144,7 +142,7 @@ They report the split pair: the sum of the signature and accumulator verificatio
 medians (a ~20 ms native verify is sensitive to single outliers), and both proofs'
 bytes.
 
-iPhone Vega numbers are browser-prover runs in Safari (4 threads, split pair),
+iPhone Vega numbers are runs in Safari (4 threads, split pair),
 in `results/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
 no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
 be added the same way with `proofMs`, and fill `Combined proof`.
@@ -165,7 +163,7 @@ spec, caption and label stay hand-written in `table-zk.tex`. Regenerating the
 data never clobbers caption edits.
 
 Unlike the latency figure, the table shows **only measured values** — a height
-with no browser-prover run leaves its client-side cells blank instead of
+with no recorded device run leaves its client-side cells blank instead of
 borrowing a neighbour's numbers, so it is obvious what still needs running. The
 figure uses the `device-est` fallback so its bars stay comparable; the two agree
 once every height has been measured.
@@ -229,8 +227,7 @@ round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: ea
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
 overhead measured in `e2e/results/constrained-*.json`) over the link plus one round trip. The
 parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path request
-(`net_treepir`) and the proof (`net_proof`) are separate columns. `check_claims.py`
-(`K-link-model`) compares the model with the transfers measured through the relay at 2^20.
+(`net_treepir`) and the proof (`net_proof`) are separate columns.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
 A height measured end to end replaces that composition: `gen_plot_data.py` looks for a

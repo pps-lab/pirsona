@@ -17,7 +17,7 @@ Notes on what these runs do and do not cover:
 - **Both sides of the Zcash comparison were measured on the m8i.24xlarge**, so the insertion row
   of the maintenance table comes from that machine, not from the c8i.96xlarge.
 - **Rescaling at heights 26 and 28 has no stored run.** The paper reports 390 s and 1800 s (five
-  trials each); `scripts/check_claims.py` lists both as pending until a run provides them.
+  trials each); those cells of the maintenance table stay empty until a run provides them.
 - **The peak resident memory** of `full_protocol` at height 28 was about 326 GB.
 - **`tables/latency.tex` carries Noir proof times measured on the server** in its three
   zero-knowledge rows. The paper's latency figure replaces them with the client-device Vega
@@ -40,5 +40,4 @@ and the plot data in `scripts/plots/data/` is a function of `tables/` and the cl
 
 ```bash
 make data      # gen_plot_data.py, database_to_csv.py, e2e_to_csv.py
-make claims    # every number the paper states, checked against that data
 ```

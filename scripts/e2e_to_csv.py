@@ -6,9 +6,6 @@ Inputs, written by e2e/scripts/bench.js:
       one series of presence checks on one device (e.g. laptop-chrome, iphone17pro-safari), at
       one tree height (20 ... 28), over one link profile (unshaped, constrained = 10 Mbit/s and
       100 ms), sent directly or through the Oblivious HTTP relay
-  e2e/results/<profile>-<transport>.json
-      earlier series at height 20 on the laptop, with the combined proof after both PIR rounds
-      (read as device laptop-chrome, form "combined"; superseded by the layout above)
 
 Outputs (in scripts/plots/data/):
   e2e-latency.csv    one row per device, height, profile and transport: the median of every
@@ -138,13 +135,6 @@ def load(results: Path) -> list[dict]:
         series.append({"device": d.get("device") or file.parent.name, "height": int(d.get("height") or m.group(1)),
                        "profile": d.get("profile") or m.group(2), "transport": d.get("transport") or m.group(3),
                        "form": "split" if "proveSignature" in d["summary"]["medianMs"] else "combined", "data": d})
-    seen = {(s["device"], s["height"], s["profile"], s["transport"]) for s in series}
-    for file in sorted(results.glob("*.json")):
-        d = json.loads(file.read_text())
-        key = ("laptop-chrome", 20, d["profile"], d["transport"])
-        if key in seen:
-            continue  # superseded by a series in the new layout
-        series.append({"device": key[0], "height": 20, "profile": key[2], "transport": key[3], "form": "combined", "data": d})
     return series
 
 

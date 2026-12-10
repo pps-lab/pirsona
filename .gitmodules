@@ -1,3 +1,3 @@
 [submodule "vega"]
 	path = vega
-	url = ../vega-passkeys.git
+	url = https://github.com/pps-lab/vega-passkeys.git

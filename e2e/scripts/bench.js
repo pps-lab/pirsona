@@ -210,7 +210,7 @@ async function main() {
       const poll = deployment ? `http://127.0.0.1:${deployment.appPort}` : base;
       const since = Date.now();
       query.set('report', '1');
-      if (deployment?.publicHost) console.error('HTTPS: in e2e/, run "caddy run --config Caddyfile.local" now (ports 80 and 443 open).');
+      if (deployment?.publicHost && !suitePort) console.error('HTTPS: in e2e/, run "caddy run --config Caddyfile.local" now (ports 80 and 443 open).');
       if (suitePort) {
         const publicHost = deployment?.publicHost;
         query.set('suite', publicHost ? `https://suite.${publicHost}` : `http://localhost:${suitePort}`);

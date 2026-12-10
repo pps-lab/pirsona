@@ -1,32 +1,5 @@
 import { defineConfig } from 'vite';
 
-// Cross-origin isolation is what unlocks SharedArrayBuffer, which is what lets
-// barretenberg run its WASM prover on more than one thread. Without these two
-// headers bb.js silently falls back to a single-threaded WASM build.
-const crossOriginIsolationHeaders = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
-};
-
-// Mirrors server.mjs: ?st=1 deliberately withholds the isolation headers so the
-// single-threaded, non-shared-memory path can be tested locally too.
-const isolationToggle = {
-  name: 'cross-origin-isolation-toggle',
-  configureServer: server => addMiddleware(server),
-  configurePreviewServer: server => addMiddleware(server),
-};
-
-function addMiddleware(server) {
-  server.middlewares.use((request, response, next) => {
-    if (!request.url?.includes('st=1')) {
-      for (const [header, value] of Object.entries(crossOriginIsolationHeaders)) {
-        response.setHeader(header, value);
-      }
-    }
-    next();
-  });
-}
-
 // bb.js hardcodes a 4 GiB maximum for its WebAssembly.Memory. A *shared* heap
 // cannot be relocated when it grows, so engines reserve that maximum up front,
 // and iOS Safari refuses allocations long before a desktop would notice. The
@@ -53,14 +26,11 @@ const capWasmMemory = {
   },
 };
 
+// Built into dist/, which the end-to-end server serves at /bench/noir/ with the cross-origin
+// isolation headers barretenberg's multithreaded prover needs (SharedArrayBuffer).
 export default defineConfig({
-  plugins: [isolationToggle, capWasmMemory],
-  // The Noir wasm packages ship wasm-bindgen `web` builds that resolve their
-  // .wasm via `new URL(..., import.meta.url)`; pre-bundling breaks that.
-  optimizeDeps: {
-    exclude: ['@noir-lang/acvm_js', '@noir-lang/noirc_abi'],
-    esbuildOptions: { target: 'esnext' },
-  },
+  base: './',
+  plugins: [capWasmMemory],
   build: { target: 'esnext' },
   worker: { format: 'es' },
 });

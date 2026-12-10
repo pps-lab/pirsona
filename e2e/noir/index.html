@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pirsona browser prover</title>
+    <title>Noir proofs in the browser</title>
     <style>
       :root { color-scheme: light dark; }
       body {
@@ -32,13 +32,12 @@
     </style>
   </head>
   <body>
-    <h1>Pirsona browser prover</h1>
-    <p class="sub">Both UltraHonk proofs (Noir), or the single Vega proof, generated and verified entirely in this tab.</p>
+    <h1>Noir proofs in the browser</h1>
+    <p class="sub">The two UltraHonk proofs of the Noir circuits (signature, accumulator), generated in this tab. The presence checks on the <a href="/bench/e2e">benchmark page</a> use the Vega proofs.</p>
 
     <div class="controls">
       <button id="run-synthetic">Prove (WebCrypto key)</button>
       <button id="run-passkey">Prove (real passkey)</button>
-      <label>prover <select id="prover"><option value="noir">noir</option><option value="vega">vega</option></select></label>
       <label>height <select id="height"></select></label>
       <label>threads <input id="threads" type="number" min="1" max="32" value="8" /></label>
       <label>iterations <input id="iterations" type="number" min="1" max="20" value="3" /></label>
@@ -53,6 +52,6 @@
     </div>
     <div id="results" title="Tap to select all"></div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

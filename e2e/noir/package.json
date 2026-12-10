@@ -1,0 +1,19 @@
+{
+  "name": "pirsona-noir-browser-prover",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "The Noir (UltraHonk) proofs in a browser, served by the end-to-end server at /bench/noir",
+  "scripts": {
+    "fetch-crs": "node scripts/fetch-crs.mjs",
+    "build": "npm run fetch-crs && vite build"
+  },
+  "dependencies": {
+    "@aztec/bb.js": "0.72.1",
+    "@noir-lang/noir_js": "1.0.0-beta.5",
+    "idb-keyval": "^6.2.1"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}
