@@ -11,28 +11,28 @@
 \providecommand{\evalrange}[3]{\ifx#1\evalnodata\evalmissing\,\si{#3}\else\ifx#2\evalnodata\evalmissing\,\si{#3}\else\SIrange{#1}{#2}{#3}\fi\fi}
 
 % --- End-to-end latency on the 10 Mbit/s, 100 ms link through the Oblivious HTTP relay, measured on a phone (fig:system:latency:link).
-% Heights with a series: none yet (make phone)
-\newcommand{\evalLinkTotalTwenty}{\evalmissing}  % s | tap to verified at 2^20, no interaction | system-latency-link-phone.csv: total
-\newcommand{\evalLinkUploadTwenty}{\evalmissing}  % s | parameter upload at 2^20 | system-latency-link-phone.csv: upload
-\newcommand{\evalLinkPrepareTwenty}{\evalmissing}  % s | parameter generation and upload at 2^20 | system-latency-link-phone.csv: pubparams + upload
-\newcommand{\evalLinkAfterInteractionTwenty}{\evalmissing}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^20 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
-\newcommand{\evalLinkWithInteractionTwenty}{\evalmissing}  % s | interaction (10.6 s) and the wait after it, 2^20 | plotstyle.tex interactiontime + the above
-\newcommand{\evalLinkCaptchaSavingTwenty}{\evalmissing}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^20 | plotstyle.tex captchatime - the above
-\newcommand{\evalLinkCaptchaSavingPercentTwenty}{\evalmissing}  % % | the same, relative to the CAPTCHA, 2^20 | as above
-\newcommand{\evalLinkTotalTwentyTwo}{\evalmissing}  % s | tap to verified at 2^22, no interaction | system-latency-link-phone.csv: total
-\newcommand{\evalLinkUploadTwentyTwo}{\evalmissing}  % s | parameter upload at 2^22 | system-latency-link-phone.csv: upload
-\newcommand{\evalLinkPrepareTwentyTwo}{\evalmissing}  % s | parameter generation and upload at 2^22 | system-latency-link-phone.csv: pubparams + upload
-\newcommand{\evalLinkAfterInteractionTwentyTwo}{\evalmissing}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^22 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
-\newcommand{\evalLinkWithInteractionTwentyTwo}{\evalmissing}  % s | interaction (10.6 s) and the wait after it, 2^22 | plotstyle.tex interactiontime + the above
-\newcommand{\evalLinkCaptchaSavingTwentyTwo}{\evalmissing}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^22 | plotstyle.tex captchatime - the above
-\newcommand{\evalLinkCaptchaSavingPercentTwentyTwo}{\evalmissing}  % % | the same, relative to the CAPTCHA, 2^22 | as above
-\newcommand{\evalLinkTotalTwentyFour}{\evalmissing}  % s | tap to verified at 2^24, no interaction | system-latency-link-phone.csv: total
-\newcommand{\evalLinkUploadTwentyFour}{\evalmissing}  % s | parameter upload at 2^24 | system-latency-link-phone.csv: upload
-\newcommand{\evalLinkPrepareTwentyFour}{\evalmissing}  % s | parameter generation and upload at 2^24 | system-latency-link-phone.csv: pubparams + upload
-\newcommand{\evalLinkAfterInteractionTwentyFour}{\evalmissing}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^24 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
-\newcommand{\evalLinkWithInteractionTwentyFour}{\evalmissing}  % s | interaction (10.6 s) and the wait after it, 2^24 | plotstyle.tex interactiontime + the above
-\newcommand{\evalLinkCaptchaSavingTwentyFour}{\evalmissing}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^24 | plotstyle.tex captchatime - the above
-\newcommand{\evalLinkCaptchaSavingPercentTwentyFour}{\evalmissing}  % % | the same, relative to the CAPTCHA, 2^24 | as above
+% Heights with a series: 2^20 (iphone17pro-safari), 2^22 (iphone17pro-safari), 2^24 (iphone17pro-safari)
+\newcommand{\evalLinkTotalTwenty}{10.1}  % s | tap to verified at 2^20, no interaction | system-latency-link-phone.csv: total
+\newcommand{\evalLinkUploadTwenty}{5.7}  % s | parameter upload at 2^20 | system-latency-link-phone.csv: upload
+\newcommand{\evalLinkPrepareTwenty}{6.9}  % s | parameter generation and upload at 2^20 | system-latency-link-phone.csv: pubparams + upload
+\newcommand{\evalLinkAfterInteractionTwenty}{3.2}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^20 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
+\newcommand{\evalLinkWithInteractionTwenty}{13.8}  % s | interaction (10.6 s) and the wait after it, 2^20 | plotstyle.tex interactiontime + the above
+\newcommand{\evalLinkCaptchaSavingTwenty}{10.7}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^20 | plotstyle.tex captchatime - the above
+\newcommand{\evalLinkCaptchaSavingPercentTwenty}{44}  % % | the same, relative to the CAPTCHA, 2^20 | as above
+\newcommand{\evalLinkTotalTwentyTwo}{11.2}  % s | tap to verified at 2^22, no interaction | system-latency-link-phone.csv: total
+\newcommand{\evalLinkUploadTwentyTwo}{6.5}  % s | parameter upload at 2^22 | system-latency-link-phone.csv: upload
+\newcommand{\evalLinkPrepareTwentyTwo}{7.7}  % s | parameter generation and upload at 2^22 | system-latency-link-phone.csv: pubparams + upload
+\newcommand{\evalLinkAfterInteractionTwentyTwo}{3.5}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^22 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
+\newcommand{\evalLinkWithInteractionTwentyTwo}{14.1}  % s | interaction (10.6 s) and the wait after it, 2^22 | plotstyle.tex interactiontime + the above
+\newcommand{\evalLinkCaptchaSavingTwentyTwo}{10.4}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^22 | plotstyle.tex captchatime - the above
+\newcommand{\evalLinkCaptchaSavingPercentTwentyTwo}{42}  % % | the same, relative to the CAPTCHA, 2^22 | as above
+\newcommand{\evalLinkTotalTwentyFour}{12.5}  % s | tap to verified at 2^24, no interaction | system-latency-link-phone.csv: total
+\newcommand{\evalLinkUploadTwentyFour}{6.6}  % s | parameter upload at 2^24 | system-latency-link-phone.csv: upload
+\newcommand{\evalLinkPrepareTwentyFour}{7.9}  % s | parameter generation and upload at 2^24 | system-latency-link-phone.csv: pubparams + upload
+\newcommand{\evalLinkAfterInteractionTwentyFour}{4.6}  % s | wait after a 10.6 s interaction that the preparation overlaps, 2^24 | system-latency-link-phone.csv: total - min(10.6, pubparams + upload)
+\newcommand{\evalLinkWithInteractionTwentyFour}{15.2}  % s | interaction (10.6 s) and the wait after it, 2^24 | plotstyle.tex interactiontime + the above
+\newcommand{\evalLinkCaptchaSavingTwentyFour}{9.3}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^24 | plotstyle.tex captchatime - the above
+\newcommand{\evalLinkCaptchaSavingPercentTwentyFour}{38}  % % | the same, relative to the CAPTCHA, 2^24 | as above
 \newcommand{\evalLinkTotalTwentySix}{\evalmissing}  % s | tap to verified at 2^26, no interaction | system-latency-link-phone.csv: total
 \newcommand{\evalLinkUploadTwentySix}{\evalmissing}  % s | parameter upload at 2^26 | system-latency-link-phone.csv: upload
 \newcommand{\evalLinkPrepareTwentySix}{\evalmissing}  % s | parameter generation and upload at 2^26 | system-latency-link-phone.csv: pubparams + upload
@@ -47,8 +47,8 @@
 \newcommand{\evalLinkWithInteractionTwentyEight}{\evalmissing}  % s | interaction (10.6 s) and the wait after it, 2^28 | plotstyle.tex interactiontime + the above
 \newcommand{\evalLinkCaptchaSavingTwentyEight}{\evalmissing}  % s | faster than a CAPTCHA (24.5 s), interaction included, 2^28 | plotstyle.tex captchatime - the above
 \newcommand{\evalLinkCaptchaSavingPercentTwentyEight}{\evalmissing}  % % | the same, relative to the CAPTCHA, 2^28 | as above
-\newcommand{\evalLinkTotalSmallBound}{\evalmissing}  % s | latency up to 2^24 stays below this | system-latency-link-phone.csv: max total, 2^20 to 2^24, rounded up
-\newcommand{\evalLinkAfterInteractionSmallBound}{\evalmissing}  % s | wait after the interaction up to 2^24 stays below this | max of LinkAfterInteraction, 2^20 to 2^24, rounded up
+\newcommand{\evalLinkTotalSmallBound}{13}  % s | latency up to 2^24 stays below this | system-latency-link-phone.csv: max total, 2^20 to 2^24, rounded up
+\newcommand{\evalLinkAfterInteractionSmallBound}{5}  % s | wait after the interaction up to 2^24 stays below this | max of LinkAfterInteraction, 2^20 to 2^24, rounded up
 \newcommand{\evalLinkUploadMin}{\evalmissing}  % s | shortest parameter upload | system-latency-link-phone.csv: min upload
 \newcommand{\evalLinkUploadMax}{\evalmissing}  % s | longest parameter upload | system-latency-link-phone.csv: max upload
 \newcommand{\evalLinkSigHiddenFromHeight}{\evalmissing}  % tree height | from this height on the signature proof ends before the Merkle-path PIR, on the link | system-latency-link-phone.csv: sig_proof <= net_treepir_query + treepir + net_treepir_response
@@ -177,13 +177,13 @@
 \newcommand{\evalZkLaptopBothSecondsMax}{0.50}  % s | both proofs one after the other, laptop, slowest height | zk-results.csv: max m5-vega_sig_proof_ms + m5-vega_acc_proof_ms, rounded up
 \newcommand{\evalZkLaptopAccGrowthPercent}{10}  % % | accumulator proof at 2^28 over 2^20, laptop | zk-results.csv: m5-vega_acc_proof_ms, last over first height
 \newcommand{\evalZkLaptopSetupSeconds}{1.1}  % s | deriving the proving keys, laptop, mean over the heights | zk-results.csv: mean m5-vega_setup_ms
-\newcommand{\evalZkPhoneAccMsMin}{215}  % ms | accumulator proof, phone, fastest height | zk-results.csv: min iphone-vega_acc_proof_ms
-\newcommand{\evalZkPhoneAccMsMax}{295}  % ms | accumulator proof, phone, slowest height | zk-results.csv: max iphone-vega_acc_proof_ms
-\newcommand{\evalZkPhoneSigMsMin}{532}  % ms | signature proof, phone, fastest height | zk-results.csv: min iphone-vega_sig_proof_ms
-\newcommand{\evalZkPhoneSigMsMax}{635}  % ms | signature proof, phone, slowest height | zk-results.csv: max iphone-vega_sig_proof_ms
-\newcommand{\evalZkPhoneSigMs}{580}  % ms | signature proof, phone, mean over the heights | zk-results.csv: mean iphone-vega_sig_proof_ms
-\newcommand{\evalZkPhoneBothSecondsMax}{0.92}  % s | both proofs one after the other, phone, slowest height | zk-results.csv: max iphone-vega_sig_proof_ms + iphone-vega_acc_proof_ms, rounded up
+\newcommand{\evalZkPhoneAccMsMin}{200}  % ms | accumulator proof, phone, fastest height | zk-results.csv: min iphone-vega_acc_proof_ms
+\newcommand{\evalZkPhoneAccMsMax}{275}  % ms | accumulator proof, phone, slowest height | zk-results.csv: max iphone-vega_acc_proof_ms
+\newcommand{\evalZkPhoneSigMsMin}{693}  % ms | signature proof, phone, fastest height | zk-results.csv: min iphone-vega_sig_proof_ms
+\newcommand{\evalZkPhoneSigMsMax}{797}  % ms | signature proof, phone, slowest height | zk-results.csv: max iphone-vega_sig_proof_ms
+\newcommand{\evalZkPhoneSigMs}{750}  % ms | signature proof, phone, mean over the heights | zk-results.csv: mean iphone-vega_sig_proof_ms
+\newcommand{\evalZkPhoneBothSecondsMax}{1.08}  % s | both proofs one after the other, phone, slowest height | zk-results.csv: max iphone-vega_sig_proof_ms + iphone-vega_acc_proof_ms, rounded up
 \newcommand{\evalZkPhoneAccGrowthPercent}{38}  % % | accumulator proof at 2^28 over 2^20, phone | zk-results.csv: iphone-vega_acc_proof_ms, last over first height
-\newcommand{\evalZkPhoneSetupSeconds}{1.3}  % s | deriving the proving keys, phone, mean over the heights | zk-results.csv: mean iphone-vega_setup_ms
+\newcommand{\evalZkPhoneSetupSeconds}{1.2}  % s | deriving the proving keys, phone, mean over the heights | zk-results.csv: mean iphone-vega_setup_ms
 \newcommand{\evalZkVerifyMsMax}{43}  % ms | verifying both proofs natively, slowest height | zk-results.csv: max verify_ms, rounded up
 \newcommand{\evalZkProofKB}{154}  % KB | both proofs together | zk-results.csv: max proof_kb

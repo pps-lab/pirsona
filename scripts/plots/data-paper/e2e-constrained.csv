@@ -1,3 +1,0 @@
-transport,label,height,total,total_sd,transfer,compute,after_interaction
-direct,Direct,20,9.222,0.059,7.349,1.873,2.752
-relay,Oblivious HTTP,20,9.269,0.157,7.424,1.845,2.754
