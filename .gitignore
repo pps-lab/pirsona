@@ -16,6 +16,7 @@ __pycache__/
 *.tex
 !/scripts/plots/*.tex
 !/scripts/plots/data/*.tex
+!/scripts/plots/data-paper/*.tex
 !/results/server/tables/*.tex
 /scripts/plots/build/
 /results/machine-info.json
