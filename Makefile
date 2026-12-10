@@ -11,6 +11,7 @@ help:
 	@echo "Reproduce, one command per place:"
 	@echo "  make laptop    any laptop, ~20 min: tests, Vega proofs natively and in Chrome, end-to-end presence checks (RUNS=2 for a short run)"
 	@echo "  make server    AVX512 server: the PIR protocol, database maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB)"
+	@echo "  make server REMOTE=ubuntu@<address>   the same on a remote Ubuntu machine, set up over SSH, results fetched here"
 	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   end-to-end series on a phone, against a server with HTTPS"
 	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
 	@echo "Look at the results:"
@@ -33,8 +34,10 @@ RUN_ARGS = $(if $(HEIGHTS),--heights "$(HEIGHTS)") $(if $(THREADS),--threads $(T
 laptop:
 	scripts/run_all.sh --laptop $(RUN_ARGS)
 
+# REMOTE=ubuntu@<address>: on that Ubuntu machine instead, set up over SSH, with the results
+# fetched back here (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options).
 server:
-	scripts/run_all.sh --server $(RUN_ARGS)
+	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS)
 
 # Every end-to-end series the figures use (2^20 to 2^28 through the relay, 2^28 also direct) on
 # a phone: open https://suite.$(HOST) on it and press Start. HOST resolves to this machine (e.g.

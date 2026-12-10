@@ -10,6 +10,7 @@ __pycache__/
 !/scripts/run_all.sh
 !/scripts/export_to_paper.sh
 !/scripts/setup-ubuntu.sh
+!/scripts/remote_server.sh
 *flamegraph*.svg
 *.svg
 *.out
@@ -24,6 +25,8 @@ __pycache__/
 /results/native_vega_results.json
 /e2e/results/
 /results/machine-info.json
+/results/server-machine-info.json
+/results/server-run.log
 # Tables a benchmark run writes; the ones the paper uses are stored in results/paper/server/tables
 /scripts/latency.tex
 /scripts/network.tex

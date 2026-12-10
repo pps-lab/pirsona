@@ -16,7 +16,7 @@ There is one command per place where something runs. Each step stands alone, and
 |---|---|---|---|---|
 | [0. Try it](#0-try-it) | your laptop | `make local` | a few minutes to build | Nothing: the system on localhost, to click through |
 | [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 20 minutes once built | Tests, Vega proofs natively and in Chrome, presence checks end to end in headless Chrome (direct and Oblivious HTTP, unshaped and constrained link) |
-| [2. Server](#2-server) | an x86-64 server with AVX512 (we used an AWS c8i.96xlarge) | `make server` | hours at all heights; under an hour at heights 20 and 22 | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), the Zcash comparison |
+| [2. Server](#2-server) | an x86-64 Ubuntu server with AVX512 (we used an AWS c8i.96xlarge), driven from your laptop over SSH | `make server REMOTE=ubuntu@<address>` | hours at all heights; under an hour at heights 20 and 22 | The PIR protocol per tree height, database maintenance (insertion, removal, rescaling), the Zcash comparison |
 | [3. Phone](#3-phone) | a server with a public address (HTTPS), and your phone | `make phone HOST=...` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
 | [Optional: Noir](#optional-the-noir-proofs) | your laptop | `make noir` | about 30 minutes | The Noir proofs of the appendix |
 
@@ -61,28 +61,17 @@ Besides the tools of step 0 it needs Chrome and Python 3.9 or later. Without the
 
 The paper's PIR numbers were measured on an AWS c8i.96xlarge (384 vCPU, 768 GB of memory, Ubuntu 24.04). Tree height 28 peaks at about 330 GB; heights 20 and 22 fit a machine with 32 GB. Without AVX512 the benchmarks still run, but their timings are not comparable.
 
-1. **Start the server** (for all heights a c8i.96xlarge with 100 GB of disk) and log in over SSH.
-2. **Set it up**:
+1. **Start the server**: any x86-64 machine running Ubuntu (24.04 is what we used) that you can reach over SSH, with a user that has sudo. For all heights a c8i.96xlarge with 100 GB of disk.
+2. **Run it from your laptop**, in the checkout where you ran step 1:
    ```bash
-   git clone --recursive https://github.com/pps-lab/zk-passkeys.git && cd zk-passkeys
-   scripts/setup-ubuntu.sh && source ~/.cargo/env
+   make server REMOTE=ubuntu@203.0.113.7                       # all heights, 20 to 28
+   make server REMOTE=ubuntu@203.0.113.7 HEIGHTS="20 22"       # a machine with 32 GB
+   make server REMOTE=ubuntu@203.0.113.7 SKIP=database,zcash   # only the PIR protocol, the shortest part
    ```
-   The script installs the build tools, Rust, Node, `wasm-pack` and Caddy on Ubuntu 24.04. On another system install [the tools](#tools) yourself, or use the [container](#container).
-3. **Run** inside `tmux`, so it survives a dropped connection:
-   ```bash
-   make server                          # all heights, 20 to 28
-   make server HEIGHTS="20 22"          # a machine with 32 GB
-   make server SKIP=database,zcash      # only the PIR protocol, the shortest part
-   ```
-   It runs the PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times, and then makes the tables (`scripts/latency.tex`, `network.tex`, `mutations.tex`, `zcash-pir/scripts/zcash_pir_insertion.tex`) and the plot data from this run.
-4. **Look at the results.** The latency and network figures combine this run with the proofs of step 1, so fetch the server's tables and database benchmark into the checkout where you ran step 1 and build the comparison there:
-   ```bash
-   rsync -a '<server>:zk-passkeys/scripts/*.tex' scripts/
-   rsync -a '<server>:zk-passkeys/zcash-pir/scripts/*.tex' zcash-pir/scripts/
-   mkdir -p target/criterion && rsync -a '<server>:zk-passkeys/target/criterion/database*' target/criterion/
-   make compare
-   ```
-   (With `scripts/setup-ubuntu.sh --tex` the server builds a `scripts/plots/build/compare.pdf` of its own, with the Zcash and database figures.) Stop the server afterwards.
+   `SSH_OPTS="-i ~/.ssh/key.pem"` passes options to `ssh` (or use `~/.ssh/config`). Over SSH this checks that the machine runs Ubuntu, clones this repository there at the commit you have checked out (over HTTPS, so the commit must be pushed), installs the build tools, Rust, Node and `wasm-pack` (`scripts/setup-ubuntu.sh`, which may ask for the sudo password) and starts the run in `tmux` on the server. It then shows the run's log as it goes. The run itself is the PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times.
+3. **The results come back by themselves.** When the run ends, the tables (`scripts/latency.tex`, `network.tex`, `mutations.tex`, `zcash-pir/scripts/zcash_pir_insertion.tex`), the database benchmark (`target/criterion/database*`), the run's log (`results/server-run.log`) and the server's description (`results/server-machine-info.json`) are fetched into your checkout, and `compare.pdf` is built there, so the latency and network figures combine this run with the proofs of step 1. If the connection drops, or you stop following with Ctrl-C, the run goes on: the same command follows it again, and `scripts/remote_server.sh ubuntu@203.0.113.7 --fetch-only` fetches the results of a finished run. Stop the server afterwards.
+
+To run it on the server by hand instead: clone the repository there with `--recursive`, run `scripts/setup-ubuntu.sh && source ~/.cargo/env`, then `make server` (same options) inside `tmux`, and copy the files above into your checkout.
 
 ### 3. Phone
 
