@@ -174,9 +174,8 @@ direction. It needs no privileges and no second machine, and it works for any br
 node scripts/run-local.js --profile constrained     # then http://localhost:3400/bench/e2e
 ```
 
-The measurements reported for the 10 Mbit/s link were taken with Chrome's DevTools network
-throttling (Network panel, custom profile) against the unshaped system, which is the other
-way to constrain the link when opening the page by hand. The runner does not use it: driven
+Chrome's DevTools network throttling (Network panel, custom profile) against the unshaped system
+is the other way to constrain the link when opening the page by hand. The runner does not use it: driven
 through the DevTools protocol, Chrome 158 shapes downloads and small uploads correctly but stalls
 on uploads of several hundred kilobytes, and a presence check uploads 6.75 MB of PIR parameters.
 On this link the proxy reproduces the reported request times: 5.5 s for the parameter upload,
@@ -204,9 +203,8 @@ must send in `X-Relay-Secret`.
 
 `bench.js` writes `results/<device>/h<height>-<profile>-<transport>.json`, by default with device
 `laptop-chrome`. Each file has the summary (median per stage, per request: time, the server's own
-time from Server-Timing, bytes), the configuration, and every run with its stages, requests and
-the widget's timing rows. `results/<profile>-<transport>.json` are earlier series at 2^20 on the laptop, with
-the whole proof after both PIR rounds; a series in the new layout supersedes them.
+time from Server-Timing, bytes), the configuration (`deployment`: this machine, or the server
+given with `--url`), and every run with its stages, requests and the widget's timing rows.
 
 ### All four configurations, the figure and the numbers for the text
 

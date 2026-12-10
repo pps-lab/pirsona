@@ -128,7 +128,6 @@ e2e_stop() {
 
 e2e() {
   say "end to end: the system on $host, headless Chrome here"
-  command -v node >/dev/null 2>&1 || { echo "node is needed here: bench.js drives this machine's Chrome" >&2; return 1; }
   if remote "tmux has-session -t pirsona-phone 2>/dev/null"; then
     echo "the phone suite (make phone) is running on $host and holds ports 80 and 443: wait for it to end" >&2
     return 1
@@ -219,6 +218,13 @@ follow() {
 }
 
 if [ "$fetch_only" = 1 ]; then fetch; plots; exit 0; fi
+
+# The end-to-end part drives this machine's Chrome, after the benchmarks (hours): check it first.
+if [ "$e2e_wanted" = 1 ]; then
+  command -v node >/dev/null 2>&1 || { echo "the end-to-end part needs Node here (bench.js drives this machine's Chrome); install it, or SKIP=e2e" >&2; exit 1; }
+  python3 -c 'import sys; sys.path.insert(0, "scripts"); import machine_info; sys.exit(0 if machine_info.find_chrome() else 1)' \
+    || { echo "the end-to-end part needs Chrome here (CHROME_PATH=... if it is elsewhere); install it, or SKIP=e2e" >&2; exit 1; }
+fi
 
 say "checking $host"
 os=$(remote '. /etc/os-release && echo "$ID $VERSION_ID"')

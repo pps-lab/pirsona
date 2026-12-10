@@ -112,6 +112,10 @@ if remote "tmux has-session -t pirsona-server 2>/dev/null"; then
   echo "the server step (make server) is still running on $host: the two would share its cores and memory. Wait for it to end." >&2
   exit 1
 fi
+if remote "tmux has-session -t pirsona-e2e 2>/dev/null || tmux has-session -t pirsona-caddy 2>/dev/null"; then
+  echo "the end-to-end part of make server is running on $host and holds ports 80 and 443. Wait for it to end." >&2
+  exit 1
+fi
 
 # The phone needs HTTPS, and so a name: the machine's public address with dashes, under sslip.io.
 public_host="${PUBLIC_HOST:-}"

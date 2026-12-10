@@ -34,7 +34,7 @@ function getVegaWorker() {
   const { Worker } = require('worker_threads');
   const worker = new Worker(require('path').join(__dirname, 'vega-verifier-worker.js'), { workerData: { depth: merkle.TREE_DEPTH } });
   worker.on('message', (msg) => {
-    if (msg.ready) return console.log(`[pirsona] Vega verifier (${msg.backend}) keys derived: ${msg.circuits.map((c) => `v${c.circuit} ${c.ms}ms`).join(', ')}`);
+    if (msg.ready) return console.log(`[pirsona] Vega verifier (${msg.backend}, ${msg.threads} threads) keys derived: ${msg.circuits.map((c) => `v${c.circuit} ${c.ms}ms`).join(', ')}`);
     const p = vegaPending.get(msg.id);
     if (!p) return;
     vegaPending.delete(msg.id);

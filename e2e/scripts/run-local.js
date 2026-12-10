@@ -72,7 +72,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
   if (link) [port, pirPort, relayPort] = [port + 100, pirPort + 100, relayPort + 100];
   const pirBinary = path.join(root, 'pir', 'target', 'release', 'pir-server');
   for (const f of [pirBinary, path.join(root, 'pir/pkg/web/pop_pir.js'), path.join(root, 'vega/pkg/node/pop_vega.js'),
-    path.join(root, 'vega/pkg/web/pop_vega.js'), path.join(root, 'widget/dist/widget.min.js')]) {
+    path.join(root, 'vega/pkg/native/pop_vega.node'), path.join(root, 'vega/pkg/web/pop_vega.js'), path.join(root, 'widget/dist/widget.min.js')]) {
     if (!fs.existsSync(f)) throw new Error(`missing ${path.relative(root, f)}: run "npm install && npm run build" in e2e/ first`);
   }
 

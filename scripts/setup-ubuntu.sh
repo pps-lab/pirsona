@@ -25,7 +25,8 @@ if [ "$tex" = 1 ]; then
     texlive-science texlive-fonts-recommended
 fi
 
-# Caddy is started by the phone suite itself (e2e/scripts/suite.js), as this user: stop the
+# Caddy is started by the phone suite (e2e/scripts/suite.js) and by the end-to-end part of
+# scripts/remote_server.sh, as this user: stop the
 # system service the package starts and let the binary bind ports 80 and 443.
 sudo systemctl disable --now caddy 2>/dev/null || true
 sudo setcap cap_net_bind_service=+ep "$(readlink -f "$(command -v caddy)")"
