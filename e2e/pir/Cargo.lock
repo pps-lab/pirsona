@@ -946,6 +946,7 @@ dependencies = [
  "mimalloc",
  "p256",
  "parking_lot",
+ "pirsona",
  "rayon",
  "serde",
  "serde_json",
@@ -957,7 +958,22 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
- "zk-passkeys",
+]
+
+[[package]]
+name = "pirsona"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "p256",
+ "pop-vega",
+ "rand",
+ "rand_chacha",
+ "rayon",
+ "sha2",
+ "siphasher",
+ "spiral-rs",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -986,8 +1002,8 @@ dependencies = [
  "console_error_panic_hook",
  "hex",
  "js-sys",
+ "pirsona",
  "wasm-bindgen",
- "zk-passkeys",
 ]
 
 [[package]]
@@ -1834,22 +1850,6 @@ name = "zeroize"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
-
-[[package]]
-name = "zk-passkeys"
-version = "0.1.0"
-dependencies = [
- "getrandom",
- "p256",
- "pop-vega",
- "rand",
- "rand_chacha",
- "rayon",
- "sha2",
- "siphasher",
- "spiral-rs",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "zlib-rs"

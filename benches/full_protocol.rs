@@ -10,11 +10,11 @@
 
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
 use p256::ecdsa::SigningKey;
-use zk_passkeys::client::Client;
-use zk_passkeys::config::PirConfig;
-use zk_passkeys::database::{Entry, PirDatabase, SyntheticFill};
-use zk_passkeys::merkle::{DenseMerkleTree, leaf_hash};
-use zk_passkeys::{synthetic, wire};
+use pirsona::client::Client;
+use pirsona::config::PirConfig;
+use pirsona::database::{Entry, PirDatabase, SyntheticFill};
+use pirsona::merkle::{DenseMerkleTree, leaf_hash};
+use pirsona::{synthetic, wire};
 
 const TEST_HEIGHT_RANGE: [u8; 5] = [20, 22, 24, 26, 28];
 

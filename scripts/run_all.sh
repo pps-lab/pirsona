@@ -179,7 +179,7 @@ if wanted pir; then
   env_heights=()
   [ -n "$heights" ] && env_heights=("PIR_BENCH_HEIGHTS=$heights")
   run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
-    cargo bench --package zk-passkeys --features parallel-query --bench full_protocol
+    cargo bench --package pirsona --features parallel-query --bench full_protocol
   done_parts+=(pir)
 fi
 
@@ -194,7 +194,7 @@ if wanted database; then
                  "PIR_RESCALING_HEIGHTS_SMALL=$heights" "PIR_RESCALING_HEIGHTS_LARGE=")
   fi
   run "RUSTFLAGS=-C target-cpu=native" ${rayon[@]+"${rayon[@]}"} ${env_heights[@]+"${env_heights[@]}"} \
-    cargo bench --package zk-passkeys --features parallel-query --bench database
+    cargo bench --package pirsona --features parallel-query --bench database
   done_parts+=(database)
 fi
 

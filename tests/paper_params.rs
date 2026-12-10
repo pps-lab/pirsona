@@ -3,10 +3,10 @@
 //! answered through real encryption and decoded by the client's vendored decoder, and the
 //! TreePIR colouring. Ignored by default (memory and minutes):
 //!   cargo test --release --test paper_params -- --ignored --nocapture
-use zk_passkeys::client_decode::DecodeCtx;
-use zk_passkeys::coloring::{path_siblings, path_sub_indices, tree_coloring, unpack};
-use zk_passkeys::config::PirConfig;
-use zk_passkeys::spiral_db::SpiralDb;
+use pirsona::client_decode::DecodeCtx;
+use pirsona::coloring::{path_siblings, path_sub_indices, tree_coloring, unpack};
+use pirsona::config::PirConfig;
+use pirsona::spiral_db::SpiralDb;
 use spiral_rs::client::{Client as SpiralClient, Query};
 use std::time::Instant;
 

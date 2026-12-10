@@ -803,6 +803,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pirsona"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "fastrand",
+ "getrandom",
+ "hex",
+ "p256",
+ "pop-vega",
+ "rand",
+ "rand_chacha",
+ "rayon",
+ "serde_json",
+ "sha2",
+ "siphasher",
+ "spiral-rs",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pkcs8"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1581,26 +1601,6 @@ name = "zeroize"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
-
-[[package]]
-name = "zk-passkeys"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "fastrand",
- "getrandom",
- "hex",
- "p256",
- "pop-vega",
- "rand",
- "rand_chacha",
- "rayon",
- "serde_json",
- "sha2",
- "siphasher",
- "spiral-rs",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "zlib-rs"
