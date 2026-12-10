@@ -90,7 +90,7 @@
 \newcommand{\evalCostEgressCentsTwentyEight}{0.007}  % US cents | traffic cost of one request, 2^28 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwentyEight}{1.9}  % US cents | compute and traffic cost of one request, 2^28 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentyEight}{52}  % requests | requests served per US dollar, 2^28 | 100 / CostTotalCents
-\newcommand{\evalCostCentsTensOfMillionsBound}{1}  % US cents | a request costs less than this with tens of millions of credentials (2^24, 2^26) | max CostTotalCents at 2^24 and 2^26, rounded up
+\newcommand{\evalCostCentsTensOfMillionsBound}{0.8}  % US cents | a request costs less than this with tens of millions of credentials (2^24, 2^26) | max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent
 
 % --- Communication (fig:network-costs)
 \newcommand{\evalNetParamsTwenty}{6.8}  % MB | Spiral client parameters, 2^20 | system-network.csv: pubparams
