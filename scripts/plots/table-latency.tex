@@ -1,0 +1,15 @@
+% Latency of one authentication by step: the computation alone, with the laptop's proving times
+% (the rows of plots/data/system-latency.csv, the data of figure-system-latency.tex).
+% Body: plots/data/latency-table.tex, regenerate with plots/gen_plot_data.py (from latency.tex,
+% the device proving runs and the native verification).
+\begin{table}
+  \centering
+  \begin{tabular}{l | c c c c c}
+      $h$ & 20 & 22 & 24 & 26 & 28 \\
+      \hline
+      \hline
+      \input{plots/data/latency-table}
+  \end{tabular}
+  \caption{A breakdown of the end-to-end latency of a single authentication under \oursystem. $^\dagger$ Maximum time it took any thread to finish, not total computation time. Total latency metric assumes ZK Signature Proof is run in parallel with TreePIR Eval.}
+  \label{fig:latency-benchmarks}
+\end{table}

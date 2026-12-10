@@ -310,6 +310,7 @@ if wanted tables; then
   run "$py" scripts/plots/gen_plot_data.py
   run "$py" scripts/database_to_csv.py
   run "$py" scripts/e2e_to_csv.py
+  run "$py" scripts/numbers_to_tex.py
   done_parts+=(tables)
 fi
 

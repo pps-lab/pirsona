@@ -10,6 +10,8 @@ the plot data as it went into the paper (scripts/export_to_paper.sh refreshes it
 what your own runs produced, so a figure whose data you have not made yet is marked "not run".
 data-paper/ holds only what the paper's figures were made from: a figure it has no data for (one
 that is not in the paper, or whose runs were not recorded) is marked "no paper data" on the left.
+After the figures comes every number the text reports (the macros of e2e-numbers.tex and
+eval-numbers.tex, scripts/numbers_to_tex.py), the paper's value next to yours.
 """
 import re
 import shutil
@@ -44,6 +46,65 @@ def lines(path):
     return path.read_text().splitlines() if path.is_file() else None
 
 
+NUMBER_FILES = ("eval-numbers.tex", "e2e-numbers.tex")
+MACRO = re.compile(r"\\newcommand\{\\(\w+)\}\{(.*)\}\s*%\s*(.*)$")
+
+
+def numbers(data_dir):
+    """The number macros of a data folder, in order: [(section title or None, name, value or None
+    if missing, unit, what it is, source)]."""
+    out = []
+    for name in NUMBER_FILES:
+        section = "End-to-end runs, per stage (e2e-numbers.tex)" if name.startswith("e2e") else None
+        for line in lines(data_dir / name) or []:
+            if line.startswith("% --- "):
+                section = line[6:]
+            m = MACRO.match(line)
+            if m:
+                note = [part.strip() for part in m.group(3).split(" | ")] + ["", ""]
+                out.append((section, m.group(1), None if "evalmissing" in m.group(2) else m.group(2), note[0], note[1], note[2]))
+                section = None
+    return out
+
+
+def tex(text):
+    """Plain text made safe for LaTeX."""
+    for a, b in (("\\", "\\textbackslash "), ("%", "\\%"), ("_", "\\_"), ("^", "\\^{}"), ("&", "\\&"), ("#", "\\#"), ("$", "\\$")):
+        text = text.replace(a, b)
+    return re.sub(r"2\\\^\{\}(\d+)", r"$2^{\1}$", text)
+
+
+def numbers_section():
+    """The numbers of the text as a table: what, macro, the paper's value, yours."""
+    paper, yours = numbers(VARIANTS["paper"]), numbers(VARIANTS["yours"])
+    mine = {name: value for _, name, value, *_ in yours}
+    known = {name for _, name, *_ in paper}
+    rows, differ, run = [], 0, 0
+    for section, name, value, unit, what, source in paper + [row for row in yours if row[1] not in known]:
+        if section:
+            rows.append("\\addlinespace\\multicolumn{5}{@{}l}{\\textbf{" + tex(section) + "}}\\\\\\addlinespace\n")
+        other = mine.get(name)
+        run += other is not None
+        changed = other is not None and name in known and other != value
+        differ += changed
+        cell = lambda v: "--" if v is None else tex(v)
+        label = tex(what) + (" (" + tex(unit) + ")" if unit else "")
+        theirs = cell(value if name in known else None)
+        ours = "\\textbf{" + cell(other) + "}" if changed else cell(other)
+        mark = "$\\neq$" if changed else ""
+        rows.append(label + " & \\texttt{\\textbackslash " + name + "} & " + theirs + " & " + ours + " & " + mark + " \\\\\n")
+    if not rows:
+        return ""
+    status = "not run" if not run else (f"{differ} differ" if differ else "same numbers")
+    return ("\\clearpage\n\\section*{Numbers in the text}\n"
+            "Every number the text reports is a macro of \\texttt{eval-numbers.tex} or \\texttt{e2e-numbers.tex}, computed "
+            "from the plot data in the same folder (\\texttt{scripts/numbers\\_to\\_tex.py}; the comment after each macro "
+            "there names the file and columns it comes from). Paper: \\texttt{data-paper/}. Yours: \\texttt{data/}; "
+            f"-- where the step was not run, $\\neq$ where the two differ. \\hfill {status}\\par\\medskip\n"
+            "{\\scriptsize\\setlength{\\tabcolsep}{4pt}\n\\begin{longtable}{@{}p{0.47\\linewidth} l r r l@{}}\n"
+            "\\toprule & Macro & Paper & Yours & \\\\\\midrule\\endhead\n" + "".join(rows) + "\\bottomrule\\end{longtable}}\n")
+
+
 def build(variant, data_dir, preamble, names, work):
     """Compiles each figure on its own against `data_dir`; returns {name: cropped pdf, or the text
     shown in its place}."""
@@ -55,9 +116,9 @@ def build(variant, data_dir, preamble, names, work):
         (root / "plots" / "data" / f.name).symlink_to(f)
     # figures.tex's preamble reads the end-to-end numbers (for the paper's text), which only an
     # end-to-end run writes; no figure uses them.
-    numbers = root / "plots" / "data" / "e2e-numbers.tex"
-    if not numbers.exists():
-        numbers.write_text("% no end-to-end run\n")
+    for name in NUMBER_FILES:
+        if not (root / "plots" / "data" / name).exists():
+            (root / "plots" / "data" / name).write_text("% not run\n")
     built = {}
     for n, name in enumerate(names):
         missing = [f for f in data_files(name) if not (data_dir / f).is_file()]
@@ -110,12 +171,12 @@ def main():
         doc = work / "compare.tex"
         doc.write_text(
             "\\documentclass[10pt]{article}\n\\usepackage[letterpaper,landscape,margin=0.5in]{geometry}\n"
-            "\\usepackage{graphicx}\n\\pagestyle{empty}\n\\begin{document}\n"
+            "\\usepackage{graphicx}\n\\usepackage{longtable,booktabs}\n\\pagestyle{empty}\n\\begin{document}\n"
             "\\section*{Figures: the paper's data next to yours}\n"
             "Left: \\texttt{scripts/plots/data-paper/}, the data behind the paper's figures. "
             "Right: \\texttt{scripts/plots/data/}, made only from your own runs (\\texttt{make data}); "
             "a figure whose data you have not made yet is marked \\emph{not run}.\n\\bigskip\n\n"
-            + "".join(rows) + "\\end{document}\n")
+            + "".join(rows) + numbers_section() + "\\end{document}\n")
         if subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", doc.name],
                           cwd=work, capture_output=True).returncode != 0:
             sys.exit(f"compare.tex did not build:\n{(work / 'compare.log').read_text()[-2000:]}")
