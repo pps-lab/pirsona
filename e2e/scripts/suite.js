@@ -93,6 +93,7 @@ if (!passOn.includes('--pause-ms')) passOn.push('--pause-ms', '5000');
 
 // --- The suite page (external only) ---
 
+const suiteRun = Date.now().toString(36);
 const state = { series: series.map((s) => ({ ...s, status: 'waiting' })), job: null, next: null, finished: false, jobs: 0 };
 
 const PAGE = `<!doctype html>
@@ -158,7 +159,8 @@ function serveSuite() {
       req.on('end', () => {
         const { url: jobUrl, label } = JSON.parse(body);
         const id = ++state.jobs;
-        state.job = { id, label, url: `${jobUrl}&suiteJob=${id}` };
+        // suiteRun: what a page saved for a series of an earlier start of the suite is not taken up.
+        state.job = { id, label, url: `${jobUrl}&suiteJob=${id}&suiteRun=${suiteRun}` };
         state.wait = null;
         res.writeHead(204).end();
       });

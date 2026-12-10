@@ -456,7 +456,9 @@ async function start() {
   stopRequested = false;
   const progress = loadProgress();
   const pageLoads = progress.pageLoads + 1;
-  const runs: Run[] = progress.done;   // the runs finished before a reload, if any
+  // The runs finished before a reload, if any. A failed one (the screen turned off, the network
+  // dropped) is not kept: reloading the page does it again.
+  const runs: Run[] = progress.done.filter((r: Run) => r.ok);
   saveProgress(runs, pageLoads);
   const config = { pageLoads, runs: runsN, promptMs, thinkMs, pauseMs, coldCache, origin: location.origin, userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, proverThreads: Number(params.get('proverThreads')) || null, authenticator: authenticator(), realKey: authenticator() === 'mock' ? null : loadRealKey(authenticator()), crossOriginIsolated: self.crossOriginIsolated, startedAt: new Date().toISOString() };
   lastResult = { config, runs };
@@ -464,7 +466,8 @@ async function start() {
     if (authenticator() === 'mock') await ensureKey();
     else if (!loadRealKey(authenticator())) throw new Error('Register the authenticator first (Register).');
     render(runs, runsN);
-    for (let i = runs.length + 1; i <= runsN && !stopRequested; i++) {
+    while (runs.length < runsN && !stopRequested) {
+      const i = runs.length + 1;
       runs.push(await runOnce(i, { promptMs, thinkMs, timeoutMs: 180_000, coldCache }));
       saveProgress(runs, pageLoads);
       render(runs, runsN);
