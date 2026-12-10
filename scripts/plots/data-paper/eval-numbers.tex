@@ -53,73 +53,65 @@
 \newcommand{\evalLinkUploadMax}{\evalmissing}  % s | longest parameter upload | system-latency-link-phone.csv: max upload
 \newcommand{\evalLinkSigHiddenFromHeight}{\evalmissing}  % tree height | from this height on the signature proof ends before the Merkle-path PIR, on the link | system-latency-link-phone.csv: sig_proof <= net_treepir_query + treepir + net_treepir_response
 
-% --- Latency of the computation alone, laptop proofs (fig:system:latency, the latency breakdown table)
-\newcommand{\evalComputeTotalTwenty}{1.0}  % s | computation of one authentication, 2^20 | system-latency.csv: total
-\newcommand{\evalComputeTotalTwentyTwo}{1.1}  % s | computation of one authentication, 2^22 | system-latency.csv: total
-\newcommand{\evalComputeTotalTwentyFour}{1.5}  % s | computation of one authentication, 2^24 | system-latency.csv: total
-\newcommand{\evalComputeTotalTwentySix}{2.1}  % s | computation of one authentication, 2^26 | system-latency.csv: total
-\newcommand{\evalComputeTotalTwentyEight}{4.3}  % s | computation of one authentication, 2^28 | system-latency.csv: total
-\newcommand{\evalComputeSigHiddenFromHeight}{22}  % tree height | from this height on the signature proof ends before the Merkle-path PIR, computation alone | system-latency.csv: sig_proof <= treepir
-
 % --- Server time and cost of one request: the whole machine for both PIR evaluations at the on-demand
 % price (an upper bound: one request at a time), and the traffic leaving the server (the PIR responses)
 \newcommand{\evalServerPricePerHour}{18}  % USD/h | on-demand price of the server (c8i.96xlarge) | numbers_to_tex.py --price-per-hour
 \newcommand{\evalEgressPricePerGB}{0.09}  % USD/GB | price of traffic leaving the server | numbers_to_tex.py --egress-per-gb
-\newcommand{\evalServerSecondsTwenty}{0.41}  % s | server time of one request, 2^20 | system-latency.csv: kpir_eval + treepir_eval
+\newcommand{\evalServerSecondsTwenty}{0.41}  % s | server time of one request, 2^20 | server-pir.csv: kpir_eval + treepir_eval
 \newcommand{\evalCostCentsTwenty}{0.21}  % US cents | compute cost of one request, 2^20 | ServerSeconds x ServerPricePerHour / 3600
-\newcommand{\evalCostEgressCentsTwenty}{0.002}  % US cents | traffic cost of one request, 2^20 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
+\newcommand{\evalCostEgressCentsTwenty}{0.002}  % US cents | traffic cost of one request, 2^20 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwenty}{0.21}  % US cents | compute and traffic cost of one request, 2^20 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwenty}{480}  % requests | requests served per US dollar, 2^20 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyTwo}{0.64}  % s | server time of one request, 2^22 | system-latency.csv: kpir_eval + treepir_eval
+\newcommand{\evalServerSecondsTwentyTwo}{0.64}  % s | server time of one request, 2^22 | server-pir.csv: kpir_eval + treepir_eval
 \newcommand{\evalCostCentsTwentyTwo}{0.32}  % US cents | compute cost of one request, 2^22 | ServerSeconds x ServerPricePerHour / 3600
-\newcommand{\evalCostEgressCentsTwentyTwo}{0.002}  % US cents | traffic cost of one request, 2^22 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
+\newcommand{\evalCostEgressCentsTwentyTwo}{0.002}  % US cents | traffic cost of one request, 2^22 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwentyTwo}{0.32}  % US cents | compute and traffic cost of one request, 2^22 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentyTwo}{310}  % requests | requests served per US dollar, 2^22 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyFour}{1.0}  % s | server time of one request, 2^24 | system-latency.csv: kpir_eval + treepir_eval
+\newcommand{\evalServerSecondsTwentyFour}{1.0}  % s | server time of one request, 2^24 | server-pir.csv: kpir_eval + treepir_eval
 \newcommand{\evalCostCentsTwentyFour}{0.51}  % US cents | compute cost of one request, 2^24 | ServerSeconds x ServerPricePerHour / 3600
-\newcommand{\evalCostEgressCentsTwentyFour}{0.002}  % US cents | traffic cost of one request, 2^24 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
+\newcommand{\evalCostEgressCentsTwentyFour}{0.002}  % US cents | traffic cost of one request, 2^24 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwentyFour}{0.51}  % US cents | compute and traffic cost of one request, 2^24 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentyFour}{200}  % requests | requests served per US dollar, 2^24 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentySix}{1.6}  % s | server time of one request, 2^26 | system-latency.csv: kpir_eval + treepir_eval
+\newcommand{\evalServerSecondsTwentySix}{1.6}  % s | server time of one request, 2^26 | server-pir.csv: kpir_eval + treepir_eval
 \newcommand{\evalCostCentsTwentySix}{0.79}  % US cents | compute cost of one request, 2^26 | ServerSeconds x ServerPricePerHour / 3600
-\newcommand{\evalCostEgressCentsTwentySix}{0.007}  % US cents | traffic cost of one request, 2^26 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
+\newcommand{\evalCostEgressCentsTwentySix}{0.007}  % US cents | traffic cost of one request, 2^26 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwentySix}{0.80}  % US cents | compute and traffic cost of one request, 2^26 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentySix}{130}  % requests | requests served per US dollar, 2^26 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyEight}{3.8}  % s | server time of one request, 2^28 | system-latency.csv: kpir_eval + treepir_eval
+\newcommand{\evalServerSecondsTwentyEight}{3.8}  % s | server time of one request, 2^28 | server-pir.csv: kpir_eval + treepir_eval
 \newcommand{\evalCostCentsTwentyEight}{1.9}  % US cents | compute cost of one request, 2^28 | ServerSeconds x ServerPricePerHour / 3600
-\newcommand{\evalCostEgressCentsTwentyEight}{0.007}  % US cents | traffic cost of one request, 2^28 | system-network.csv: (kpir_response + treepir_response) x EgressPricePerGB
+\newcommand{\evalCostEgressCentsTwentyEight}{0.007}  % US cents | traffic cost of one request, 2^28 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
 \newcommand{\evalCostTotalCentsTwentyEight}{1.9}  % US cents | compute and traffic cost of one request, 2^28 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentyEight}{52}  % requests | requests served per US dollar, 2^28 | 100 / CostTotalCents
 \newcommand{\evalCostCentsTensOfMillionsBound}{0.8}  % US cents | a request costs less than this with tens of millions of credentials (2^24, 2^26) | max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent
 
 % --- Communication (fig:network-costs)
 \newcommand{\evalNetParamsTwenty}{6.8}  % MB | Spiral client parameters, 2^20 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwenty}{0.90}  % MB | both PIR exchanges and the proofs, 2^20 | system-network.csv: total - pubparams
+\newcommand{\evalNetOnlineTwenty}{0.96}  % MB | both PIR exchanges and the proofs, 2^20 | system-network.csv: total - pubparams
 \newcommand{\evalNetTotalTwenty}{7.7}  % MB | all messages of one authentication, 2^20 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwenty}{85}  % KB | kpir response, 2^20 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwenty}{150}  % KB | treepir response, 2^20 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentyTwo}{7.8}  % MB | Spiral client parameters, 2^22 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyTwo}{0.95}  % MB | both PIR exchanges and the proofs, 2^22 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyTwo}{8.7}  % MB | all messages of one authentication, 2^22 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentyTwo}{1.01}  % MB | both PIR exchanges and the proofs, 2^22 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyTwo}{8.8}  % MB | all messages of one authentication, 2^22 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentyTwo}{85}  % KB | kpir response, 2^22 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyTwo}{170}  % KB | treepir response, 2^22 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsTwentyFour}{7.9}  % MB | Spiral client parameters, 2^24 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyFour}{0.99}  % MB | both PIR exchanges and the proofs, 2^24 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyFour}{8.9}  % MB | all messages of one authentication, 2^24 | system-network.csv: total
+\newcommand{\evalNetOnlineTwentyFour}{1.06}  % MB | both PIR exchanges and the proofs, 2^24 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyFour}{9.0}  % MB | all messages of one authentication, 2^24 | system-network.csv: total
 \newcommand{\evalNetKpirResponseKBTwentyFour}{85}  % KB | kpir response, 2^24 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyFour}{180}  % KB | treepir response, 2^24 | system-network.csv: treepir_response
-\newcommand{\evalNetParamsTwentySix}{8.1}  % MB | Spiral client parameters, 2^26 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentySix}{1.52}  % MB | both PIR exchanges and the proofs, 2^26 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentySix}{9.6}  % MB | all messages of one authentication, 2^26 | system-network.csv: total
-\newcommand{\evalNetKpirResponseKBTwentySix}{230}  % KB | kpir response, 2^26 | system-network.csv: kpir_response
-\newcommand{\evalNetTreepirResponseKBTwentySix}{530}  % KB | treepir response, 2^26 | system-network.csv: treepir_response
-\newcommand{\evalNetParamsTwentyEight}{8.3}  % MB | Spiral client parameters, 2^28 | system-network.csv: pubparams
-\newcommand{\evalNetOnlineTwentyEight}{1.59}  % MB | both PIR exchanges and the proofs, 2^28 | system-network.csv: total - pubparams
-\newcommand{\evalNetTotalTwentyEight}{9.9}  % MB | all messages of one authentication, 2^28 | system-network.csv: total
-\newcommand{\evalNetKpirResponseKBTwentyEight}{230}  % KB | kpir response, 2^28 | system-network.csv: kpir_response
-\newcommand{\evalNetTreepirResponseKBTwentyEight}{570}  % KB | treepir response, 2^28 | system-network.csv: treepir_response
-\newcommand{\evalNetParamsMax}{8.3}  % MB | largest client parameters | system-network.csv: max pubparams
-\newcommand{\evalNetOnlineBound}{1.6}  % MB | PIR exchanges and proofs stay below this | system-network.csv: max (total - pubparams), rounded up
+\newcommand{\evalNetParamsTwentySix}{\evalmissing}  % MB | Spiral client parameters, 2^26 | system-network.csv: pubparams
+\newcommand{\evalNetOnlineTwentySix}{\evalmissing}  % MB | both PIR exchanges and the proofs, 2^26 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentySix}{\evalmissing}  % MB | all messages of one authentication, 2^26 | system-network.csv: total
+\newcommand{\evalNetKpirResponseKBTwentySix}{\evalmissing}  % KB | kpir response, 2^26 | system-network.csv: kpir_response
+\newcommand{\evalNetTreepirResponseKBTwentySix}{\evalmissing}  % KB | treepir response, 2^26 | system-network.csv: treepir_response
+\newcommand{\evalNetParamsTwentyEight}{\evalmissing}  % MB | Spiral client parameters, 2^28 | system-network.csv: pubparams
+\newcommand{\evalNetOnlineTwentyEight}{\evalmissing}  % MB | both PIR exchanges and the proofs, 2^28 | system-network.csv: total - pubparams
+\newcommand{\evalNetTotalTwentyEight}{\evalmissing}  % MB | all messages of one authentication, 2^28 | system-network.csv: total
+\newcommand{\evalNetKpirResponseKBTwentyEight}{\evalmissing}  % KB | kpir response, 2^28 | system-network.csv: kpir_response
+\newcommand{\evalNetTreepirResponseKBTwentyEight}{\evalmissing}  % KB | treepir response, 2^28 | system-network.csv: treepir_response
+\newcommand{\evalNetParamsMax}{\evalmissing}  % MB | largest client parameters | system-network.csv: max pubparams
+\newcommand{\evalNetOnlineBound}{\evalmissing}  % MB | PIR exchanges and proofs stay below this | system-network.csv: max (total - pubparams), rounded up
 
 % --- Oblivious HTTP relay against a direct connection, measured end to end (fig:e2e:constrained)
 \newcommand{\evalOhttpSeconds}{\evalmissing}  % s | time the relay adds to one authentication on the 10 Mbit/s, 100 ms link (negative: faster) | e2e-latency.csv: constrained, relay - direct tapToVerified_ms
