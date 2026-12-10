@@ -107,7 +107,7 @@ HEIGHTS = (20, 22, 24, 26, 28)
 LINK_MBIT = 10.0
 LINK_RTT_S = 0.100
 DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
-# The device name of the laptop step's end-to-end series (make laptop); any other is a phone's.
+# The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=...); any other is a phone's.
 E2E_LAPTOP = "laptop-chrome"
 # The requests of a presence check whose bytes scale with the tree, by their e2e path.
 E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
@@ -693,6 +693,50 @@ def ohttp_overhead_bytes(e2e_results: Path, profile: str = "constrained") -> Opt
     return sums["relay"] - sums["direct"]
 
 
+# A message of the network table on the wire: (CSV column, end-to-end request, direction).
+E2E_MESSAGES = (
+    ("pubparams", "/v1/pir/params", "bytesUp"),
+    ("kpir_query", "/v1/pir/lookup", "bytesUp"),
+    ("kpir_response", "/v1/pir/lookup", "bytesDown"),
+    ("treepir_query", "/v1/pir/path", "bytesUp"),
+    ("treepir_response", "/v1/pir/path", "bytesDown"),
+    ("zk_proof", "/widget/:id/verify/proof", "bytesUp"),
+)
+
+
+def e2e_message_bytes(e2e_results: Path, devices: list[str], profile: str = "constrained") -> dict[int, dict[str, float]]:
+    """{height: {column: megabytes}}: the messages of one authentication as the end-to-end series
+    sent them (median bytes per request). Per height the first of ``devices`` with a series
+    through the relay; what the relay's encapsulation adds to each message (the laptop's relay
+    series minus its direct one, a constant per request) is taken off, since the table has a
+    row for it. The proof's row is the proof submission: the request carrying both proofs (the
+    WebAuthn assertion is a private input of the proof and is not sent). Heights without a series
+    are absent."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import e2e_to_csv as e
+
+    if not e2e_results.is_dir():
+        return {}
+    series = [s for s in e.load(e2e_results) if s["profile"] == profile]
+    laptop = {s["transport"]: s["data"]["summary"]["requests"] for s in series if s["device"] == E2E_LAPTOP and s["height"] == 20}
+    def relay_adds(request: str, direction: str) -> float:
+        if "relay" not in laptop or "direct" not in laptop:
+            return 0.0
+        return laptop["relay"].get(request, {}).get(direction, 0) - laptop["direct"].get(request, {}).get(direction, 0)
+    rank = {d: i for i, d in enumerate(devices)}
+    out: dict[int, dict[str, float]] = {}
+    for s in sorted(series, key=lambda s: rank.get(s["device"], len(rank))):
+        if s["device"] not in rank or s["transport"] != "relay" or s["height"] in out:
+            continue
+        requests = s["data"]["summary"]["requests"]
+        if all(request in requests for _, request, _ in E2E_MESSAGES):
+            out[s["height"]] = {column: (requests[request][direction] - relay_adds(request, direction)) / 1e6
+                                for column, request, direction in E2E_MESSAGES}
+    return out
+
+
 # The network table (table-network.tex): (row label, CSV column, unit), in the paper's order.
 NETWORK_TABLE_ROWS = (
     ("Public Params", "pubparams", "MB"),
@@ -700,24 +744,27 @@ NETWORK_TABLE_ROWS = (
     ("TreePIR Response", "treepir_response", "KB"),
     ("KPIR Query", "kpir_query", "KB"),
     ("KPIR Response", "kpir_response", "KB"),
-    ("ZK Proof", "zk_proof", "KB"),
+    ("Proof submission", "zk_proof", "KB"),
 )
 
 
 def kb_value(kilobytes: float) -> str:
-    """Kilobytes for the network table: whole numbers from 100 on, else two significant figures."""
-    return f"{kilobytes:.0f}" if abs(kilobytes) >= 100 else sigfig(kilobytes)
+    """Kilobytes for the network table: two significant figures, like the benchmark's sizes."""
+    return sigfig(kilobytes)
 
 
 def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None,
-                  ohttp_bytes: Optional[float] = None) -> None:
+                  ohttp_bytes: Optional[float] = None, wire: Optional[dict[int, dict[str, float]]] = None) -> None:
     """Per-message communication cost of one authentication, in megabytes, and the network table.
 
     ``proof_kb`` ({height: KB}) replaces the proof size of the server table, which is the
     Noir proof's, when the paper reports another proof system (Vega). ``ohttp_bytes``, what the
     Oblivious HTTP relay adds to these messages (``ohttp_overhead_bytes``, the same at every
     height), becomes a row of the table, counted in its total; without an end-to-end run the row
-    is left out.
+    is left out. ``wire`` (``e2e_message_bytes``) replaces a height's messages by what the
+    end-to-end series sent, so that the table is what crosses the network; a height without a
+    series keeps the benchmark's PIR messages (the same code produces them) and gets the proof
+    submission's size, which does not depend on the height, from the heights that have one.
     """
     path = benchmarks / "network.tex"
     rows = parse_table(path)
@@ -726,6 +773,15 @@ def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, 
         for index, height in enumerate(HEIGHTS):
             if height in proof_kb:
                 values["zk_proof"][index] = proof_kb[height] / 1000
+    if wire:
+        submission = max(w["zk_proof"] for w in wire.values())
+        for index, height in enumerate(HEIGHTS):
+            if height in wire:
+                for column, megabytes in wire[height].items():
+                    if column in values:
+                        values[column][index] = megabytes
+            elif "zk_proof" in values:
+                values["zk_proof"][index] = submission
 
     records = []
     for index, height in enumerate(HEIGHTS):
@@ -1251,7 +1307,7 @@ def main() -> None:
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
     phones = [d for d in preferred + found if d != E2E_LAPTOP]
-    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make laptop"), ("phone", phones, "make phone")):
+    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make server REMOTE=..."), ("phone", phones, "make phone")):
         series = e2e_segments(e2e_results, devices_of_variant)
         if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
             print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
@@ -1259,8 +1315,11 @@ def main() -> None:
     if not skip("system-network.csv", [server_need, native_need]):
         ohttp_bytes = ohttp_overhead_bytes(args.e2e_results.expanduser())
         print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None
-                                     else "no end-to-end run through the relay (make laptop), so no Oblivious HTTP row"))
-        build_network(benchmarks, args.out, proof_kb, ohttp_bytes)
+                                     else "no end-to-end run through the relay (make server REMOTE=...), so no Oblivious HTTP row"))
+        wire = e2e_message_bytes(args.e2e_results.expanduser(), phones + [E2E_LAPTOP])
+        print("  network table: " + ("messages as sent end to end at " + ", ".join(f"2^{h}" for h in sorted(wire)) + "; the benchmark's at the other heights"
+                                     if wire else "no end-to-end series, so the benchmark's message sizes"))
+        build_network(benchmarks, args.out, proof_kb, ohttp_bytes, wire)
     if args.zk_table == "vega":
         if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
             build_zk_table_vega(args.out, devices, vega_native)

@@ -4,8 +4,8 @@
 % \linklatencylabel and input this file.
 % Data: plots/data/system-latency-link-<source>.csv, regenerate with plots/gen_plot_data.py
 % (link: --link-mbit, --link-rtt-ms). A height with a measured end-to-end series (column
-% measured = 1) carries a * on its total and an error bar of one standard deviation over its
-% runs (column total_sd); one composed from the component benchmarks has neither. A height with
+% measured = 1) carries an error bar of one standard deviation over its runs (column
+% total_sd); one composed from the component benchmarks has none. A height with
 % missing = 1 (no series) keeps its tick and gets no bar.
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
   {\linklatencydata}\systemlatencylink
@@ -40,9 +40,11 @@
         \evalcell{\pgfplotstablerow}{net_treepir_response}{\systemlatencylink}{evalnettreer}%
         \evalcell{\pgfplotstablerow}{net_proof}{\systemlatencylink}{evalnetproof}%
         \evalcell{\pgfplotstablerow}{measured}{\systemlatencylink}{evalmeasured}%
+        % The label is the series' total (the median of the runs' totals), not the sum of the
+        % stages' medians the bar stacks.
+        \evalcell{\pgfplotstablerow}{total}{\systemlatencylink}{evaltotalvalue}%
         \evalcell{\pgfplotstablerow}{total_sd}{\systemlatencylink}{evalsd}%
-        \evalcell{\pgfplotstablerow}{missing}{\systemlatencylink}{evalmissing}%
-        \ifdim\evalmeasured pt>0.5pt \def\evalmark{$^{*}$}\gdef\evalanymeasured{1}\else\def\evalmark{}\fi
+        \evalcell{\pgfplotstablerow}{missing}{\systemlatencylink}{evalrowmissing}%
         % A measured total's label also gives its standard deviation.
         \ifdim\evalsd pt>0pt
           \edef\evalsdtext{$\noexpand\pm$\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\evalsd}}%
@@ -80,14 +82,10 @@
           \noexpand\evalerrorbar{\xm}{\yprotocol}{\evalsd}
           \noexpand\node[evaltotal, fill=white, inner sep=0.5pt] at
             (axis cs:\xm,\yprotocol+\evalsd)
-            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}\evalsdtext\evalmark};
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\evaltotalvalue}\evalsdtext};
         }%
-        \ifdim\evalmissing pt<0.5pt \evalbody\fi
+        \ifdim\evalrowmissing pt<0.5pt \evalbody\fi
       }%
-      \ifnum\evalanymeasured=1
-        \node[font=\scriptsize, anchor=north west, inner sep=1pt, text=black!75] at (axis cs:-0.55,17.8)
-          {$^{*}$\,measured end to end};
-      \fi
       % Right of the bars, 2^28 with the user's interaction with the authenticator: the
       % parameters are generated and uploaded during it (right half), and the rest of the
       % check, which needs the credential, follows it. Row 4 is 2^28.
