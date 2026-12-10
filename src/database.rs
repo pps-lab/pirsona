@@ -139,6 +139,15 @@ impl PirDatabase {
     Self::from_entries(cfg, std::iter::empty()).expect("empty database")
   }
 
+  /// A database with a synthetic fill that keeps no tree over the real credentials alone:
+  /// `real_root()` is then the served root, and inserting or removing a credential updates the
+  /// served tree only, as in a database without a fill. For benchmarks, where the fill stands in
+  /// for real credentials.
+  pub fn without_real_tree(mut self) -> Self {
+    self.real_tree = None;
+    self
+  }
+
   pub fn cfg(&self) -> &'static PirConfig {
     self.cfg
   }

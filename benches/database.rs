@@ -79,11 +79,14 @@ fn random_entry(leaf_index: u32) -> Entry {
     Entry { leaf_index, credential_id, key: Some((x, y)) }
 }
 
-/// A database with every leaf of a tree of this height occupied.
+/// A database with every leaf of a tree of this height occupied. The generated credentials stand
+/// in for real ones, so the database keeps no second tree over the real credentials alone (a
+/// filled database otherwise updates it on every insertion of a real credential, which a database
+/// of real credentials does not have).
 fn full_database(height: u8) -> PirDatabase {
     let cfg = config(height);
     let fill = SyntheticFill { target: cfg.leaves() as u64, seed: synthetic::DEFAULT_SEED };
-    PirDatabase::from_entries_with_fill(cfg, std::iter::empty(), Some(fill)).unwrap()
+    PirDatabase::from_entries_with_fill(cfg, std::iter::empty(), Some(fill)).unwrap().without_real_tree()
 }
 
 /// Inserting and removing a credential, on one full database per height.
