@@ -1,10 +1,12 @@
 // Hash-consistency + roundtrip: a Merkle tree built by merkle.js (server side) must have
-// the root the Vega circuit computes from a path out of that tree. Proves in Node wasm.
+// the root the Vega circuit computes from a path out of that tree. Proves in Node wasm and
+// verifies with both the wasm and the native verifier (the one the server uses).
 // Run: npm run build:vega && npm run test:vega
 const assert = require('assert');
 const path = require('path');
 const merkle = require('../merkle.js');
 const vega = require('../vega/pkg/node/pop_vega.js');
+const native = require('../vega/pkg/native/pop_vega.node');
 const fixture = require('../vega/core/tests/vectors/fixture.json');
 
 const b64url = (s) => Buffer.from(s, 'base64url');
@@ -40,6 +42,13 @@ const b64url = (s) => Buffer.from(s, 'base64url');
   const corrupted = Buffer.from(out.proof);
   corrupted[corrupted.length >> 1] ^= 1;
   assert.throws(() => vega.verify(corrupted));
+
+  // The native verifier the server loads: same public values, same rejection.
+  native.initVerifier();
+  t = performance.now();
+  assert.deepStrictEqual(native.verify(out.proof), publics);
+  console.log(`native verify ${(performance.now() - t).toFixed(0)}ms`);
+  assert.throws(() => native.verify(corrupted));
 
   console.log(`ok (${path.basename(__filename)})`);
 })().catch((e) => {

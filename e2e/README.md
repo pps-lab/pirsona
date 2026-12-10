@@ -7,7 +7,7 @@ repeats the end-to-end, constrained-link and Oblivious HTTP measurements on one 
 
 | | |
 |---|---|
-| `server.js` | The app server (Node.js): sessions, challenges, registration, proof verification, the credential Merkle tree. |
+| `server.js` | The app server (Node.js): sessions, challenges, registration, proof verification, the credential Merkle tree. Proofs are verified in a worker thread (`vega-verifier-worker.js`) by the native Vega verifier (`vega/node`, built by `npm run build:vega-native`); `VEGA_VERIFIER=wasm` uses the wasm build instead. |
 | `credentials.js` | The registered credentials, in memory and saved to `credentials.json`. |
 | `pir/` | The PIR service (Rust): keyword PIR, then TreePIR, on Spiral. See [The PIR service](#the-pir-service). |
 | `pir-sync.js` | Pushes credential changes from the app server to the PIR service. |

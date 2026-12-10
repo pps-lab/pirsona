@@ -5,9 +5,21 @@
 // Protocol: parent → { id, proof: Uint8Array, circuit, accumulator?: Uint8Array }; worker →
 // { ready, circuits: [{ circuit, ms }] } once, then { id, ok, publicValues | error }. Messages sent
 // before the keys are ready queue up.
+//
+// The verifier is the native build of vega/node (N-API, `npm run build:vega-native`), the same
+// Rust code the wasm module runs, at native speed. VEGA_VERIFIER=wasm loads the wasm build
+// (vega/pkg/node) instead, for comparison.
 const { parentPort, workerData } = require('worker_threads');
 
-const mod = require('./vega/pkg/node/pop_vega.js');
+const backend = process.env.VEGA_VERIFIER === 'wasm' ? 'wasm' : 'native';
+let mod;
+try {
+  mod = backend === 'wasm' ? require('./vega/pkg/node/pop_vega.js') : require('./vega/pkg/native/pop_vega.node');
+} catch (e) {
+  throw new Error(backend === 'native'
+    ? `the native Vega verifier is not built (vega/pkg/native/pop_vega.node): run \`npm run build:vega-native\` in e2e/ (${e.message})`
+    : e.message);
+}
 const depth = (workerData && workerData.depth) || 20;
 
 const verifiers = {
@@ -21,7 +33,7 @@ for (const [circuit, v] of Object.entries(verifiers)) {
   v.init();
   circuits.push({ circuit: Number(circuit), ms: Date.now() - start });
 }
-parentPort.postMessage({ ready: true, circuits, depth });
+parentPort.postMessage({ ready: true, backend, circuits, depth });
 
 parentPort.on('message', ({ id, proof, circuit, accumulator }) => {
   const v = verifiers[circuit];

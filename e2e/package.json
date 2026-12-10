@@ -5,7 +5,8 @@
   "description": "End-to-end presence-check deployment for the Pirsona benchmarks: server, widget, PIR service and Oblivious HTTP gateway",
   "main": "server.js",
   "scripts": {
-    "build:vega": "(test -f vega/scripts/fetch-vega-prover.sh || git -C .. submodule update --init --recursive) && cd vega && ./scripts/fetch-vega-prover.sh && cd wasm && wasm-pack build --release --target nodejs --out-dir ../pkg/node --out-name pop_vega && wasm-pack build --release --target web --out-dir ../pkg/web --out-name pop_vega && cd ../.. && npm run build:vega-mt",
+    "build:vega": "(test -f vega/scripts/fetch-vega-prover.sh || git -C .. submodule update --init --recursive) && cd vega && ./scripts/fetch-vega-prover.sh && cd wasm && wasm-pack build --release --target nodejs --out-dir ../pkg/node --out-name pop_vega && wasm-pack build --release --target web --out-dir ../pkg/web --out-name pop_vega && cd ../.. && npm run build:vega-mt && npm run build:vega-native",
+    "build:vega-native": "vega/scripts/build-node-verifier.sh",
     "build:vega-mt": "cd vega/wasm && RUSTUP_TOOLCHAIN=nightly-2026-10-01 CARGO_UNSTABLE_BUILD_STD=panic_abort,std RUSTFLAGS='-C target-feature=+atomics,+bulk-memory,+mutable-globals -C link-arg=--shared-memory -C link-arg=--max-memory=1073741824 -C link-arg=--import-memory -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base' wasm-pack build --release --target web --out-dir ../pkg/web-mt --out-name pop_vega --features threads",
     "build:pir": "cd pir/wasm && wasm-pack build --release --target nodejs --out-dir ../pkg/node --out-name pop_pir && wasm-pack build --release --target web --out-dir ../pkg/web --out-name pop_pir",
     "build:pir-server": "cd pir && cargo build --release -p pir-server",
