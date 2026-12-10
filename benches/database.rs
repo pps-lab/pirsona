@@ -7,10 +7,10 @@
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use std::collections::HashSet;
-use zk_passkeys::config::PirConfig;
-use zk_passkeys::cuckoo::CuckooTable;
-use zk_passkeys::database::{Entry, PirDatabase, SyntheticFill};
-use zk_passkeys::synthetic;
+use pirsona::config::PirConfig;
+use pirsona::cuckoo::CuckooTable;
+use pirsona::database::{Entry, PirDatabase, SyntheticFill};
+use pirsona::synthetic;
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).

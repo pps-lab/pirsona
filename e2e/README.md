@@ -307,7 +307,7 @@ browser needs to talk to it: the same two rounds over HTTP, and the client compi
 WebAssembly.
 
 ```
-../src       zk-passkeys   the protocol: client and, with the `server` feature (default), the database
+../src       pirsona   the protocol: client and, with the `server` feature (default), the database
 pir/server/  pir-server    HTTP service: the public PIR rounds and an internal sync API for the app server
 pir/wasm/    pop-pir-wasm  wasm-pack build of the client for the widget
 ```

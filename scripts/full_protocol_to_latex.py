@@ -85,7 +85,7 @@ def compile_circuit(height: int, output_path: Path) -> None:
         )
 
     circuits_dir = REPO_ROOT / "circuits"
-    with tempfile.TemporaryDirectory(prefix=f"zk-passkeys-h{height}-") as directory:
+    with tempfile.TemporaryDirectory(prefix=f"pirsona-h{height}-") as directory:
         build_dir = Path(directory) / "circuits"
         shutil.copytree(
             circuits_dir,
@@ -113,7 +113,7 @@ def compile_accumulator_circuit(height: int, output_path: Path) -> None:
         raise RuntimeError("nargo is required to compile the accumulator circuit")
 
     source_dir = REPO_ROOT / "accumulator-circuit"
-    with tempfile.TemporaryDirectory(prefix=f"zk-passkeys-acc-h{height}-") as directory:
+    with tempfile.TemporaryDirectory(prefix=f"pirsona-acc-h{height}-") as directory:
         build_dir = Path(directory) / "accumulator"
         shutil.copytree(source_dir, build_dir, ignore=shutil.ignore_patterns("target"))
         main_path = build_dir / "src/main.nr"

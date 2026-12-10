@@ -2,12 +2,12 @@
 //! rounds through the wire codec, and check the path against the root with Poseidon; then the
 //! same with a synthetic fill.
 
-use zk_passkeys::client::Client;
-use zk_passkeys::config::{PirConfig, TEST_HEIGHT, TEST_HEIGHT_N2};
-use zk_passkeys::database::SyntheticFill;
-use zk_passkeys::database::{Entry, PirDatabase};
-use zk_passkeys::merkle::{DenseMerkleTree, leaf_hash};
-use zk_passkeys::wire;
+use pirsona::client::Client;
+use pirsona::config::{PirConfig, TEST_HEIGHT, TEST_HEIGHT_N2};
+use pirsona::database::SyntheticFill;
+use pirsona::database::{Entry, PirDatabase};
+use pirsona::merkle::{DenseMerkleTree, leaf_hash};
+use pirsona::wire;
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 
 struct Cred {
@@ -167,8 +167,8 @@ fn synthetic_fill() {
     let part = PirDatabase::from_entries_with_fill(cfg, entries.clone(), Some(SyntheticFill { target: 100, seed })).unwrap();
     assert_eq!(part.leaf_count(), 100);
     assert_eq!(part.synthetic_count(), 80);
-    assert_eq!(part.tree().leaf(n - 80), zk_passkeys::synthetic::leaf_hash(seed, n - 80));
-    assert_eq!(part.tree().leaf(n - 81), zk_passkeys::merkle::EMPTY_LEAF);
+    assert_eq!(part.tree().leaf(n - 80), pirsona::synthetic::leaf_hash(seed, n - 80));
+    assert_eq!(part.tree().leaf(n - 81), pirsona::merkle::EMPTY_LEAF);
     check_synthetic_path(cfg, &part, seed, n - 1);
   }
 }
@@ -180,7 +180,7 @@ fn check_synthetic_path(cfg: &'static PirConfig, db: &PirDatabase, seed: u64, le
   let pp = db.deserialize_pub_params(pr.pub_params.as_ref().unwrap());
   let path = client.finish_path(&wire::encode_path_response(cfg.height, &db.path(&pp, &pr))).unwrap();
   assert_eq!(path.root, db.root());
-  let lh = zk_passkeys::synthetic::leaf_hash(seed, leaf);
+  let lh = pirsona::synthetic::leaf_hash(seed, leaf);
   assert_eq!(DenseMerkleTree::root_from_path(cfg.height, leaf, &lh, &path.elements), db.root(), "synthetic leaf {leaf}");
 }
 
@@ -218,9 +218,9 @@ fn grow_matches_a_fresh_build() {
         if l % 7 == 0 && l / 7 < 40 {
           leaf_hash(&creds[(l / 7) as usize].x, &creds[(l / 7) as usize].y).unwrap()
         } else if fill.is_some() && l < old_leaves && l >= old_leaves - synthetic as u32 {
-          zk_passkeys::synthetic::leaf_hash(seed, l)
+          pirsona::synthetic::leaf_hash(seed, l)
         } else {
-          zk_passkeys::merkle::EMPTY_LEAF
+          pirsona::merkle::EMPTY_LEAF
         }
       });
       assert_eq!(db.root(), expected.root(), "height {height}");
