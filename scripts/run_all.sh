@@ -40,6 +40,8 @@
 #   --fresh             tables: rebuild the PIR and Zcash tables from this checkout's Criterion
 #                       output even if those parts did not run in this invocation
 #   --dry-run           print the commands without running them
+#   --remote HOST       with --server: run on HOST, an Ubuntu machine reachable over SSH
+#                       (user@address), and fetch the results here (scripts/remote_server.sh)
 #
 # Before anything runs, scripts/machine_info.py checks the tools and the machine and writes
 # results/machine-info.json. The parts write their results next to the paper's, never over them:
@@ -61,6 +63,7 @@ vega_runs=10
 fresh=0
 build=1
 dry=0
+remote=""
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -77,6 +80,8 @@ while [ $# -gt 0 ]; do
     --fresh) fresh=1 ;;
     --no-build) build=0 ;;
     --dry-run) dry=1 ;;
+    --remote) remote="$2"; shift ;;
+    --remote=*) remote="${1#--remote=}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -84,6 +89,16 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$parts" ] || { usage >&2; exit 2; }
+
+if [ -n "$remote" ]; then
+  [ "$parts" = "$SERVER_PARTS" ] || { echo "--remote goes with --server" >&2; exit 2; }
+  forward=()
+  [ -n "$skip" ] && forward+=(--skip "${skip// /,}")
+  [ -n "$heights" ] && forward+=(--heights "$heights")
+  [ -n "$threads" ] && forward+=(--threads "$threads")
+  if [ "$dry" = 1 ]; then echo "+ scripts/remote_server.sh $remote ${forward[*]}"; exit 0; fi
+  exec "$(dirname "$0")/remote_server.sh" "$remote" ${forward[@]+"${forward[@]}"}
+fi
 
 for p in $parts $skip; do
   case " $ALL_PARTS " in
