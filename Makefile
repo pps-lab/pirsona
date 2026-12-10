@@ -9,9 +9,11 @@ help:
 	@echo "Try it:"
 	@echo "  make local     start the system on this machine (HEIGHT=20), then open http://localhost:3400/bench/e2e"
 	@echo "Reproduce, one command per place:"
-	@echo "  make laptop    any laptop, ~20 min: tests, Vega proofs natively and in Chrome, end-to-end presence checks (RUNS=2 for a short run)"
-	@echo "  make server    AVX512 server: the PIR protocol, database maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB)"
-	@echo "  make server REMOTE=ubuntu@<address>   the same on a remote Ubuntu machine, set up over SSH, results fetched here"
+	@echo "  make laptop    any laptop, ~15 min: tests, Vega proofs natively and in Chrome (RUNS=2 for a short run)"
+	@echo "  make server REMOTE=ubuntu@<address>   on a remote AVX512 Ubuntu server, set up over SSH: the PIR protocol, database"
+	@echo "                 maintenance, Zcash comparison (HEIGHTS=\"20 22\" on 32 GB), then end-to-end presence checks against it"
+	@echo "                 in this machine's headless Chrome (ports 80, 443 open); results fetched here"
+	@echo "  make server    the benchmarks alone, on the server itself"
 	@echo "  make phone REMOTE=ubuntu@<address>   end-to-end series on a phone, against that server (set up over SSH, HTTPS, results fetched here)"
 	@echo "  make phone HOST=<ip-with-dashes>.sslip.io   the same, started on the server itself"
 	@echo "  make noir      optional: the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)"
@@ -36,7 +38,9 @@ laptop:
 	scripts/run_all.sh --laptop $(RUN_ARGS)
 
 # REMOTE=ubuntu@<address>: on that Ubuntu machine instead, set up over SSH, with the results
-# fetched back here (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options).
+# fetched back here, followed by the end-to-end series: the system on that machine, headless Chrome
+# on this one (scripts/remote_server.sh; SSH_OPTS="-i key.pem" for ssh options; SKIP=e2e leaves
+# them out, SKIP=pir,database,zcash runs only them).
 server:
 	scripts/run_all.sh --server $(if $(REMOTE),--remote $(REMOTE)) $(RUN_ARGS)
 

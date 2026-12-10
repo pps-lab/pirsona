@@ -2,12 +2,16 @@
 # Run the benchmarks of this repository, one part after another, and regenerate the tables and
 # figures. One mode per place where things run (README.md, "Reproducing the results"):
 #
-#   scripts/run_all.sh --laptop     # any laptop, about 20 minutes once built: Vega proofs natively
-#                                   #   and in Chrome, tests, end-to-end presence checks in headless Chrome
-#   scripts/run_all.sh --server     # x86-64 with AVX512 (the paper: AWS c8i.96xlarge, 512 GB):
+#   scripts/run_all.sh --laptop     # any laptop, about 15 minutes once built: Vega proofs natively
+#                                   #   and in Chrome, tests
+#   scripts/run_all.sh --server     # x86-64 with AVX512 (the paper: AWS c8i.96xlarge, 768 GB):
 #                                   #   the PIR protocol, database maintenance, Zcash comparison
+#   scripts/run_all.sh --server --remote ubuntu@<address>
+#                                   # the same on that machine, from this checkout over SSH, and then
+#                                   #   the end-to-end presence checks: the system on that machine,
+#                                   #   headless Chrome on this one (scripts/remote_server.sh)
 #
-# Both end with the tables and figures. The end-to-end series on a phone are a third step with a
+# All end with the tables and figures. The end-to-end series on a phone are a third step with a
 # command of its own (make phone, e2e/scripts/suite.js).
 #
 # Parts, in the order they run:
@@ -20,7 +24,9 @@
 #               proving times instead of the paper's Apple M5 Pro recording        (laptop)
 #   noir        the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)    (only with --only noir,...)
 #   test        tests of the PIR crate and of the end-to-end setup            (laptop)
-#   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (laptop)
+#   e2e         end to end at 2^20, direct and Oblivious HTTP, unshaped and constrained link
+#               -> e2e/results/laptop-chrome/. With --server --remote: the system on the server,
+#               Chrome here. With --only e2e: both on this machine           (server, with --remote)
 #   tables      plot data (scripts/plots/data/) from this checkout's own runs only, of this
 #               invocation or earlier ones; outputs whose inputs were not run are skipped. The
 #               paper's runs are in results/paper/, its plot data in scripts/plots/data-paper/
@@ -34,14 +40,16 @@
 #   --heights "H ..."   tree heights for pir, database, zcash and vega (default: each benchmark's
 #                       own sweep, 20 to 28; "20 22" fits a machine with 32 GB)
 #   --threads N         RAYON_NUM_THREADS for pir, database, zcash and vega, and --cores for the tables
-#   --runs N            presence checks per end-to-end configuration (default 10)
+#   --runs N            presence checks per end-to-end series (default 10)
 #   --vega-runs N       timed runs per Vega operation, natively and in Chrome (default 10)
 #   --no-build          e2e and test: skip npm install and the wasm/widget build
 #   --fresh             tables: rebuild the PIR and Zcash tables from this checkout's Criterion
 #                       output even if those parts did not run in this invocation
 #   --dry-run           print the commands without running them
 #   --remote HOST       with --server: run on HOST, an Ubuntu machine reachable over SSH
-#                       (user@address), and fetch the results here (scripts/remote_server.sh)
+#                       (user@address), and fetch the results here; then the end-to-end series
+#                       against HOST, with ports 80 and 443 open (scripts/remote_server.sh).
+#                       --skip e2e leaves those out, --skip pir,database,zcash runs only those
 #
 # Before anything runs, scripts/machine_info.py checks the tools and the machine and writes
 # results/machine-info.json. The parts write their results next to the paper's, never over them:
@@ -52,7 +60,7 @@ set -euo pipefail
 
 ALL_PARTS="pir database zcash vega proofs noir test e2e tables figures"
 SERVER_PARTS="pir database zcash tables figures"
-LAPTOP_PARTS="vega proofs test e2e tables figures"
+LAPTOP_PARTS="vega proofs test tables figures"
 
 parts=""
 skip=""
@@ -96,6 +104,7 @@ if [ -n "$remote" ]; then
   [ -n "$skip" ] && forward+=(--skip "${skip// /,}")
   [ -n "$heights" ] && forward+=(--heights "$heights")
   [ -n "$threads" ] && forward+=(--threads "$threads")
+  forward+=(--runs "$runs")
   if [ "$dry" = 1 ]; then echo "+ scripts/remote_server.sh $remote ${forward[*]}"; exit 0; fi
   exec "$(dirname "$0")/remote_server.sh" "$remote" ${forward[@]+"${forward[@]}"}
 fi
@@ -266,8 +275,10 @@ if wanted test; then
   done_parts+=(test)
 fi
 
+# Both on this machine. make server REMOTE=... runs these series with the system on the server
+# and Chrome on the laptop instead (scripts/remote_server.sh); the paper's are measured that way.
 if wanted e2e; then
-  section "e2e: end to end, constrained link, Oblivious HTTP"
+  section "e2e: end to end, constrained link, Oblivious HTTP (all on this machine)"
   build_e2e
   # E2E_HEIGHTS="20 22 24" adds larger credential trees (2^24 needs about 20 GB of memory).
   for height in ${E2E_HEIGHTS:-20}; do
