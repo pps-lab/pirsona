@@ -121,7 +121,9 @@ say "setting up $host at $(git rev-parse --short HEAD)"
   scripts/setup-ubuntu.sh"
 
 say "starting scripts/run_all.sh --server ${args[*]:-} on $host"
-quoted=$(printf ' %q' ${args[@]+"${args[@]}"})
+# Without options there is nothing to quote (printf would still print one empty argument, '').
+quoted=""
+[ ${#args[@]} -eq 0 ] || quoted=$(printf ' %q' "${args[@]}")
 remote "set -e
   mkdir -p $job && rm -f $job/status && : > $job/log
   cat > $job/run.sh <<EOF
