@@ -194,7 +194,8 @@ present.
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
-| `figure-system-latency-link.tex` | the body it inputs, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
+| `figure-system-latency-link-server.tex` | `\label{fig:system:latency:link:server}` (appendix): the same figure composed at every height from the server's PIR tables and message sizes, the laptop's proving times, the native proof size and verification, and the link model (`--link-mbit`, `--link-rtt-ms`); no end-to-end series, no relay overhead; data in `data/system-latency-link-server.csv` |
+| `figure-system-latency-link.tex` | the body both input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
 | `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, the phone's at 2^28; a constant per request), a dash without the phone's series |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |

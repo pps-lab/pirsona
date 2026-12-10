@@ -100,6 +100,11 @@ FIELD_ALIASES = {
 
 HEIGHTS = (20, 22, 24, 26, 28)
 
+# The constrained link of the composed latency figure (the appendix's): 10 Mbit/s in each direction
+# and a 100 ms round trip, the link of the end-to-end measurements (e2e/scripts/bench.js --profile
+# constrained). Each request costs its bytes over the link plus one round trip.
+LINK_MBIT = 10.0
+LINK_RTT_S = 0.100
 DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
 # The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=... E2E=1); any other is a phone's.
 # The paper's end-to-end numbers are the phone's alone.
@@ -448,16 +453,41 @@ def e2e_segments(e2e_results: Path, devices: list[str], profile: str = "constrai
     return out
 
 
+def transfer_s(megabytes: float, link_mbit: float, rtt_s: float, overhead: float) -> float:
+    """One request on the constrained link: its bytes (up and down) plus a round trip."""
+    return megabytes * (1 + overhead) * 8 / link_mbit + rtt_s
+
+
 def build_latency(
     benchmarks: Path,
     out_dir: Path,
     runs: dict[int, dict],
     fallback: str,
     verify_ms: dict[int, float],
+    proof_kb: Optional[dict[int, float]] = None,
+    link_mbit: Optional[float] = None,
+    rtt_s: float = LINK_RTT_S,
+    overhead: float = 0.0,
+    link_name: str = "system-latency-link-server.csv",
 ) -> None:
-    """Per-stage authentication latency, computation only, in seconds (system-latency.csv and
-    the latency table). ``runs`` holds the client's proving times, keyed by tree height, and
-    ``verify_ms`` overrides the server table's verification row where measured."""
+    """Per-stage authentication latency, in seconds.
+
+    ``runs`` holds the plot client's measurements, keyed by tree height, and
+    ``verify_ms`` overrides the server table's verification row where measured.
+    Without ``link_mbit`` this is the computation alone (``system-latency.csv``).
+    With it, every request adds its transfer over that link (``transfer_s``), from
+    the message sizes in network.tex (the proof's from ``proof_kb`` when given),
+    written to ``link_name``: the latency figure on the link composed from the benchmarks alone
+    (the appendix's), never mixed with an end-to-end series.
+    """
+    net_path = benchmarks / "network.tex"
+    net_rows = parse_table(net_path)
+    sizes = {column: list(require(net_rows, label, net_path)) for column, label in NETWORK_ROWS}
+    if proof_kb:
+        for index, height in enumerate(HEIGHTS):
+            if height in proof_kb:
+                sizes["zk_proof"][index] = proof_kb[height] / 1000
+
     path = benchmarks / "latency.tex"
     rows = parse_table(path)
     values = {
@@ -493,14 +523,37 @@ def build_latency(
             stage[column]
             for column in ("treepir_query", "treepir_eval", "treepir_extract")
         )
-        total = None
+        size = {column: sizes[column][index] for column, _ in NETWORK_ROWS}
+        net = {} if link_mbit is None else {
+            "upload": transfer_s(size["pubparams"], link_mbit, rtt_s, overhead),
+            "net_kpir": transfer_s(size["kpir_query"] + size["kpir_response"], link_mbit, rtt_s, overhead),
+            "net_treepir": transfer_s(size["treepir_query"] + size["treepir_response"], link_mbit, rtt_s, overhead),
+            "net_proof": transfer_s(size["zk_proof"], link_mbit, rtt_s, overhead),
+        }
+        if net:
+            # Each PIR request split into its two directions for the figure: the query goes out
+            # before the server computes, the response comes back after; half a round trip each.
+            for request, query, response in (("kpir", "kpir_query", "kpir_response"), ("treepir", "treepir_query", "treepir_response")):
+                net[f"net_{request}_query"] = transfer_s(size[query], link_mbit, rtt_s / 2, overhead)
+                net[f"net_{request}_response"] = transfer_s(size[response], link_mbit, rtt_s / 2, overhead)
+        compute_total = total = None
         if kpir is not None and treepir is not None and stage["sig_proof"] is not None:
             # The client proves the signature statement while the server answers the
             # Merkle-path queries, so the two overlap on the critical path.
-            total = optional_sum(
+            compute_total = optional_sum(
                 (stage["pubparams"], kpir, max(treepir, stage["sig_proof"]), stage["acc_proof"], stage["verify"])
             )
-
+            total = compute_total if not net else optional_sum(
+                (
+                    stage["pubparams"],
+                    net["upload"],
+                    kpir + net["net_kpir"],
+                    max(treepir + net["net_treepir"], stage["sig_proof"]),
+                    stage["acc_proof"],
+                    net["net_proof"],
+                    stage["verify"],
+                )
+            )
         record: dict[str, object] = {
             "h": height,
             "label": tick_label(height),
@@ -509,13 +562,22 @@ def build_latency(
             **{column: fmt(value) for column, value in stage.items()},
             "kpir": fmt(kpir),
             "treepir": fmt(treepir),
+            **{column: fmt(value) for column, value in net.items()},
+            **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
+            **({"total_sd": 0, "source": "model", "measured": 0, "missing": 0} if net else {}),
         }
         records.append(record)
 
     fieldnames = ["h", "label", "credentials", "prover"] + [column for column, _ in LATENCY_ROWS] + ["kpir", "treepir"]
-    write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
-    write_latency_table(out_dir, values, records)
+    if link_mbit is None:
+        write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
+        write_latency_table(out_dir, values, records)
+    else:
+        fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured",
+                       "missing"]
+        write_csv(out_dir / link_name, fieldnames, records)
 
 
 # (row label of the latency breakdown table, csv column of system-latency.csv).
@@ -1027,6 +1089,8 @@ def main() -> None:
         default=DEFAULT_E2E_RESULTS,
         help="end-to-end results: the phone's latency figure on the link, and the relay's bytes in the network table",
     )
+    parser.add_argument("--link-mbit", type=float, default=LINK_MBIT, help="composed latency figure's link bandwidth (default: %(default)s)")
+    parser.add_argument("--link-rtt-ms", type=float, default=LINK_RTT_S * 1000, help="composed latency figure's round trip (default: %(default)s)")
     parser.add_argument(
         "--out",
         type=Path,
@@ -1126,7 +1190,14 @@ def main() -> None:
     native_need = (native_ok, "native Vega run (make laptop)")
     if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
         build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    # The latency figure on the link: measured end to end on a phone, nothing composed or modelled.
+    # The latency figure on the link composed from the benchmarks alone (the appendix's): the
+    # server's PIR tables and message sizes, the laptop's proving times and the native proof size
+    # and verification, with the link model. No end-to-end series, so no relay overhead.
+    if not skip("system-latency-link-server.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
+        print(f"  composed link figure: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, from the benchmarks alone")
+        build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms, proof_kb,
+                      args.link_mbit, args.link_rtt_ms / 1000, 0.0, "system-latency-link-server.csv")
+    # The latency figure on the link of the paper: measured end to end on a phone.
     e2e_results = args.e2e_results.expanduser()
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
