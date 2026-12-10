@@ -112,6 +112,23 @@ function render(results: any[]) {
     + `<th>Accumulator proof (ms)</th><th>Both (ms)</th><th>Proof size (kB)</th></tr></thead><tbody>${rows}</tbody></table>` : '';
 }
 
+// On a device (?report=1) the browser may reload the page in the middle of a series: iOS Safari
+// does when it runs short of memory, which a rotation of the phone can set off. With ?autostart=1
+// the series would then start over. What is finished is kept in localStorage under this page's
+// address (one per series) and taken up again after a reload; `pageLoads` in the result says how
+// often that happened.
+const SAVE_KEY = 'pirsona-bench-progress:' + location.pathname + location.search;
+const resumable = params.get('report') === '1';
+function loadProgress(): { done: any[]; pageLoads: number } {
+  if (!resumable) return { done: [], pageLoads: 1 };
+  try { const p = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (p && Array.isArray(p.done)) return p; } catch { /* start afresh */ }
+  return { done: [], pageLoads: 0 };
+}
+function saveProgress(done: any[], pageLoads: number) {
+  if (resumable) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ done, pageLoads })); } catch { /* storage full or off */ }
+}
+function clearProgress() { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept */ } }
+
 let results: any[] = [];
 
 async function start() {
@@ -121,14 +138,19 @@ async function start() {
   const device = params.get('device');
   $<HTMLButtonElement>('#start').disabled = true;
   $<HTMLButtonElement>('#export').disabled = true;
-  results = [];
+  const progress = loadProgress();
+  const pageLoads = progress.pageLoads + 1;
+  results = progress.done;
+  saveProgress(results, pageLoads);
   render(results);
   let error: string | null = null;
   try {
     if (threads > 1 && !self.crossOriginIsolated) throw new Error('This page is not cross-origin isolated, so the prover cannot use threads (set threads to 1).');
     for (const depth of heights) {
+      if (results.some(r => r.merklePathLength === depth)) continue;   // measured before a reload
       log(`2^${depth}: loading the prover and deriving its keys…`);
       results.push(await measureHeight(depth, iterations, threads, device));
+      saveProgress(results, pageLoads);
       render(results);
     }
     log(`Done: ${heights.length} tree height${heights.length === 1 ? '' : 's'}, ${iterations} proofs each.`);
@@ -139,14 +161,15 @@ async function start() {
   console.log('[bench-proofs] ' + JSON.stringify({ results, error }));
   $<HTMLButtonElement>('#start').disabled = false;
   $<HTMLButtonElement>('#export').disabled = !results.length;
-  if (params.get('report') === '1') await report({ results, error });
+  if (params.get('report') === '1') await report({ results, error, pageLoads });
 }
 
 // Hands the result to the server (scripts/proofs.js --external picks it up there); in a suite the
 // page then goes back to the suite's page for the next series.
-async function report(body: { results: any[]; error: string | null }) {
+async function report(body: { results: any[]; error: string | null; pageLoads: number }) {
   const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   if (!res?.ok) { log('Could not send the results to the server.', true); return; }
+  clearProgress();
   const suite = params.get('suite');
   if (suite) {
     log('Results sent; back to the suite…');

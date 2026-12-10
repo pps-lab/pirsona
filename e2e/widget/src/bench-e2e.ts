@@ -423,6 +423,23 @@ function setStatus(text: string, error = false) {
 
 // --- Controls ---
 
+// On a device (?report=1) the browser may reload the page in the middle of a series: iOS Safari
+// does when it runs short of memory, which a rotation of the phone can set off. With ?autostart=1
+// the series would then start over. What is finished is kept in localStorage under this page's
+// address (one per series) and taken up again after a reload; `pageLoads` in the result says how
+// often that happened.
+const SAVE_KEY = 'pirsona-bench-progress:' + location.pathname + location.search;
+const resumable = params.get('report') === '1';
+function loadProgress(): { done: any[]; pageLoads: number } {
+  if (!resumable) return { done: [], pageLoads: 1 };
+  try { const p = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (p && Array.isArray(p.done)) return p; } catch { /* start afresh */ }
+  return { done: [], pageLoads: 0 };
+}
+function saveProgress(done: any[], pageLoads: number) {
+  if (resumable) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ done, pageLoads })); } catch { /* storage full or off */ }
+}
+function clearProgress() { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing kept */ } }
+
 let lastResult: { config: Record<string, unknown>; runs: Run[] } | null = null;
 let stopRequested = false;
 
@@ -437,15 +454,19 @@ async function start() {
   startBtn.disabled = true;
   stopBtn.disabled = false;
   stopRequested = false;
-  const runs: Run[] = [];
-  const config = { runs: runsN, promptMs, thinkMs, pauseMs, coldCache, origin: location.origin, userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, proverThreads: Number(params.get('proverThreads')) || null, authenticator: authenticator(), realKey: authenticator() === 'mock' ? null : loadRealKey(authenticator()), crossOriginIsolated: self.crossOriginIsolated, startedAt: new Date().toISOString() };
+  const progress = loadProgress();
+  const pageLoads = progress.pageLoads + 1;
+  const runs: Run[] = progress.done;   // the runs finished before a reload, if any
+  saveProgress(runs, pageLoads);
+  const config = { pageLoads, runs: runsN, promptMs, thinkMs, pauseMs, coldCache, origin: location.origin, userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, proverThreads: Number(params.get('proverThreads')) || null, authenticator: authenticator(), realKey: authenticator() === 'mock' ? null : loadRealKey(authenticator()), crossOriginIsolated: self.crossOriginIsolated, startedAt: new Date().toISOString() };
   lastResult = { config, runs };
   try {
     if (authenticator() === 'mock') await ensureKey();
     else if (!loadRealKey(authenticator())) throw new Error('Register the authenticator first (Register).');
     render(runs, runsN);
-    for (let i = 1; i <= runsN && !stopRequested; i++) {
+    for (let i = runs.length + 1; i <= runsN && !stopRequested; i++) {
       runs.push(await runOnce(i, { promptMs, thinkMs, timeoutMs: 180_000, coldCache }));
+      saveProgress(runs, pageLoads);
       render(runs, runsN);
       if (i < runsN && pauseMs) await new Promise(r => setTimeout(r, pauseMs));
     }
@@ -469,6 +490,7 @@ async function start() {
 async function report(result: Record<string, unknown> & { runs: Run[] }) {
   setStatus('Sending the results to the server…');
   const res = await fetch('/bench/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(result) });
+  if (res.ok) clearProgress();
   const verified = result.runs.filter(r => r.ok).length;
   setStatus(res.ok ? `Done: ${verified} of ${result.runs.length} runs verified, results sent` : `Sending the results failed (HTTP ${res.status}): use Download JSON`, !res.ok);
   const suite = params.get('suite');
