@@ -19,9 +19,9 @@ Notes on what these runs do and do not cover:
   m8i.24xlarge (96 vCPU); our insertion is the c8i.96xlarge run of 2026-12-10 (384 vCPU), the same
   numbers as the maintenance table. A fresh run of step 2 measures both on one machine.
 - **The stored insertion times are of insertion into an empty database** sized for the height.
-  The benchmark now inserts into a full database with one free leaf (`benches/database.rs`), so a
-  fresh run of step 2 gives higher insertion times: about 1.4 to 1.5 times on a laptop at heights
-  20 and 22.
+  The benchmark now inserts into a full database with one free leaf (`benches/database.rs`). On
+  a laptop at heights 20 and 22 the two agree within noise (0.64 against 0.67 ms at 2^20); the
+  server has not rerun it.
 - **Rescaling at heights 26 and 28 has no stored run.** The paper reports 390 s and 1800 s (five
   trials each); those cells of the maintenance table stay empty until a run provides them.
 - **The peak resident memory** of `full_protocol` at height 28 was about 326 GB.
