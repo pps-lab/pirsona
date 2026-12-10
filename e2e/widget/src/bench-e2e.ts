@@ -65,7 +65,7 @@ function showKey(key: MockPasskey | null, note = '') {
 // --- A real authenticator (passkey on this device, or a security key) ---
 
 type Authenticator = 'mock' | 'platform' | 'cross-platform';
-const authenticator = (): Authenticator => $<HTMLSelectElement>('#authenticator').value as Authenticator;
+const authenticator = (): Authenticator => ($<HTMLInputElement>('#authenticator input:checked')?.value || 'mock') as Authenticator;
 const REAL_KEY = (a: Authenticator) => `pirsona-bench-real-${a}`;
 interface RealKey { credentialId: string; attested: boolean; fmt: string; aaguid: string; createdAt: number }
 function loadRealKey(a: Authenticator): RealKey | null {
@@ -501,7 +501,8 @@ function init() {
   for (const id of ['runs', 'promptMs', 'thinkMs', 'pauseMs']) if (params.get(id)) $<HTMLInputElement>('#' + id).value = params.get(id)!;
   if (params.has('coldCache')) $<HTMLInputElement>('#coldCache').checked = params.get('coldCache') !== '0';
   showKey(loadMockPasskey());
-  if (params.get('authenticator')) $<HTMLSelectElement>('#authenticator').value = params.get('authenticator')!;
+  const chosen = params.get('authenticator') && document.querySelector<HTMLInputElement>(`#authenticator input[value="${CSS.escape(params.get('authenticator')!)}"]`);
+  if (chosen) chosen.checked = true;
   $('#authenticator').addEventListener('change', onAuthenticatorChange);
   $('#registerReal').addEventListener('click', registerReal);
   if (authenticator() !== 'mock') onAuthenticatorChange();
