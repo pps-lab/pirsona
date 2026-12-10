@@ -242,13 +242,9 @@ measure the overlap instead, give the software passkey a delay with `--prompt-ms
 Every result file records where it was measured in `environment`: date, commit, browser and
 Node versions, operating system, CPU, cores and memory.
 
-**TODO: measure the phone series at every height, and the link series interleaved.** The
-system now runs at heights 20 to 28 with the split proof, and a measured series
-`results/iphone17pro-safari/h<H>-constrained-relay.json` replaces the model in the link latency
-figure at its height (`system-latency-link.csv`, column `source`). Still to do: the phone series
-at 20, 22 and 24 (a laptop-sized server), 26 and 28 (a large instance, about 100 and 400 GB of
-memory), each on the phone over HTTPS as above; and the direct and relayed series at 2^28 with
-the runs alternating between the two.
+The link latency figure of the paper is drawn from the phone's series
+`results/<device>/h<H>-constrained-relay.json` (`system-latency-link-phone.csv`), and the
+direct-against-relay figure from its direct and relayed series at 2^28 (`make phone`).
 
 Direct and relayed computation now agree (2^20, 10 Mbit/s and 100 ms, laptop: 1.87 against
 1.84 s; parameter generation after the PIR client's download 0.23 s on both). The earlier gap

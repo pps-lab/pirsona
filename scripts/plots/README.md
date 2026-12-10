@@ -188,7 +188,6 @@ present.
 | `figures.tex` | Preamble and figure list that `compare.py` builds each figure from; also a standalone document with every figure and table, given a complete `data/` |
 | `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
 | `data/e2e-constrained.csv` | Its data, in seconds |
-| `figure-e2e-interaction.tex` | `\label{fig:e2e:interaction}`: timeline at 2^28 on the link through Oblivious HTTP, the parameter generation and upload overlapping a `\interactiontime` s interaction; data in `data/system-latency-link.csv` |
 | `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
 | `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex`, values in `data/zk-results-noir.csv` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
@@ -196,10 +195,9 @@ present.
 | `data/system-latency.csv` | Per-phase authentication latency, seconds |
 | `data/system-network.csv` | Per-message communication cost, megabytes |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
-| `figure-system-latency.tex` | `\label{fig:system:latency}`: computation only, laptop proofs |
 | `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
-| `figure-system-latency-link-laptop.tex`, `-server.tex` | the same figure from the other sources (`data/system-latency-link-laptop.csv`, `-server.csv`): only the laptop's end-to-end series; every height composed from the server's PIR tables, the device's proving times and the link model |
-| `figure-system-latency-link.tex` | the body the three input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
+| `figure-system-latency-link-server.tex` | the same figure composed at every height from the server's PIR tables, the device's proving times and the link model (`data/system-latency-link-server.csv`); not in the paper |
+| `figure-system-latency-link.tex` | the body the two input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
 | `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the messages of `system-network.csv` and the bytes the Oblivious HTTP relay adds to them (relay minus direct, laptop at 2^20; a constant per request), left out without an end-to-end run |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
@@ -263,13 +261,6 @@ numbers.
 
 ## Notes
 
-`figure-system-latency.tex` draws its bars by hand instead of using
-`ybar stacked`, because the Merkle-path PIR and the signature proof run
-concurrently and are shown as two half-width bars sharing one slot. pgfplots
-replays the axis body after computing the axis limits, so each rectangle is
-`\edef`-ed with its coordinates already expanded to numbers; using the loop
-macros directly would draw every bar with the last row's values.
-
 `figure-system-latency-link-server.tex` (`data/system-latency-link-server.csv`) adds the transfers on a constrained link (10 Mbit/s each way, 100 ms
 round trip, `--link-mbit`, `--link-rtt-ms`) through the Oblivious HTTP relay: each request
 costs its bytes (from `network.tex`, the proof's from the Vega runs, plus the relay's byte
@@ -278,15 +269,11 @@ parameters (`upload`), the keyword-PIR request (`net_kpir`), the Merkle-path req
 (`net_treepir`) and the proof (`net_proof`) are separate columns.
 The y axis breaks between 14 s and the CAPTCHA line at `\captchatime`.
 
-`data/system-latency-link.csv` is that composition with the heights measured end to end
-replaced (only `figure-e2e-interaction.tex` reads it; the `-phone` and `-laptop` files hold one
-device's series alone): `gen_plot_data.py` looks for a
-series with the split proof on the constrained link through the relay,
-`e2e/results/<device>/h<H>-constrained-relay.json`, trying the devices of `--e2e-device` in order
-(default `iphone17pro-safari,laptop-chrome`), and takes its segments from `e2e_to_csv.py`. Such a
-row has `source` = `measured:<device>` and `measured` = 1, its `total` is the measured median
-from tap to verified, and the figure marks its total with a *. Heights without a series keep
-`source` = `model`; the script prints which is which.
+`data/system-latency-link-phone.csv`, the paper's, holds the phone's series alone:
+`gen_plot_data.py` looks for series with the split proof on the constrained link through the
+relay, `e2e/results/<device>/h<H>-constrained-relay.json`, on the devices other than the laptop
+(`--e2e-device` first), and takes their segments from `e2e_to_csv.py`. A height without a series
+has `missing` = 1 and no bar.
 
 Column meanings match the row labels of the source tables. The `total` column is
 recomputed from the components (for latency, `pubparams + kpir + max(treepir, sig_proof) +

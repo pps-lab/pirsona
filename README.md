@@ -130,7 +130,7 @@ Your runs are written next to ours, never over them: ours are in `results/paper/
 | Proof overhead (Noir, appendix) | 1 (laptop, in Chrome), 3 (phone) | `results/*_noir_prove_results.json` | `table-zk-noir.tex` |
 | Numbers in the text (database maintenance and rescaling, the relay's overhead, communication, cost per request, ...) | all steps: computed from the plot data of the rows above | `scripts/plots/data/*.csv`, `target/criterion/database*` (step 2) | `data/eval-numbers.tex` (one macro per number, `scripts/numbers_to_tex.py`); listed at the end of `compare.pdf`, the paper's value next to yours |
 
-`compare.pdf` also shows figures that are not in the paper: the latency on the link composed from the server's PIR tables, the device's proofs and a link model (`figure-system-latency-link-server.tex`) or measured from the laptop (`-laptop.tex`, with `make server E2E=1`), the computation-only latency (`figure-system-latency.tex`), the network costs (`figure-system-network.tex`) and the interaction timeline (`figure-e2e-interaction.tex`).
+`compare.pdf` also shows two figures that are not in the paper: the latency on the link composed from the server's PIR tables, the laptop's proving times, the native verifier and a link model (`figure-system-latency-link-server.tex`), and the network costs (`figure-system-network.tex`).
 
 The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plots/README.md) describes how each data file is derived.
 
