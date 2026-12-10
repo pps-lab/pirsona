@@ -424,6 +424,21 @@ app.post('/widget/:id/verify/start', async (req, res) => {
   }
 });
 
+// A proof as [first, second] byte buffers (second null for a single proof).
+// JSON bodies carry a split proof as "<signature half>.<accumulator half>", each base64.
+function base64ProofHalves(proof, proofType) {
+  const parts = proofType === 'zk-webauthn-split' ? String(proof).split('.') : [String(proof)];
+  return [Buffer.from(parts[0] || '', 'base64'), parts[1] ? Buffer.from(parts[1], 'base64') : null];
+}
+
+// A binary body: the proof type follows from the circuit version.
+function binaryProofBody(body, circuitVersion) {
+  if (circuitVersion !== VEGA_SPLIT_CIRCUIT_VERSION) return { proofType: 'zk-webauthn-v2', proof: [body, null] };
+  const n = body.length >= 4 ? body.readUInt32BE(0) : -1;
+  if (n < 0 || 4 + n > body.length) return { proofType: 'zk-webauthn-split', proof: [null, null] };
+  return { proofType: 'zk-webauthn-split', proof: [body.subarray(4, 4 + n), body.subarray(4 + n)] };
+}
+
 async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expectedChallenge, clientProofTimeMs, circuitVersion = VEGA_CIRCUIT_VERSION }) {
   if (!expectedChallenge) return { ok: false, status: 400, error: 'No challenge issued' };
   if (!proof) return { ok: false, status: 400, error: 'Missing proof' };
@@ -441,17 +456,15 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expec
     const verifyStart = Date.now();
     let publicValues;
     try {
-      // A split proof is "<signature half>.<accumulator half>", each base64.
-      const [first, second] = split ? proof.split('.') : [proof, null];
-      if (split && !second) throw new Error('split proof needs two halves');
-      publicValues = await vegaVerify(new Uint8Array(Buffer.from(first, 'base64')), circuitVersion,
-        second ? new Uint8Array(Buffer.from(second, 'base64')) : null);
+      const [first, second] = proof;
+      if (!first?.length || split !== Boolean(second?.length)) throw new Error(split ? 'split proof needs two halves' : 'expected one proof');
+      publicValues = await vegaVerify(new Uint8Array(first), circuitVersion, split ? new Uint8Array(second) : null);
     } catch (e) {
       console.log(`[pirsona] Vega v${circuitVersion} proof rejected in ${Date.now() - verifyStart}ms: ${e.message}`);
       return { ok: false, status: 400, error: 'ZK proof verification failed' };
     }
     const verifyMs = Date.now() - verifyStart;
-    console.log(`[pirsona] Vega v${circuitVersion} proof verified in ${verifyMs}ms (client proof generation: ${clientProofTimeMs || '?'}ms)`);
+    console.log(`[pirsona] Vega v${circuitVersion} proof verified in ${verifyMs}ms${clientProofTimeMs ? ` (client proof generation: ${clientProofTimeMs}ms)` : ''}`);
     if (publicValues[0] !== expected[0] || publicValues[1] !== expected[1]) {
       return { ok: false, status: 400, error: 'Challenge mismatch' };
     }
@@ -467,14 +480,20 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expec
 
 // Widget verification (WebAuthn ZK path): submit a ZK inclusion proof. A valid proof means the user
 // holds a private key that produced a valid WebAuthn signature over the issued challenge.
-app.post('/widget/:id/verify/proof', async (req, res) => {
+// The body is either the proof bytes themselves (application/octet-stream; the circuit header says
+// which proof: for the split one a 4-byte big-endian length of the signature half, that half, then the
+// accumulator half) or, from older clients and the tests, JSON with the proofs in base64.
+const PROOF_BODY_LIMIT = '1mb';
+app.post('/widget/:id/verify/proof', express.raw({ type: 'application/octet-stream', limit: PROOF_BODY_LIMIT }), async (req, res) => {
   try {
     const session = getLiveSession(req.params.id);
     if (!session) {
       return res.status(400).json({ error: 'Session expired' });
     }
-    const { proofType, proof, clientProofTimeMs } = req.body;
     const circuitVersion = parseCircuitVersion(req.get('x-pirsona-circuit'));
+    const { proofType, proof, clientProofTimeMs } = Buffer.isBuffer(req.body)
+      ? binaryProofBody(req.body, circuitVersion)
+      : { ...req.body, proof: req.body.proof && base64ProofHalves(req.body.proof, req.body.proofType) };
     const handlerStart = performance.now();
     const result = await verifyInclusionProof({ proofType, proof, expectedChallenge: session.currentChallenge, clientProofTimeMs, circuitVersion });
     if (!result.ok) return res.status(result.status).json({ error: result.error });

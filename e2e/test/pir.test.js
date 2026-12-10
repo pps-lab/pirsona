@@ -172,11 +172,15 @@ let pir, server;
   assert.deepStrictEqual(r.pathData.pathElements, direct.merkle.pathElements);
   assert.deepStrictEqual(r.pathData.pathIndices, direct.merkle.pathIndices);
 
+  // The split proof the widget sends, as it sends it: raw bytes, the signature half's length
+  // (4 bytes, big-endian) first.
+  const depth = r.pathData.pathElements.length;
   let t = performance.now();
-  vega.initProver();
+  vega.initSignatureProver();
+  vega.initAccumulatorProver(depth);
   console.log(`vega prover setup ${Math.round(performance.now() - t)}ms`);
   t = performance.now();
-  const out = vega.prove({
+  const inputs = {
     authenticatorData: assertion.authenticatorData.toString('base64url'),
     clientDataJson: assertion.clientData.toString('base64url'),
     signature: assertion.signature.toString('base64url'),
@@ -185,18 +189,31 @@ let pir, server;
     challenge,
     pathElements: r.pathData.pathElements,
     pathIndices: r.pathData.pathIndices,
-  });
+  };
+  const blind = '0x' + crypto.randomBytes(31).toString('hex');
+  const sigHalf = Buffer.from(vega.proveSignature(inputs, blind).proof);
+  const accHalf = Buffer.from(vega.proveAccumulator(inputs, blind).proof);
   const proveMs = Math.round(performance.now() - t);
-  const verifyRes = await fetch(`${base}/widget/${sessionId}/verify/proof`, {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(sigHalf.length);
+  const body = Buffer.concat([len, sigHalf, accHalf]);
+  const submit = (bytes) => fetch(`${base}/widget/${sessionId}/verify/proof`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-pirsona-circuit': '2' },
-    body: JSON.stringify({ proofType: 'zk-webauthn-v2', proof: Buffer.from(out.proof).toString('base64'), clientProofTimeMs: proveMs }),
+    headers: { 'Content-Type': 'application/octet-stream', 'x-pirsona-circuit': '3' },
+    body: bytes,
   });
+  // A body cut inside the signature half, or with the halves swapped, is refused.
+  for (const bad of [body.subarray(0, 4 + 100), Buffer.concat([len, accHalf, sigHalf])]) {
+    const res = await submit(bad);
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual((await res.json()).error, 'ZK proof verification failed');
+  }
+  const verifyRes = await submit(body);
   const verified = await verifyRes.json();
   assert.strictEqual(verifyRes.status, 200, JSON.stringify(verified));
   assert.strictEqual(verified.verified, true);
   assert.ok(verified.proof && verified.proof.verified);
-  console.log(`proof verified (prove ${proveMs}ms)`);
+  console.log(`split proof verified (prove ${proveMs}ms, submission ${body.length} bytes)`);
 
   // A wrong signature must not select the key (fingerprint collisions are resolved by ECDSA).
   const other = sign(creds[0].privateKey, challenge);
