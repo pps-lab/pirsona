@@ -12,6 +12,9 @@
 //   [--no-proofs]               leave out the proving series (first by default: the Vega proofs alone,
 //                               2^20 to 2^28, scripts/proofs.js -> results/<device>_vega_prove_results.json)
 //   [--skip-existing]           leave out the series that already have a results file
+//   [--from 26]                 start further down the list: at this height's first series, at one
+//                               series (--from 28:direct), or at "proofs"; the series before it are
+//                               left out, whether or not they have results
 //   [--no-caddy]                --external: do not start Caddy (the HTTPS front); run it yourself
 //   and bench.js's other options (--authenticator, --prover-threads, …), passed on to every series.
 //
@@ -68,10 +71,17 @@ const resultPath = (s) => (s.proofs
   : path.join(__dirname, '..', 'results', device, `h${s.height}-${profile}-${s.transport}.json`));
 const label = (s) => (s.proofs ? 'proofs alone, 2^20 to 2^28' : `2^${s.height}, ${s.transport === 'relay' ? 'Oblivious HTTP' : 'direct'}`);
 let series = [...(flag('no-proofs') || option(argv, 'series', null) ? [] : [{ proofs: true }]), ...seriesList()];
+const from = option(argv, 'from', null);
+if (from) {
+  const [h, transport] = from.split(':');
+  const at = series.findIndex((s) => (from === 'proofs' ? s.proofs : !s.proofs && s.height === Number(h) && (!transport || s.transport === transport)));
+  if (at < 0) throw new Error(`--from ${from}: no such series (the list: ${series.map(label).join('; ')})`);
+  series = series.slice(at);
+}
 if (flag('skip-existing')) series = series.filter((s) => !fs.existsSync(resultPath(s)));
 
 // The options bench.js gets for every series: everything but this script's own.
-const own = new Set(['heights', 'direct-at', 'series', 'cooldown-s', 'suite-port', 'skip-existing', 'no-caddy', 'no-proofs', 'profile', 'height', 'transport', 'out']);
+const own = new Set(['heights', 'direct-at', 'series', 'from', 'cooldown-s', 'suite-port', 'skip-existing', 'no-caddy', 'no-proofs', 'profile', 'height', 'transport', 'out']);
 const passOn = [];
 for (let i = 0; i < argv.length; i++) {
   const name = argv[i].startsWith('--') ? argv[i].slice(2) : null;
