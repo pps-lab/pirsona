@@ -4,10 +4,12 @@
 % (link: --link-mbit, --link-rtt-ms; phone: --link-device). A height with a measured end-to-end
 % series (column measured = 1, e2e/results via --e2e-device) is drawn from it, its total carries
 % a * and an error bar of one standard deviation over its runs (column total_sd); the others are
-% composed from the component benchmarks.
+% composed from the component benchmarks. A height with missing = 1 (no data: a checkout with
+% end-to-end series but no server run) keeps its tick and gets no bar.
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
   {plots/data/system-latency-link.csv}\systemlatencylink
 \evalensurecol{total_sd}{\systemlatencylink}
+\evalensurecol{missing}{\systemlatencylink}
 
 \begin{figure}[t]
   \centering
@@ -38,6 +40,7 @@
         \evalcell{\pgfplotstablerow}{net_proof}{\systemlatencylink}{evalnetproof}%
         \evalcell{\pgfplotstablerow}{measured}{\systemlatencylink}{evalmeasured}%
         \evalcell{\pgfplotstablerow}{total_sd}{\systemlatencylink}{evalsd}%
+        \evalcell{\pgfplotstablerow}{missing}{\systemlatencylink}{evalmissing}%
         \ifdim\evalmeasured pt>0.5pt \def\evalmark{$^{*}$}\gdef\evalanymeasured{1}\else\def\evalmark{}\fi
         % A measured total's label also gives its standard deviation.
         \ifdim\evalsd pt>0pt
@@ -78,7 +81,7 @@
             (axis cs:\xm,\yprotocol+\evalsd)
             {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}\evalsdtext\evalmark};
         }%
-        \evalbody
+        \ifdim\evalmissing pt<0.5pt \evalbody\fi
       }%
       \ifnum\evalanymeasured=1
         \node[font=\scriptsize, anchor=north west, inner sep=1pt, text=black!75] at (axis cs:-0.55,17.8)
@@ -88,6 +91,8 @@
       % parameters are generated and uploaded during it (right half), and the rest of the
       % check, which needs the credential, follows it. Row 4 is 2^28.
       \draw[black!30, line width=0.4pt] (axis cs:4.625,0) -- (axis cs:4.625,18);
+      \evalcell{4}{missing}{\systemlatencylink}{iaMissing}%
+      \ifdim\iaMissing pt<0.5pt
       \evalcell{4}{pubparams}{\systemlatencylink}{iaSetup}%
       \evalcell{4}{upload}{\systemlatencylink}{iaUpload}%
       \evalcell{4}{net_kpir_query}{\systemlatencylink}{iaKq}%
@@ -135,6 +140,7 @@
       \draw[evalbar, fill=plotver] (axis cs:\xl,\yj) rectangle (axis cs:\xr,\yend);
       \node[evaltotal, fill=white, inner sep=0.5pt] at (axis cs:\xm,\yend)
         {\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yend}};
+      \fi
       \node[font=\footnotesize, anchor=north, inner sep=0pt, yshift=-5pt, align=center] at (axis cs:5.25,0)
         {$2^{28}$ with\\interaction};
     \end{axis}

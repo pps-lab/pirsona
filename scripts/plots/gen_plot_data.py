@@ -571,7 +571,7 @@ def build_latency(
             **{column: fmt(value) for column, value in net.items()},
             **({"compute_total": fmt(compute_total)} if net else {}),
             "total": fmt(total),
-            **({"total_sd": 0, "source": "model", "measured": 0} if net else {}),
+            **({"total_sd": 0, "source": "model", "measured": 0, "missing": 0} if net else {}),
         }
         if net and measured and height in measured:
             m = measured[height]
@@ -595,8 +595,43 @@ def build_latency(
         write_csv(out_dir / "system-latency.csv", fieldnames + ["total"], records)
     else:
         fieldnames += ["upload", "net_kpir", "net_treepir", "net_proof", "net_kpir_query", "net_kpir_response",
-                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured"]
+                       "net_treepir_query", "net_treepir_response", "compute_total", "total", "total_sd", "source", "measured",
+                       "missing"]
         write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
+
+
+# The segments of a measured end-to-end series, in the order the link figure stacks them.
+MEASURED_COLUMNS = ("pubparams", "upload", "net_kpir_query", "kpir", "net_kpir_response", "net_treepir_query", "treepir",
+                    "net_treepir_response", "sig_proof", "acc_proof", "net_proof", "verify")
+
+
+def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]]) -> None:
+    """The latency figure on the link from the measured end-to-end series alone, for a checkout
+    without a server run (the composed heights need the server's tables): every height keeps its
+    row, and one with no series has missing = 1 and zeros, which the figure leaves empty."""
+    fieldnames = ["h", "label", "credentials", "prover", *MEASURED_COLUMNS, "net_kpir", "net_treepir", "compute_total",
+                  "total", "total_sd", "source", "measured", "missing"]
+    records = []
+    for height in HEIGHTS:
+        record: dict[str, object] = {"h": height, "label": tick_label(height), "credentials": 2**height}
+        m = measured.get(height)
+        if m is None:
+            record.update({column: 0 for column in fieldnames[4:]} | {"prover": "", "source": "", "missing": 1})
+        else:
+            record.update({column: fmt(m[column]) for column in MEASURED_COLUMNS})
+            record.update({
+                "prover": "e2e",
+                "net_kpir": fmt(m["net_kpir_query"] + m["net_kpir_response"]),
+                "net_treepir": fmt(m["net_treepir_query"] + m["net_treepir_response"]),
+                "compute_total": fmt(m["pubparams"] + m["kpir"] + max(m["treepir"], m["sig_proof"]) + m["acc_proof"] + m["verify"]),
+                "total": fmt(m["total"]),
+                "total_sd": fmt(m["total_sd"]),
+                "source": f"measured:{m['device']}",
+                "measured": 1,
+                "missing": 0,
+            })
+        records.append(record)
+    write_csv(out_dir / "system-latency-link.csv", fieldnames, records)
 
 
 def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, float]] = None) -> None:
@@ -1085,15 +1120,24 @@ def main() -> None:
     native_need = (native_ok, "native Vega run (make laptop)")
     if not skip("system-latency.csv", [server_need, (bool(runs), "device proving run (make laptop)"), native_need]):
         build_latency(benchmarks, args.out, runs, args.device_fallback, verify_ms)
-    if not skip("system-latency-link.csv", [server_need, (bool(link_runs), "device proving run (make laptop)"), native_need]):
+    measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
+    link_needs = [server_need, (bool(link_runs), "device proving run (make laptop)"), native_need]
+    if all(ok for ok, _ in link_needs):
         overhead = ohttp_overhead(args.e2e_results.expanduser())
         print(f"  link model: {args.link_mbit:g} Mbit/s, {args.link_rtt_ms:g} ms round trip, Oblivious HTTP adds {overhead:.2%} bytes")
-        measured = e2e_segments(args.e2e_results.expanduser(), [d for d in args.e2e_device.split(",") if d])
         for height in HEIGHTS:
             print(f"  link figure, 2^{height}: " + (f"measured end to end ({measured[height]['device']})" if height in measured
                                                    else "composed (no end-to-end series yet)"))
         build_latency(benchmarks, args.out, link_runs, args.device_fallback, verify_ms, proof_kb,
                       args.link_mbit, args.link_rtt_ms / 1000, overhead, measured)
+    elif measured:
+        # Without them the composed heights cannot be made; the measured ones still can.
+        print("  system-latency-link.csv: only the heights measured end to end ("
+              + ", ".join(f"2^{h}" for h in sorted(measured)) + "); the others need "
+              + ", ".join(what for ok, what in link_needs if not ok))
+        build_latency_measured(args.out, measured)
+    else:
+        skip("system-latency-link.csv", link_needs)
     if not skip("system-network.csv", [server_need, native_need]):
         build_network(benchmarks, args.out, proof_kb)
     if args.zk_table == "vega":
