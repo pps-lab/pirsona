@@ -5,7 +5,7 @@ edition = "2021"
 description = "Baseline benchmark of the Zcash nullifier-PIR architecture (valargroup/vote-nullifier-pir) against Pirsona"
 license = "MIT OR Apache-2.0"
 
-# Standalone workspace: this crate lives inside the zk-passkeys package
+# Standalone workspace: this crate lives inside the repository of the zk-passkeys package
 # directory but is deliberately NOT part of it. valar-ypir depends on
 # `valar-spiral-rs`, a renamed fork of the `spiral-rs` the root crate uses;
 # keeping the two resolutions separate avoids any chance of them interacting.

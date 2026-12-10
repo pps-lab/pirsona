@@ -25,8 +25,8 @@ After any step, [look at the results](#looking-at-the-results) with `make compar
 > **Clone with the submodule.** `vega/` (the Vega prover) is a git submodule from `https://github.com/pps-lab/vega-passkeys`, and nothing builds without it. Use `git clone --recursive`, wherever you run a step:
 
 ```bash
-git clone --recursive https://github.com/pps-lab/zk-passkeys.git
-cd zk-passkeys
+git clone --recursive https://github.com/pps-lab/pirsona.git
+cd pirsona
 ```
 
 Already cloned without it (`vega/` is empty)? Run `git submodule update --init --recursive` in the repository. The steps also fetch it themselves when it is missing.

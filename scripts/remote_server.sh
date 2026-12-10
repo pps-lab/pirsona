@@ -16,7 +16,7 @@
 #
 # Started again while the run is going, it follows it again instead of starting another one;
 # --fetch-only fetches the results of a finished run. SSH_OPTS="-i key.pem" passes options to ssh
-# and rsync; REMOTE_DIR (default zk-passkeys, in the remote home) is where the clone goes.
+# and rsync; REMOTE_DIR (default pirsona, in the remote home) is where the clone goes.
 set -euo pipefail
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -36,7 +36,7 @@ done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-dir="${REMOTE_DIR:-zk-passkeys}"
+dir="${REMOTE_DIR:-pirsona}"
 read -r -a ssh_opts <<< "${SSH_OPTS:-}"
 ssh_cmd=(ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 ${ssh_opts[@]+"${ssh_opts[@]}"})
 remote() { "${ssh_cmd[@]}" "$host" "$@"; }
