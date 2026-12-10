@@ -107,7 +107,7 @@ HEIGHTS = (20, 22, 24, 26, 28)
 LINK_MBIT = 10.0
 LINK_RTT_S = 0.100
 DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
-# The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=...); any other is a phone's.
+# The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=... E2E=1); any other is a phone's.
 E2E_LAPTOP = "laptop-chrome"
 # The requests of a presence check whose bytes scale with the tree, by their e2e path.
 E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
@@ -1320,7 +1320,7 @@ def main() -> None:
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
     phones = [d for d in preferred + found if d != E2E_LAPTOP]
-    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make server REMOTE=..."), ("phone", phones, "make phone")):
+    for variant, devices_of_variant, step in (("laptop", [E2E_LAPTOP], "make server REMOTE=... E2E=1"), ("phone", phones, "make phone")):
         series = e2e_segments(e2e_results, devices_of_variant)
         if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
             print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
@@ -1328,7 +1328,7 @@ def main() -> None:
     if not skip("system-network.csv", [server_need, native_need]):
         ohttp_bytes = ohttp_overhead_bytes(args.e2e_results.expanduser())
         print("  network table: " + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None
-                                     else "no end-to-end run through the relay (make server REMOTE=...), so no Oblivious HTTP row"))
+                                     else "no direct and relayed end-to-end series (make phone), so no Oblivious HTTP row"))
         wire = e2e_message_bytes(args.e2e_results.expanduser(), phones + [E2E_LAPTOP])
         print("  network table: " + ("messages as sent end to end at " + ", ".join(f"2^{h}" for h in sorted(wire)) + "; the benchmark's at the other heights"
                                      if wire else "no end-to-end series, so the benchmark's message sizes"))
@@ -1340,7 +1340,7 @@ def main() -> None:
             print("  skipping zk-table.tex: no Vega run (make laptop)")
         # The Noir proofs are reported next to it (appendix), in files of their own.
         noir = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
-        if noir and not skip("zk-table-noir.tex", [(tables, "Noir tables (make noir)")]):
+        if noir and not skip("zk-table-noir.tex", [(tables, "Noir run (make laptop)")]):
             noir_verify: dict[int, float] = {}
             for name in ["m5"] + sorted(noir):
                 measured = {
