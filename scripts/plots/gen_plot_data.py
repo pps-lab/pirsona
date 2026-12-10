@@ -717,7 +717,7 @@ def build_network(benchmarks: Path, out_dir: Path, proof_kb: Optional[dict[int, 
     if ohttp_bytes is not None:
         relay_mb = ohttp_bytes / 1e6
         cells = " & ".join(kb_value(ohttp_bytes / 1000) for _ in HEIGHTS)
-        lines.append(rf"Oblivious HTTP overhead (KB) & {cells} \\")
+        lines.append(rf"Oblivious HTTP (KB) & {cells} \\")
     lines += [r"\hline", r"\hline"]
     totals = [optional_sum(values[column][index] for column, _ in NETWORK_ROWS) for index in range(len(HEIGHTS))]
     lines.append("Total (MB) & " + " & ".join(sigfig(None if t is None else t + relay_mb) for t in totals))
