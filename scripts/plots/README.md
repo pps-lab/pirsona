@@ -4,7 +4,7 @@ The evaluation bar plots are generated from the AWS benchmark results rather
 than hand-drawn, so they stay in sync with the numbers in the result tables.
 
 ```
-AWS Benchmarks/{latency,network}.tex   (zk-passkeys, produced by
+AWS Benchmarks/{latency,network}.tex   (pirsona, produced by
           |                             scripts/full_protocol_to_latex.py)
           v  plots/gen_plot_data.py
 plots/data/system-{latency,network}.csv
@@ -12,7 +12,7 @@ plots/data/system-{latency,network}.csv
           v  pgfplots
 plots/figure-system-{latency,network}.tex
 
-zcash-pir/scripts/zcash_pir_insertion.tex   (zk-passkeys, produced by
+zcash-pir/scripts/zcash_pir_insertion.tex   (pirsona, produced by
           |                                  zcash-pir/scripts/zcash_pir_to_latex.py)
           v  plots/gen_plot_data.py --zcash-tables
 plots/data/zcash-insertion.csv
@@ -23,7 +23,7 @@ plots/figure-zcash-insertion.tex
 
 ## The Zcash baseline
 
-`zcash-pir` is a separate crate in the zk-passkeys repository that benchmarks
+`zcash-pir` is a separate crate in the pirsona repository that benchmarks
 the architecture of `valargroup/vote-nullifier-pir`. Its tables are generated
 output and are not checked in there, so `gen_plot_data.py` skips that figure
 rather than failing when they are absent — `plots/data/zcash-insertion.csv` is
@@ -80,7 +80,7 @@ client-device runs rather than from the server table. Proof *verification* stays
 with the server numbers, because the relying party verifies.
 
 `--device-results` points at a result file or at a directory of them (default:
-zk-passkeys' `results/` directory, where `*prove_results*.json|txt` files are picked up
+the repository's `results/` directory, where `*prove_results*.json|txt` files are picked up
 automatically). Two producers are supported and auto-detected:
 
 | Producer | Height field | Device |
@@ -149,8 +149,8 @@ medians (a ~20 ms native verify is sensitive to single outliers), and both proof
 bytes.
 
 iPhone Vega numbers are runs in Safari (4 threads, split pair),
-in `results/paper/ios17_prove_results_vega.txt`; the iPhone user agent is detected, so they need
-no `device` field. Combined-only runs (e.g. from the proof-of-person iOS app) can
+in `results/paper/iphone17pro-safari_vega_prove_results.json` (the proving series of `make phone`,
+2026-12-10); its device name, `iphone17pro-safari`, is the paper's iPhone (`PAPER_DEVICE_NAMES`). Combined-only runs (e.g. from the proof-of-person iOS app) can
 be added the same way with `proofMs`, and fill `Combined proof`.
 
 ## Two proof systems

@@ -22,7 +22,7 @@
 # --fetch-only fetches what has been measured so far (also while the suite runs). Options after the
 # host go to suite.js: --heights 20,22,24 on a small server, --skip-existing after an interruption, --from 26 to start further down the list,
 # --series 28:relay,28:direct for exactly these. DEVICE=<name> (default iphone17pro-safari) names
-# the phone. SSH_OPTS="-i key.pem" passes options to ssh; REMOTE_DIR (default zk-passkeys, in the
+# the phone. SSH_OPTS="-i key.pem" passes options to ssh; REMOTE_DIR (default pirsona, in the
 # remote home) is where the clone goes.
 set -euo pipefail
 
@@ -43,7 +43,7 @@ done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-dir="${REMOTE_DIR:-zk-passkeys}"
+dir="${REMOTE_DIR:-pirsona}"
 device="${DEVICE:-iphone17pro-safari}"
 read -r -a ssh_opts <<< "${SSH_OPTS:-}"
 ssh_cmd=(ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 ${ssh_opts[@]+"${ssh_opts[@]}"})
