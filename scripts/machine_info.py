@@ -30,7 +30,7 @@ PINNED = {"nargo": "1.0.0-beta.5", "wasm-pack": "0.15.0"}
 MIN_NODE = 22
 
 # Peak resident memory of the full-protocol benchmark at height 28 on the c8i.96xlarge was
-# 326 GB (results/server/c8i-96x-full-protocol/README.md); the paper's machine had 512 GB.
+# 326 GB (results/paper/server/c8i-96x-full-protocol/README.md); the paper's machine had 512 GB.
 # The databases grow with 2^h, so smaller heights are scaled from that measurement: an
 # estimate, used only to warn.
 PEAK_GB_AT_28 = 326

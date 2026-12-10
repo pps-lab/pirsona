@@ -21,11 +21,11 @@
 #   noir        the Noir proofs of the appendix (needs nargo 1.0.0-beta.5)    (only with --only noir,...)
 #   test        tests of the PIR crate and of the end-to-end setup            (laptop)
 #   e2e         end to end, constrained link, Oblivious HTTP -> e2e/results/laptop-chrome/  (laptop)
-#   tables      LaTeX tables and plot data (scripts/plots/data/). PIR, database, Zcash and Noir
-#               numbers come from this checkout if those parts ran (or with --fresh), otherwise
-#               from the stored runs in results/server/
-#   figures     scripts/plots/build/figures.pdf and compare.pdf, each figure from the paper's
-#               data next to this checkout's (needs latexmk; skipped without it)
+#   tables      plot data (scripts/plots/data/) from this checkout's own runs only, of this
+#               invocation or earlier ones; outputs whose inputs were not run are skipped. The
+#               paper's runs are in results/paper/, its plot data in scripts/plots/data-paper/
+#   figures     scripts/plots/build/compare.pdf, each figure from the paper's data next to
+#               yours, "not run" where you have none (needs pdflatex; skipped without it)
 #
 # Every benchmark is timed 20 times (criterion, one iteration per sample).
 #
@@ -36,15 +36,15 @@
 #   --threads N         RAYON_NUM_THREADS for pir, database, zcash and vega, and --cores for the tables
 #   --runs N            presence checks per end-to-end configuration (default 10)
 #   --vega-runs N       timed runs per Vega operation, natively and in Chrome (default 10)
-#   --fresh             tables: read this checkout's Criterion output and proving times even if
-#                       the parts that measure them did not run in this invocation
 #   --no-build          e2e and test: skip npm install and the wasm/widget build
+#   --fresh             tables: rebuild the PIR and Zcash tables from this checkout's Criterion
+#                       output even if those parts did not run in this invocation
 #   --dry-run           print the commands without running them
 #
 # Before anything runs, scripts/machine_info.py checks the tools and the machine and writes
-# results/machine-info.json. The parts overwrite the result files that are checked in
-# (results/native_vega_results.json, e2e/results/laptop-chrome/*.json, scripts/plots/data/*); `git diff`
-# then shows how a run differs.
+# results/machine-info.json. The parts write their results next to the paper's, never over them:
+# results/native_vega_results.json, results/<device>_vega_prove_results.json, e2e/results/<device>/,
+# scripts/*.tex, zcash-pir/scripts/*.tex and target/criterion/ (all ignored by git).
 
 set -euo pipefail
 
@@ -122,7 +122,6 @@ failed=()
 # The PIR and Zcash tables are regenerated from this checkout's Criterion output when those
 # benchmarks ran now (or --fresh says an earlier run should be used).
 fresh_pir=$fresh; wanted pir && fresh_pir=1
-fresh_database=$fresh; wanted database && fresh_database=1
 fresh_zcash=$fresh; wanted zcash && fresh_zcash=1
 
 # ---- preflight --------------------------------------------------------------------------
@@ -208,7 +207,6 @@ if wanted vega; then
 fi
 
 # The same proofs in the browser, as on a client device: headless Chrome, 8 prover threads.
-fresh_proofs=0
 if wanted proofs; then
   section "proofs: Vega proofs in headless Chrome"
   build_e2e
@@ -216,24 +214,27 @@ if wanted proofs; then
   # shellcheck disable=SC2086
   [ -n "$heights" ] && proof_heights=(--heights "$(echo $heights | tr ' ' ',')")
   run -C "$ROOT/e2e" node scripts/proofs.js --iterations "$vega_runs" ${proof_heights[@]+"${proof_heights[@]}"}
-  fresh_proofs=1
   done_parts+=(proofs)
 fi
 
 # The appendix's Noir proofs: compiles the circuits per height with nargo and times the proofs
 # in Node (benchmarks/zk-proof.mjs), into the zero-knowledge rows of scripts/latency.tex.
+# Both parts edit their rows into scripts/latency.tex and network.tex, starting from the paper's
+# tables if there are none yet; scripts/.paper-pir-rows marks PIR rows that are still the paper's,
+# which the plot data then leaves out.
 stored_tables() {
-  for f in latency.tex network.tex; do
-    [ -f "scripts/$f" ] || run cp "results/server/tables/$f" "scripts/$f"
-  done
+  if [ ! -f scripts/latency.tex ] || [ ! -f scripts/network.tex ]; then
+    for f in latency.tex network.tex; do
+      run cp "results/paper/server/tables/$f" "scripts/$f"
+    done
+    run touch scripts/.paper-pir-rows
+  fi
 }
-fresh_noir=0
 if wanted noir; then
   section "noir: the Noir proofs (appendix)"
   stored_tables
   run -C "$ROOT/benchmarks" npm ci
   run python3 scripts/full_protocol_to_latex.py --zk-only
-  fresh_noir=1
   done_parts+=(noir)
 fi
 
@@ -276,57 +277,34 @@ if wanted tables; then
     py="$ROOT/venv/bin/python3"
   fi
 
-  tables="results/server/tables"
-  zcash_tables="results/server/tables"
-  database=()
-
+  # Only this checkout's own runs: whatever the parts wrote, now or in an earlier invocation.
   if [ "$fresh_pir" = 1 ]; then
-    # Start from the stored tables and replace their PIR rows with this machine's.
+    # The PIR rows go into a copy of the stored tables, which also hold the Noir rows.
     stored_tables
     run "$py" scripts/full_protocol_to_latex.py --pir-only --cores "$cores"
-    tables="scripts"
-  else
-    echo "PIR numbers: stored run in results/server/ (scripts/run_all.sh --server measures them)"
+    run rm -f scripts/.paper-pir-rows
   fi
-  [ "$fresh_noir" = 1 ] && tables="scripts"
-  if [ "$fresh_database" = 1 ]; then
-    database=(--criterion-dir target/criterion)
-  else
-    echo "Database maintenance numbers: stored run in results/server/ (scripts/run_all.sh --server measures them)"
-  fi
-
   if [ "$fresh_zcash" = 1 ]; then
     zcash_heights=()
     # shellcheck disable=SC2206
     [ -n "$heights" ] && zcash_heights=(--heights $heights)
     run "$py" zcash-pir/scripts/zcash_pir_to_latex.py ${zcash_heights[@]+"${zcash_heights[@]}"}
-    zcash_tables="zcash-pir/scripts"
-  else
-    echo "Zcash numbers: stored run in results/server/ (scripts/run_all.sh --server measures them)"
   fi
-
-  # The computation-only latency figure takes its proving times from this laptop's browser run if
-  # there is one, else from the paper's Apple M5 Pro recording.
-  plot_device=()
-  if [ "$fresh_proofs" = 1 ] || { [ "$fresh" = 1 ] && [ -f results/laptop-chrome_vega_prove_results.json ]; }; then
-    plot_device=(--plot-device laptop-chrome-vega)
-  else
-    echo "Proving times on the client: the paper's recordings in results/ (the proofs part measures them)"
-  fi
-  run "$py" scripts/plots/gen_plot_data.py --benchmarks "$tables" --zcash-tables "$zcash_tables" ${plot_device[@]+"${plot_device[@]}"}
-  run "$py" scripts/database_to_csv.py ${database[@]+"${database[@]}"}
+  run rm -rf scripts/plots/data
+  run mkdir -p scripts/plots/data
+  run "$py" scripts/plots/gen_plot_data.py
+  run "$py" scripts/database_to_csv.py
   run "$py" scripts/e2e_to_csv.py
   done_parts+=(tables)
 fi
 
 if wanted figures; then
   section "figures"
-  if [ "$dry" = 0 ] && ! command -v latexmk >/dev/null 2>&1; then
-    echo "latexmk not found: skipping (the plot data is in scripts/plots/data/)"
+  if [ "$dry" = 0 ] && ! command -v pdflatex >/dev/null 2>&1; then
+    echo "pdflatex not found: skipping (the plot data is in scripts/plots/data/)"
   else
-    run -C "$ROOT/scripts" latexmk -pdf -quiet -interaction=nonstopmode -halt-on-error -outdir=plots/build plots/figures.tex
     run python3 scripts/plots/compare.py
-    echo "figures: scripts/plots/build/figures.pdf, and compare.pdf with the paper's next to them"
+    echo "figures: scripts/plots/build/compare.pdf, yours next to the paper's"
     done_parts+=(figures)
   fi
 fi

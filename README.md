@@ -10,7 +10,7 @@ It measures Pirsona in three ways:
 
 ## Reproducing the results
 
-There is one command per place where something runs. Each step stands alone: the tables and figures use our stored results for every part you do not run.
+There is one command per place where something runs. Each step stands alone, and its results go into the figures next to the paper's: a figure you have not run the steps for stays empty on your side. The results we recorded are kept apart, in `results/paper/`.
 
 | Step | Where it runs | Command | Time | What it measures |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ There is one command per place where something runs. Each step stands alone: the
 | [3. Phone](#3-phone) | a server with a public address (HTTPS), and your phone | `make phone HOST=...` | about 1 hour, one button on the phone | Presence checks end to end on the phone at 2^20 to 2^28 credentials: the data of the end-to-end figures |
 | [Optional: Noir](#optional-the-noir-proofs) | your laptop | `make noir` | about 30 minutes | The Noir proofs of the appendix |
 
-After any step, [look at the results](#looking-at-the-results) with `make compare`: every figure from the paper's data next to the same figure from your results.
+After any step, [look at the results](#looking-at-the-results) with `make compare`: every figure from the paper's data next to the same figure from your results, or "not run".
 
 > **Clone with the submodule.** `vega/` (the Vega prover) is a git submodule from `https://github.com/pps-lab/vega-passkeys`, and nothing builds without it. Use `git clone --recursive`, wherever you run a step:
 
@@ -50,10 +50,10 @@ make laptop            # RUNS=2 for a shorter run
 Any laptop; no AVX512 needed. It runs, in order:
 
 1. the native Vega proofs (setup, proving, verification per tree height) → `results/native_vega_results.json`;
-2. the Vega proofs in headless Chrome, as on a client device, at tree heights 2^20 to 2^28 with 8 prover threads (the page `/bench/proofs`, run by `e2e/scripts/proofs.js`) → `results/laptop-chrome_vega_prove_results.json`. The figures then use these proving times in place of the paper's Apple M5 Pro recording;
+2. the Vega proofs in headless Chrome, as on a client device, at tree heights 2^20 to 2^28 with 8 prover threads (the page `/bench/proofs`, run by `e2e/scripts/proofs.js`) → `results/laptop-chrome_vega_prove_results.json`. These are the client's proving times in your latency figures;
 3. the tests of the PIR crate and of the end-to-end system;
 4. presence checks in headless Chrome at 2^20 credentials, 10 per configuration: direct and through the Oblivious HTTP relay, on an unshaped link and on the constrained one (10 Mbit/s, 100 ms) → `e2e/results/laptop-chrome/`;
-5. the plot data, `figures.pdf` and `compare.pdf` (the last two need `latexmk`; skipped without it).
+5. the plot data and `compare.pdf` (needs `pdflatex`; skipped without it). On its own, this step fills the proof table and the end-to-end figures; the latency and network figures also need step 2.
 
 Besides the tools of step 0 it needs Chrome and Python 3.9 or later. Without them installed, `make docker-laptop` runs the same step in the [container](#container).
 
@@ -74,13 +74,15 @@ The paper's PIR numbers were measured on an AWS c8i.96xlarge (384 vCPU, 768 GB o
    make server HEIGHTS="20 22"          # a machine with 32 GB
    make server SKIP=database,zcash      # only the PIR protocol, the shortest part
    ```
-   It runs the PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times, and then regenerates the tables and plot data from this run.
-4. **Look at the results.** The run leaves the Criterion output in `target/criterion/` and `zcash-pir/target/criterion/`, and the plot data made from it in `scripts/plots/data/`. Fetch the plot data into your own checkout and build the comparison there:
+   It runs the PIR protocol benchmark (`cargo bench --bench full_protocol`), the database maintenance benchmark (`--bench database`) and the Zcash comparison (`zcash-pir/`), each operation timed 20 times, and then makes the tables (`scripts/latency.tex`, `network.tex`, `mutations.tex`, `zcash-pir/scripts/zcash_pir_insertion.tex`) and the plot data from this run.
+4. **Look at the results.** The latency and network figures combine this run with the proofs of step 1, so fetch the server's tables and database benchmark into the checkout where you ran step 1 and build the comparison there:
    ```bash
-   rsync -a <server>:zk-passkeys/scripts/plots/data/ scripts/plots/data/
-   python3 scripts/plots/compare.py      # not make compare, which regenerates the data from the stored runs
+   rsync -a '<server>:zk-passkeys/scripts/*.tex' scripts/
+   rsync -a '<server>:zk-passkeys/zcash-pir/scripts/*.tex' zcash-pir/scripts/
+   mkdir -p target/criterion && rsync -a '<server>:zk-passkeys/target/criterion/database*' target/criterion/
+   make compare
    ```
-   (With `scripts/setup-ubuntu.sh --tex` the server builds `scripts/plots/build/compare.pdf` itself.) Stop the server afterwards.
+   (With `scripts/setup-ubuntu.sh --tex` the server builds a `scripts/plots/build/compare.pdf` of its own, with the Zcash and database figures.) Stop the server afterwards.
 
 ### 3. Phone
 
@@ -130,34 +132,35 @@ The [container](#container) has this installed. To run the Noir proofs in a brow
 
 ```bash
 make compare    # scripts/plots/build/compare.pdf
-make figures    # scripts/plots/build/figures.pdf: every figure and table on its own
 ```
 
-`compare.pdf` shows every figure twice: on the left from `scripts/plots/data-paper/`, the data the paper's figures were made from, and on the right from `scripts/plots/data/`, regenerated from the results in your checkout. Each row says whether the data differs. Both need `latexmk` with pgfplots and siunitx; `make data` alone regenerates the plot data.
+`compare.pdf` shows every figure twice: on the left from `scripts/plots/data-paper/`, the data the paper's figures were made from, and on the right from `scripts/plots/data/`, made only from your own runs. Each row says whether the data differs, or that a figure is "not run" because you have not run the steps it needs (the table below). It needs `pdflatex` with pgfplots and siunitx; `make data` alone regenerates the plot data.
 
-The steps overwrite result files that are checked in, so `git diff` also shows how your numbers differ from ours.
+Your runs are written next to ours, never over them: ours are in `results/paper/`, yours in the places below (ignored by git).
 
 | In the paper | Step that measures it | Results | Figure or table source |
 |---|---|---|---|
-| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28 | 3 (phone); a height without a phone series is composed from steps 1 and 2 and the link model | `e2e/results/<device>/h*-constrained-relay.json` | `figure-system-latency-link.tex` |
+| Latency of a presence check on the 10 Mbit/s, 100 ms link, 2^20 to 2^28 | 1 and 2, and 3 (phone): a height without a phone series is composed from steps 1 and 2 and the link model | `e2e/results/<device>/h*-constrained-relay.json`, and as below | `figure-system-latency-link.tex` |
 | Direct against Oblivious HTTP on the constrained link | 3 (phone), else 1 (laptop) | `e2e/results/<device>/h*-constrained-*.json` | `figure-e2e-constrained.tex` |
 | Timeline with the user's interaction | 3 (phone), else composed | same | `figure-e2e-interaction.tex` |
 | End-to-end numbers in the text | 1 (laptop) | `e2e/results/laptop-chrome/` | `data/e2e-numbers.tex` |
-| Latency, computation only | 2 (server); proving times from 1 (laptop), else the paper's Apple M5 Pro recording | `results/server/`, `results/*prove_results*` | `figure-system-latency.tex` |
-| Network costs | 2 (server), 1 (proof size) | `results/server/tables/network.tex` | `figure-system-network.tex` |
-| Database maintenance | 2 (server) | Criterion output of `database` | `data/database-maintenance.csv` |
-| Zcash insertion | 2 (server) | Criterion output of `zcash-pir` | `figure-zcash-insertion.tex` |
+| Latency, computation only | 2 (server) and 1 (laptop: proving and verification) | `scripts/latency.tex`, `results/*prove_results*`, `results/native_vega_results.json` | `figure-system-latency.tex` |
+| Network costs | 2 (server), 1 (proof size) | `scripts/network.tex`, `results/native_vega_results.json` | `figure-system-network.tex` |
+| Database maintenance | 2 (server) | `target/criterion/database*` | `data/database-maintenance.csv` |
+| Zcash insertion | 2 (server) | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
 | Proof overhead (Vega) | 1 (laptop: native, and in Chrome), 3 (phone) | `results/native_vega_results.json`, `results/*prove_results*` | `table-zk.tex` |
-| Proof overhead (Noir, appendix) | optional | `results/server/tables/latency.tex` | `table-zk-noir.tex` |
+| Proof overhead (Noir, appendix) | optional | `scripts/latency.tex`, `results/*prove_results*` | `table-zk-noir.tex` |
 
 The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plots/README.md) describes how each data file is derived.
 
-### What the stored results cover
+### What our recorded results cover
 
-- **Server runs** ([results/server](./results/server/README.md)): the PIR protocol and database maintenance on a c8i.96xlarge, insertion and the Zcash comparison on an m8i.24xlarge. They were recorded before the PIR code was unified into `src` (an earlier implementation with a different Merkle hash), so a fresh run of step 2 differs somewhat; rescaling in particular is faster now. Rescaling at heights 26 and 28 has no stored run.
-- **Proving times on the client devices** (`results/m5_*`, `results/ios17_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. Steps 1 and 3 measure the pinned circuit on your devices and add them to the proof table as rows of their own.
-- **Native Vega proofs** (`results/native_vega_results.json`): recorded with an earlier version of the Vega circuit. The pinned version, which the end-to-end system uses and which accepts a longer `clientDataJSON`, has a signature proof of 84.4 KB instead of 79.9 KB.
-- **End-to-end runs** (`e2e/results/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials.
+They are in [results/paper](./results/paper/); `make data` never reads them, and `scripts/plots/data-paper/` holds the plot data the paper's figures were made from.
+
+- **Server runs** ([results/paper/server](./results/paper/server/README.md)): the PIR protocol and database maintenance on a c8i.96xlarge, insertion and the Zcash comparison on an m8i.24xlarge. They were recorded before the PIR code was unified into `src` (an earlier implementation with a different Merkle hash), so a fresh run of step 2 differs somewhat; rescaling in particular is faster now. Rescaling at heights 26 and 28 has no stored run.
+- **Proving times on the client devices** (`results/paper/m5_*`, `results/paper/ios17_*`: Apple M5 Pro in Chrome, iPhone 17 Pro in Safari): recorded in the devices' browsers with an earlier version of the Vega circuit (below), whose signature proof was faster: about 350 ms on the M5 Pro, against about 540 ms for the pinned circuit on the same machine. Steps 1 and 3 measure the pinned circuit on your devices.
+- **Native Vega proofs** (`results/paper/native_vega_results.json`): recorded with an earlier version of the Vega circuit. The pinned version, which the end-to-end system uses and which accepts a longer `clientDataJSON`, has a signature proof of 84.4 KB instead of 79.9 KB.
+- **End-to-end runs** (`results/paper/e2e/laptop-chrome/`): Apple M5 Pro, Chrome, 2^20 credentials.
 
 ## Contents
 
@@ -169,7 +172,7 @@ The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plo
 | [circuits](./circuits/), [accumulator-circuit](./accumulator-circuit/), [benchmarks](./benchmarks/) | The Noir circuits of the appendix and their benchmark |
 | [zcash-pir](./zcash-pir/) | Model of Zcash's nullifier PIR, for the comparison |
 | [scripts](./scripts/) | [run_all.sh](./scripts/run_all.sh) (what the `make` targets call; `--help` lists its parts and options), the scripts that turn results into tables and plot data, and the figure sources in [scripts/plots](./scripts/plots/) |
-| [results](./results/), `e2e/results` | The results we recorded |
+| [results/paper](./results/paper/) | The results we recorded; your runs are written to `results/`, `e2e/results/` and `scripts/` |
 
 ## Tools
 
@@ -181,7 +184,7 @@ The sources are in [scripts/plots](./scripts/plots/); its [README](./scripts/plo
 | Chrome | 158 was used | step 1 |
 | Python | 3.9 or later; matplotlib only for the Zcash figures | tables and plot data |
 | Caddy | 2 | step 3 |
-| TeX | `latexmk`, pgfplots, siunitx | `figures.pdf`, `compare.pdf` |
+| TeX | `pdflatex`, `pdfcrop`, pgfplots, siunitx | `compare.pdf` |
 | Noir | `nargo` 1.0.0-beta.5 | optional Noir step |
 
 Before a step runs, a preflight prints the machine and tool versions, warns about differences from this list (no AVX512, less memory than the chosen heights need) and stops if a tool is missing. The same information is written to `results/machine-info.json`.

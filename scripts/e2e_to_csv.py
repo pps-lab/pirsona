@@ -53,6 +53,7 @@ import argparse
 import csv
 import json
 import re
+import statistics
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -138,6 +139,12 @@ def load(results: Path) -> list[dict]:
     return series
 
 
+def total_sd(runs: list[dict]) -> float:
+    """Sample standard deviation (ms) of tap to verified over the verified runs; 0 for fewer than two."""
+    totals = [r["tapToVerifiedMs"] for r in runs if r.get("ok") and isinstance(r.get("tapToVerifiedMs"), (int, float))]
+    return statistics.stdev(totals) if len(totals) > 1 else 0.0
+
+
 def segments(s: dict, m: dict) -> dict[str, float] | None:
     """The stacked segments of one series, in ms (see the module docstring)."""
     d = s["data"]
@@ -218,11 +225,12 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         )
         seg = segments(s, m)
         if seg:
-            seg_rows.append(key + [s["form"]] + [round(seg[c] / 1000, 4) for c in SEG_COLS] + [round(ms["tapToVerified"] / 1000, 4)])
+            sd = total_sd(d["runs"])
+            seg_rows.append(key + [s["form"]] + [round(seg[c] / 1000, 4) for c in SEG_COLS] + [round(ms["tapToVerified"] / 1000, 4), round(sd / 1000, 4)])
             if s["device"] == figure_device and s["profile"] == figure_profile:
                 # The PIR client's download (inside parameter generation) is data transfer as well.
                 transfer = sum(seg[c] for c in ("net_pir_client", "upload", "net_kpir_query", "net_kpir_response", "net_treepir_query", "net_treepir_response", "net_proof"))
-                figure.append((s["height"], s["transport"], [round(ms["tapToVerified"] / 1000, 3), round(transfer / 1000, 3),
+                figure.append((s["height"], s["transport"], [round(ms["tapToVerified"] / 1000, 3), round(sd / 1000, 3), round(transfer / 1000, 3),
                                                             round((ms["tapToVerified"] - transfer) / 1000, 3), round(m.get("after", 0) / 1000, 3)]))
         for path, r in req.items():
             requests.append(key + [path, r["perRun"], r["ms"], r.get("serverMs", ""), r["bytesUp"], r["bytesDown"]])
@@ -245,7 +253,7 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         + ["setup_ms", "setup_load_ms", "prepare_ms", "interaction_ms", "after_interaction_ms"],
         latency,
     )
-    write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total"], seg_rows)
+    write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total", "total_sd"], seg_rows)
     write(out / "e2e-requests.csv", key_cols + ["request", "per_run", "ms", "server_ms", "bytes_up", "bytes_down"], requests)
     if figure:
         both = sorted({h for h, _, _ in figure if sum(1 for g, _, _ in figure if g == h) == 2})
@@ -253,7 +261,7 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         rows = [[t, "Direct" if t == "direct" else "Oblivious HTTP", h] + v for h, t, v in figure if h == height]
         if rows:
             print(f"e2e-constrained.csv: {figure_device}, height {height}, {figure_profile}")
-            write(out / "e2e-constrained.csv", ["transport", "label", "height", "total", "transfer", "compute", "after_interaction"],
+            write(out / "e2e-constrained.csv", ["transport", "label", "height", "total", "total_sd", "transfer", "compute", "after_interaction"],
                   sorted(rows, key=lambda r: r[0]))
     numbers = out / "e2e-numbers.tex"
     numbers.write_text(

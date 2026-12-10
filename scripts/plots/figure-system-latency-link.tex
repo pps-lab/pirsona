@@ -2,10 +2,12 @@
 % broken down by protocol phase, with the phone's proving times.
 % Data: plots/data/system-latency-link.csv, regenerate with plots/gen_plot_data.py
 % (link: --link-mbit, --link-rtt-ms; phone: --link-device). A height with a measured end-to-end
-% series (column measured = 1, e2e/results via --e2e-device) is drawn from it and its total
-% carries a *; the others are composed from the component benchmarks.
+% series (column measured = 1, e2e/results via --e2e-device) is drawn from it, its total carries
+% a * and an error bar of one standard deviation over its runs (column total_sd); the others are
+% composed from the component benchmarks.
 \pgfplotstableread[col sep=comma, columns/label/.style={string type}]%
   {plots/data/system-latency-link.csv}\systemlatencylink
+\evalensurecol{total_sd}{\systemlatencylink}
 
 \begin{figure}[t]
   \centering
@@ -35,7 +37,12 @@
         \evalcell{\pgfplotstablerow}{net_treepir_response}{\systemlatencylink}{evalnettreer}%
         \evalcell{\pgfplotstablerow}{net_proof}{\systemlatencylink}{evalnetproof}%
         \evalcell{\pgfplotstablerow}{measured}{\systemlatencylink}{evalmeasured}%
+        \evalcell{\pgfplotstablerow}{total_sd}{\systemlatencylink}{evalsd}%
         \ifdim\evalmeasured pt>0.5pt \def\evalmark{$^{*}$}\gdef\evalanymeasured{1}\else\def\evalmark{}\fi
+        % A measured total's label also gives its standard deviation.
+        \ifdim\evalsd pt>0pt
+          \edef\evalsdtext{$\noexpand\pm$\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\evalsd}}%
+        \else\def\evalsdtext{}\fi
         \pgfmathsetmacro{\xl}{\pgfplotstablerow-\evalbarhalfwidth}%
         \pgfmathsetmacro{\xm}{\pgfplotstablerow}%
         \pgfmathsetmacro{\xr}{\pgfplotstablerow+\evalbarhalfwidth}%
@@ -66,9 +73,10 @@
           \noexpand\draw[evalbar, fill=plotacc] (axis cs:\xl,\ypar) rectangle (axis cs:\xr,\yacc);
           \noexpand\draw[evalbar, evalnet] (axis cs:\xl,\yacc) rectangle (axis cs:\xr,\ynetproof);
           \noexpand\draw[evalbar, fill=plotver] (axis cs:\xl,\ynetproof) rectangle (axis cs:\xr,\yprotocol);
+          \noexpand\evalerrorbar{\xm}{\yprotocol}{\evalsd}
           \noexpand\node[evaltotal, fill=white, inner sep=0.5pt] at
-            (axis cs:\xm,\yprotocol)
-            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}\evalmark};
+            (axis cs:\xm,\yprotocol+\evalsd)
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\yprotocol}\evalsdtext\evalmark};
         }%
         \evalbody
       }%

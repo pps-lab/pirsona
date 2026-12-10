@@ -6,11 +6,12 @@
 % there, the axis is as long as the larger total needs). "transfer" is the download of the PIR client on a first visit (tap until its
 % wasm has arrived) and the parameter upload as measured plus, for the PIR requests and the
 % proof, their bytes over the link and half a round trip each way; "compute" is the rest of tap
-% to verified.
+% to verified. Each total carries an error bar of one standard deviation over the runs (total_sd).
 \pgfplotstableread[col sep=comma,
   columns/transport/.style={string type},
   columns/label/.style={string type}]%
   {plots/data/e2e-constrained.csv}\eeconstrained
+\evalensurecol{total_sd}{\eeconstrained}
 \pgfplotstablegetelem{0}{height}\of\eeconstrained\let\eeconstrainedheight\pgfplotsretval
 % The axis: the larger total, rounded up to the next even second, plus room for its label.
 \pgfplotstablegetelem{0}{total}\of\eeconstrained\let\eeconstrainedmax\pgfplotsretval
@@ -31,7 +32,7 @@
       yticklabels from table={\eeconstrained}{label},
       ymajorgrids=false, yminorgrids=false, minor y tick num=0,
       xmin=0, xmax=\eeconstrainedxmax,
-      xtick distance=2,
+      xtick={0,2,...,\eeconstrainedxmax},  % evalplot's xtick=data would put ticks at the data
       xmajorgrids, xminorgrids, minor x tick num=1,
       enlarge x limits=false, enlarge y limits=false,
       xlabel={Latency (\si{\second})},
@@ -45,10 +46,15 @@
       \addlegendentry{Data transfer}
 
       \pgfplotstableforeachcolumnelement{total}\of\eeconstrained\as\eetotal{%
+        \pgfplotstablegetelem{\pgfplotstablerow}{total_sd}\of\eeconstrained\let\eesd\pgfplotsretval
+        \ifdim\eesd pt>0pt
+          \edef\eesdtext{$\noexpand\pm$\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eesd}}%
+        \else\def\eesdtext{}\fi
         \edef\eelabel{%
+          \noexpand\evalhorrorbar{\eetotal}{\pgfplotstablerow}{\eesd}
           \noexpand\node[font=\noexpand\scriptsize, anchor=west, inner sep=2pt]
-            at (axis cs:\eetotal,\pgfplotstablerow)
-            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eetotal}};
+            at (axis cs:\eetotal+\eesd,\pgfplotstablerow)
+            {\noexpand\pgfmathprintnumber[precision=1, fixed, fixed zerofill]{\eetotal}\eesdtext};
         }%
         \eelabel
       }%
