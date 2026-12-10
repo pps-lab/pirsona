@@ -8,7 +8,9 @@
 //                         [--device laptop-chrome] [--external] [--public-host HOST]
 //                         [--authenticator mock|platform|cross-platform]
 //                         [--out results/<device>/h<height>-<profile>-<transport>.json]
-//                         [--url http://host:port]   a deployment that is already running
+//                         [--url https://host]   a deployment that is already running, e.g. on the
+//                                                server of make server REMOTE=...; its link is shaped
+//                                                there, --profile only names the results
 //                         [--relay-url URL]          an external relay (see run-local.js)
 //                         [--port 3400] [--pir-port 8480] [--relay-port 3401]   of the local deployment
 //                         [--pause-ms 500]           between runs
@@ -144,7 +146,7 @@ async function main() {
       // security key, registered on the page first, confirmed by hand in every run (--external).
       authenticator: option(argv, 'authenticator', 'mock'),
     });
-    if (given && link) console.error('Note: --url is given, so the link is not shaped here; shape it where that deployment runs.');
+    if (given && link) console.error(`Note: --url is given, so the link is not shaped here: the deployment at ${given} must shape it (run-local.js --profile ${profileName}).`);
     console.error(`${runs} runs, ${transport}, height ${height}, link: ${describe(link)}`);
 
     let result;
@@ -182,6 +184,8 @@ async function main() {
 
     const output = {
       device, height, profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
+      // Where the system ran: this machine, or the deployment given with --url (make server REMOTE=...).
+      deployment: given ? { url: given, linkShapedThere: Boolean(link) } : { url: 'local' },
       // The host this ran on; for --external the page's own device is in config (userAgent, cores).
       environment: environment(browserName),
       summary: summarize(result),

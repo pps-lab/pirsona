@@ -3,7 +3,9 @@
 A complete presence check as a visitor's browser runs it: the widget signs a fresh challenge,
 retrieves its public key and Merkle witness in two PIR rounds, proves in the browser, and the
 server verifies the proof. This folder holds everything a presence check needs, and a runner that
-repeats the end-to-end, constrained-link and Oblivious HTTP measurements on one machine.
+repeats the end-to-end, constrained-link and Oblivious HTTP measurements: on one machine, or with
+the system on a server and the browser on your laptop (`make server REMOTE=...`, as the artifact's
+step 2 does) or your phone (`make phone REMOTE=...`, step 3).
 
 | | |
 |---|---|
@@ -14,7 +16,7 @@ repeats the end-to-end, constrained-link and Oblivious HTTP measurements on one 
 | `widget/` | The browser client (TypeScript): the widget and the benchmark page. `widget/src/metrics.ts` records the time of every stage in the page; the benchmark reads its results from there. |
 | `public/` | `bench-e2e.html` (the benchmark page), `widget.html` (the iframe it loads) and the two workers (prover, PIR client). |
 | `ohttp.js`, `scripts/dev-ohttp-relay.js` | The Oblivious HTTP gateway (RFC 9458) and a local stand-in for the relay. |
-| `scripts/run-local.js`, `scripts/bench.js`, `scripts/suite.js` | Start everything locally; run the benchmark in headless Chrome; run every series on a phone. |
+| `scripts/run-local.js`, `scripts/bench.js`, `scripts/suite.js` | Start the system (on this machine, or on a server with `--public-host`); run the benchmark in headless Chrome, against that or a deployment elsewhere (`--url`); run every series on a phone. |
 | `scripts/link-shaper.js` | The constrained link: a rate-limiting, delaying proxy in front of the services. |
 | `vega` | Link to the `../vega` submodule (prover and verifier). |
 
@@ -208,9 +210,15 @@ the whole proof after both PIR rounds; a series in the new layout supersedes the
 
 ### All four configurations, the figure and the numbers for the text
 
-From the repository root, `scripts/run_all.sh --only e2e,tables,figures` builds, runs the
-unshaped and `constrained` profiles both direct and through the relay, and post-processes the
-results with `scripts/e2e_to_csv.py`. That writes, in `scripts/plots/data/`:
+From the repository root, `make server REMOTE=ubuntu@<address> SKIP=pir,database,zcash` runs the
+unshaped and `constrained` profiles both direct and through the relay at 2^20, with the system on
+that server and headless Chrome on this machine: for each series the server starts
+`scripts/run-local.js --profile <profile> --public-host <address>.sslip.io` behind Caddy, and
+`scripts/bench.js --url https://<address>.sslip.io` drives Chrome here
+([scripts/remote_server.sh](../scripts/remote_server.sh)). The link is shaped on the server, so the
+real network between the two comes on top. `scripts/run_all.sh --only e2e,tables,figures` runs the
+same series with everything on this machine instead. Either way, `scripts/e2e_to_csv.py` then
+writes, in `scripts/plots/data/`:
 
 | File | Content |
 |---|---|
