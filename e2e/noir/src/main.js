@@ -119,6 +119,33 @@ async function withBackend(label, create, body) {
   }
 }
 
+/**
+ * A series of heights (runHeights) instead keeps a single barretenberg instance for the whole
+ * series. Destroying an instance does not give its WebAssembly.Memory back: iOS Safari frees it
+ * only on garbage collection, which does not happen between instances, nor across a reload of
+ * the page. One instance per proof ran the iPhone out of memory at the sixth, the accumulator
+ * proof of the second height. With one instance there is one heap, reused by every proof.
+ */
+let sharedApi = null;
+
+/** Barretenberg for the inputs: the series' instance, or a fresh one torn down after. */
+function withApi(label, threads, body) {
+  if (!sharedApi) return withBackend(label, () => Barretenberg.new({ threads }), body);
+  phase = label;
+  return body(sharedApi);
+}
+
+/** An UltraHonk prover for a circuit: on the series' instance, or on a fresh one torn down after. */
+async function withProver(label, bytecode, threads, body) {
+  if (!sharedApi) return withBackend(label, () => new UltraHonkBackend(bytecode, { threads }), body);
+  phase = label;
+  const backend = new UltraHonkBackend(bytecode, { threads });
+  // What UltraHonkBackend.instantiate() does, on the existing instance instead of a new one.
+  await sharedApi.acirInitSRS(backend.acirUncompressedBytecode, false, true);
+  backend.api = sharedApi;
+  return body(backend);
+}
+
 async function run(mode) {
   results.textContent = '';
   const threads = Number(threadsInput.value);
@@ -194,7 +221,7 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
 
   // Phase 1: the Poseidon2 commitment and Merkle root need a barretenberg
   // instance, but only briefly. Release it before any proving starts.
-  const generated = await withBackend('inputs', () => Barretenberg.new({ threads }), async api => {
+  const generated = await withApi('inputs', threads, async api => {
     const { value } = await time('Inputs + Poseidon2 commitment', () =>
       buildCircuitInputs(api, assertion, height));
     return value;
@@ -215,9 +242,8 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
 
   // Phase 3: the signature proof. This is the memory high-water mark of the
   // whole run: ~431 MiB of WASM heap at a 2^17 circuit size.
-  const signature = await withBackend(
-    'signature proof',
-    () => new UltraHonkBackend(signatureCircuit.bytecode, { threads }),
+  const signature = await withProver(
+    'signature proof', signatureCircuit.bytecode, threads,
     async backend => {
       const { ms, value } = await time('Signature proof (cold)', () => backend.generateProof(signatureWitness));
       timings.signatureProofColdMs = ms;
@@ -227,9 +253,8 @@ async function proveNoir({ mode, threads, iterations, verifyLocally, height }) {
   );
 
   // Phase 4: the accumulator proof, on its own, after the big one is gone.
-  const accumulator = await withBackend(
-    'accumulator proof',
-    () => new UltraHonkBackend(accumulatorCircuit.bytecode, { threads }),
+  const accumulator = await withProver(
+    'accumulator proof', accumulatorCircuit.bytecode, threads,
     async backend => {
       const { value } = await time('Accumulator proof (cold)', () => backend.generateProof(accumulatorWitness));
       timings.accumulatorProofMs = await measure(iterations, () => backend.generateProof(accumulatorWitness));
@@ -383,6 +408,8 @@ async function runHeights() {
   let error = null;
   try {
     if (threads > 1 && !crossOriginIsolated) throw new Error('not cross-origin isolated, so barretenberg cannot use threads');
+    phase = 'barretenberg';
+    sharedApi = await Barretenberg.new({ threads });
     for (const height of heights) {
       if (done.some(r => r.merklePathLength === height)) continue;   // measured before a reload
       heightInput.value = String(height);
@@ -401,22 +428,14 @@ async function runHeights() {
       }
       saveProgress(done, pageLoads);
       results.textContent = JSON.stringify(done, null, 2);
-      // Every barretenberg instance reserves its own shared WASM heap (up to 1 GiB), and Safari
-      // frees a destroyed one only when it collects garbage, which it does not do between
-      // instances: on an iPhone the sixth instance, the accumulator proof of the second height,
-      // runs out of memory. A fresh page per height releases them all; the progress saved above
-      // takes the series up again after the reload.
-      if (resumable && heights.some(h => !done.some(r => r.merklePathLength === h))) {
-        write('Reloading for the next height, so its proofs start with fresh memory…');
-        await new Promise(resolve => setTimeout(resolve, 500));
-        location.reload();
-        return;
-      }
     }
     write(`Series done: ${heights.length} height(s), ${iterations} proofs each.`);
   } catch (e) {
     error = `${phase}: ${e?.message ?? e}`;
     write(`ERROR: ${error}`);
+  } finally {
+    if (sharedApi) await sharedApi.destroy().catch(() => {});
+    sharedApi = null;
   }
   console.log('[bench-noir] ' + JSON.stringify({ results: done, error }));
   if (params.get('report') === '1') await reportSeries({ results: done, error, pageLoads });
