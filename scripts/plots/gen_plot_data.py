@@ -867,8 +867,8 @@ def build_zk_table(
 ) -> None:
     """Zero-knowledge costs per tree height, one block per client device.
 
-    ``suffix`` names a second pair of output files (``zk-results<suffix>.csv`` and
-    ``zk-table<suffix>.tex``), used for the Noir table next to the Vega one.
+    ``suffix`` names a second table body (``zk-table<suffix>.tex``), used for the Noir table next
+    to the Vega one; only the table without a suffix also writes its values (``zk-results.csv``).
 
     Only measured values are emitted.  A height with no run on a given device
     leaves that cell blank rather than borrowing a neighbour's numbers, so the
@@ -925,7 +925,8 @@ def build_zk_table(
         fieldnames += [f"{name}_{field}" for _, field in VEGA_CLIENT_ROWS]
     if vega:
         fieldnames += ["vega_native_verify_ms", "vega_native_proof_kb"]
-    write_csv(out_dir / f"zk-results{suffix}.csv", fieldnames, records)
+    if not suffix:
+        write_csv(out_dir / "zk-results.csv", fieldnames, records)
 
     lines = []
     for name in ordered:

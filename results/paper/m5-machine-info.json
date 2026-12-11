@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-10T22:06:31+00:00",
+  "commit": "235ccc6",
+  "vega": "4644e72",
+  "os": "Darwin 25.6.0",
+  "arch": "arm64",
+  "cpu": {
+    "model": "Apple M5 Pro",
+    "cores": 15,
+    "avx512": false,
+    "flags": []
+  },
+  "memoryGB": 48,
+  "tools": {
+    "rustc": "1.99.1",
+    "cargo": "1.99.1",
+    "node": "24.15.0",
+    "wasm-pack": "0.15.0",
+    "nargo": "1.0.0-beta.21",
+    "python": "3.9.6",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "latexmk": "4.88"
+  }
+}
