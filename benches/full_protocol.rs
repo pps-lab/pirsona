@@ -8,6 +8,13 @@
 //! keyword round carries the client's public parameters and includes deserializing them; the
 //! TreePIR round reuses them.
 
+// The allocator of the PIR service (e2e/pir/server/src/main.rs). An evaluation allocates large
+// temporary buffers on every core; glibc's malloc returns them to the system and faults fresh
+// pages in on the next query, which made the evaluation at 2^28 slower than the service, and by
+// a varying amount.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
 use p256::ecdsa::SigningKey;
 use pirsona::client::Client;
