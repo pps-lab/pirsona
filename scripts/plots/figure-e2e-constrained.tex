@@ -18,10 +18,13 @@
   {plots/data/e2e-constrained.csv}\eeconstrained
 \evalensurecol{total_sd}{\eeconstrained}
 \pgfplotstablegetelem{0}{height}\of\eeconstrained\let\eeconstrainedheight\pgfplotsretval
-% The axis: the larger total, rounded up to the next even second, plus room for its label.
+% The axis: the larger total plus its standard deviation, plus about 3 s for the label ("13.7\pm0.3"
+% at \scriptsize is about that wide at this width), rounded up to the next even second.
 \pgfplotstablegetelem{0}{total}\of\eeconstrained\let\eeconstrainedmax\pgfplotsretval
-\pgfplotstablegetelem{1}{total}\of\eeconstrained
-\pgfmathsetmacro\eeconstrainedxmax{2*ceil(max(\eeconstrainedmax,\pgfplotsretval)/2 + 0.25)}
+\pgfplotstablegetelem{0}{total_sd}\of\eeconstrained\let\eeconstrainedsdzero\pgfplotsretval
+\pgfplotstablegetelem{1}{total}\of\eeconstrained\let\eeconstrainedtotalone\pgfplotsretval
+\pgfplotstablegetelem{1}{total_sd}\of\eeconstrained
+\pgfmathsetmacro\eeconstrainedxmax{int(2*ceil(max(\eeconstrainedmax+\eeconstrainedsdzero,\eeconstrainedtotalone+\pgfplotsretval)/2 + 1.5))}
 \fi
 
 \begin{figure}[t]
@@ -44,6 +47,7 @@
       xtick={0,2,...,\eeconstrainedxmax},  % evalplot's xtick=data would put ticks at the data
       xmajorgrids, xminorgrids, minor x tick num=1,
       enlarge x limits=false, enlarge y limits=false,
+      clip=false,  % the total labels sit right of the bars
       xlabel={Latency (\si{\second})},
       xlabel style={yshift=0pt},
       legend columns=2,
