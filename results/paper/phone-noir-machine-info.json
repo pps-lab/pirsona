@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-11T09:09:37+00:00",
+  "commit": "c9ffb6ff",
+  "vega": "4644e72",
+  "os": "Linux 7.0.0-1021-aws",
+  "arch": "x86_64",
+  "cpu": {
+    "model": "Intel(R) Xeon(R) 6975P-C",
+    "cores": 384,
+    "avx512": true,
+    "flags": [
+      "avx2",
+      "avx512_bf16",
+      "avx512_bitalg",
+      "avx512_fp16",
+      "avx512_vbmi2",
+      "avx512_vnni",
+      "avx512_vpopcntdq",
+      "avx512bw",
+      "avx512cd",
+      "avx512dq",
+      "avx512f",
+      "avx512ifma",
+      "avx512vbmi",
+      "avx512vl"
+    ]
+  },
+  "memoryGB": 744,
+  "tools": {
+    "rustc": "1.99.1",
+    "cargo": "1.99.1",
+    "node": "24.15.0",
+    "wasm-pack": "0.15.0",
+    "nargo": null,
+    "python": "3.12.3",
+    "chrome": null,
+    "latexmk": null
+  }
+}

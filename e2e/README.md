@@ -224,8 +224,6 @@ writes, in `scripts/plots/data/`:
 | File | Content |
 |---|---|
 | `e2e-latency.csv` | One row per device, height, profile and transport: the median of every stage, the server's time and bytes per request |
-| `e2e-segments.csv` | The same rows as the segments the latency figures stack: parameter generation and upload, each PIR round as query transfer / server / response transfer, the two proof halves, proof transfer and verification (seconds) |
-| `e2e-requests.csv` | One row per series and request: median time, server time and bytes |
 | `e2e-constrained.csv` | The constrained link (10 Mbit/s, 100 ms) for one device and height, direct and relayed, as computation and data transfer (seconds): the data of `scripts/plots/figure-e2e-constrained.tex` |
 | `e2e-numbers.tex` | One LaTeX macro per reported number (`\eeUnshapedRelayTotal`, …), for the text; the unshaped runs are reported this way and have no figure |
 | `eval-numbers.tex` | The numbers the paper's text uses (`scripts/numbers_to_tex.py`, from the files above and the other plot data): the latency on the link from the phone's series, what the relay adds in bytes and time (`\evalOhttp…`), the cost per request; see `scripts/plots/README.md` |

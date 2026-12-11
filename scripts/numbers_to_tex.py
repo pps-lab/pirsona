@@ -256,7 +256,7 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
     src = "e2e-latency.csv"
     e2e = table(folder, src)
     n.section("Oblivious HTTP relay against a direct connection, measured end to end (fig:e2e:constrained)")
-    for profile, tag, link_text in (("constrained", "", "on the 10 Mbit/s, 100 ms link"), ("unshaped", "Unshaped", "without link shaping")):
+    for profile, tag, link_text in (("constrained", "", "on the 10 Mbit/s, 100 ms link"),):
         pair = relay_pair(e2e, profile)
         direct, relay = pair.get("direct"), pair.get("relay")
         where = f"{src}: {profile}" + (f", {relay.get('device', 'laptop')} at 2^{relay.get('height', '20')}" if relay else "")

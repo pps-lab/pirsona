@@ -158,7 +158,7 @@ be added the same way with `proofMs`, and fill `Combined proof`.
 
 The paper reports Vega in the evaluation and the Noir circuits in the appendix. One call of
 `gen_plot_data.py` (with the default `--prover vega`) writes both: `data/zk-table.tex` and
-`data/zk-results.csv` for Vega, `data/zk-table-noir.tex` and `data/zk-results-noir.csv` for
+`data/zk-results.csv` for Vega, `data/zk-table-noir.tex` for
 Noir.
 
 ## The ZK table
@@ -189,7 +189,7 @@ present.
 | `figure-e2e-constrained.tex` | `\label{fig:e2e:constrained}`: presence check on a 10 Mbit/s, 100 ms link, direct and through the Oblivious HTTP relay |
 | `data/e2e-constrained.csv` | Its data, in seconds |
 | `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
-| `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex`, values in `data/zk-results-noir.csv` |
+| `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
 | `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
 | `data/system-latency.csv` | Per-step authentication latency on the phone, seconds |

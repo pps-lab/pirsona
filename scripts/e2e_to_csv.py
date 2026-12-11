@@ -11,15 +11,9 @@ Outputs (in scripts/plots/data/):
   e2e-latency.csv    one row per device, height, profile and transport: the median of every
                      stage (ms), the server's share of each request, bytes per request, and
                      the time left after the user's interaction with the authenticator
-  e2e-segments.csv   the same rows split into the segments the latency figures stack, in
-                     seconds: parameter generation and upload, each PIR round as query
-                     transfer / server / response transfer, the two proof halves, the proof
-                     transfer and verification; net_pir_client is the part of parameter
-                     generation spent downloading the PIR client (see below)
   e2e-constrained.csv  the constrained-link rows of one device and height (the largest
                      measured, --figure-height to pick), direct and relayed, as computation
                      and data transfer: the data of figure-e2e-constrained.tex
-  e2e-requests.csv   one row per series and request: median time, server time and bytes
   e2e-numbers.tex    one LaTeX macro per reported number, for the text
 
 Time on the link. A request's time on the link is its round trip minus the server's own time
@@ -253,7 +247,7 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         # Another phone's series, never the laptop's: without one, no e2e-constrained.csv.
         phones = sorted({s["device"] for s in series if s["device"] != "laptop-chrome"})
         figure_device = phones[0] if phones else figure_device
-    latency, seg_rows, requests, macros, figure = [], [], [], [], []
+    latency, macros, figure = [], [], []
     for s in sorted(series, key=lambda s: (s["device"], s["height"], s["profile"], s["transport"])):
         d = s["data"]
         summ, link = d["summary"], d.get("link") or {}
@@ -277,14 +271,11 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         seg = segments(s, m)
         if seg:
             sd = total_sd(d["runs"])
-            seg_rows.append(key + [s["form"]] + [round(seg[c] / 1000, 4) for c in SEG_COLS] + [round(ms["tapToVerified"] / 1000, 4), round(sd / 1000, 4)])
             if s["device"] == figure_device and s["profile"] == figure_profile:
                 # The PIR client's download (inside parameter generation) is data transfer as well.
                 transfer = sum(seg[c] for c in ("net_pir_client", "upload", "net_kpir_query", "net_kpir_response", "net_treepir_query", "net_treepir_response", "net_proof"))
                 figure.append((s["height"], s["transport"], [round(ms["tapToVerified"] / 1000, 3), round(sd / 1000, 3), round(transfer / 1000, 3),
                                                             round((ms["tapToVerified"] - transfer) / 1000, 3), round(m.get("after", 0) / 1000, 3)]))
-        for path, r in req.items():
-            requests.append(key + [path, r["perRun"], r["ms"], r.get("serverMs", ""), r["bytesUp"], r["bytesDown"]])
         # The laptop at height 20 keeps the earlier names (no device or height).
         words = [s["profile"], s["transport"]] if (s["device"], s["height"]) == ("laptop-chrome", 20) \
             else [s["device"], f"h{s['height']}", s["profile"], s["transport"]]
@@ -304,8 +295,6 @@ def e2e(results: Path, out: Path, interaction_ms: float, figure_profile: str, fi
         + ["setup_ms", "setup_load_ms", "prepare_ms", "interaction_ms", "after_interaction_ms"],
         latency,
     )
-    write(out / "e2e-segments.csv", key_cols + ["form"] + SEG_COLS + ["total", "total_sd"], seg_rows)
-    write(out / "e2e-requests.csv", key_cols + ["request", "per_run", "ms", "server_ms", "bytes_up", "bytes_down"], requests)
     both = sorted({h for h, _, _ in figure if sum(1 for g, _, _ in figure if g == h) == 2})
     height = figure_height if figure_height is not None else (both[-1] if both else None)
     if height not in both:

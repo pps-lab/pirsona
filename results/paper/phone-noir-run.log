@@ -1,0 +1,19 @@
+1 series on iphone17pro-safari: Noir proofs alone, 2^20 to 2^28
+
+On the device, open https://suite.3-67-193-156.sslip.io and press Start.
+
+
+== Series 1 of 1: Noir proofs alone, 2^20 to 2^28 ==
+HTTPS: started Caddy (ports 80 and 443 must be open to the internet).
+Starting the local deployment…
+Noir proofs on iphone17pro-safari: heights 20,22,24,26,28, 10 per height, 4 threads
+Handed to the suite page on the device; waiting for its results…
+2^20: signature 2845 ms, accumulator 376 ms (medians, 4 threads)
+2^22: signature 2997 ms, accumulator 408 ms (medians, 4 threads)
+2^24: signature 3041 ms, accumulator 438 ms (medians, 4 threads)
+2^26: signature 3127 ms, accumulator 464 ms (medians, 4 threads)
+2^28: signature 3158 ms, accumulator 497 ms (medians, 4 threads)
+Wrote ../results/iphone17pro-safari_noir_prove_results.json
+
+Suite done: 1 of 1 series complete.
+Then, in the repository root: make compare   (the figures from your results next to the paper's)
