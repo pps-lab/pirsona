@@ -401,6 +401,17 @@ async function runHeights() {
       }
       saveProgress(done, pageLoads);
       results.textContent = JSON.stringify(done, null, 2);
+      // Every barretenberg instance reserves its own shared WASM heap (up to 1 GiB), and Safari
+      // frees a destroyed one only when it collects garbage, which it does not do between
+      // instances: on an iPhone the sixth instance, the accumulator proof of the second height,
+      // runs out of memory. A fresh page per height releases them all; the progress saved above
+      // takes the series up again after the reload.
+      if (resumable && heights.some(h => !done.some(r => r.merklePathLength === h))) {
+        write('Reloading for the next height, so its proofs start with fresh memory…');
+        await new Promise(resolve => setTimeout(resolve, 500));
+        location.reload();
+        return;
+      }
     }
     write(`Series done: ${heights.length} height(s), ${iterations} proofs each.`);
   } catch (e) {
