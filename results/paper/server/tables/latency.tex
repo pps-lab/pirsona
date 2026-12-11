@@ -4,18 +4,18 @@
         $h$& 20 & 22 & 24 & 26 & 28 \\
         \hline
         \hline
-        Public Parameter Generation (ms) & 260 & 300 & 290 & 300 & 310 \\
-        KPIR Query (ms) & 8.7 & 8.1 & 8.0 & 8.3 & 8.4 \\
-        KPIR Eval (ms)$^\dagger$ & 190 & 290 & 420 & 620 & 1300 \\
-        KPIR Extract (ms) & 0.46 & 0.46 & 0.46 & 1.5 & 1.5 \\
-        TreePIR Query (ms) & 12 & 13 & 14 & 16 & 17 \\
-        TreePIR Eval (ms)$^\dagger$ & 210 & 340 & 590 & 1200 & 3000 \\
-        TreePIR Extract (ms) & 0.74 & 0.81 & 0.89 & 3.4 & 3.6 \\
+        Public Parameter Generation (ms) & 250 & 290 & 290 & 300 & 310 \\
+        KPIR Query (ms) & 7.7 & 8.3 & 7.8 & 8.0 & 7.8 \\
+        KPIR Eval (ms)$^\dagger$ & 250 & 470 & 540 & 650 & 1100 \\
+        KPIR Extract (ms) & 0.45 & 0.45 & 0.45 & 2.3 & 1.9 \\
+        TreePIR Query (ms) & 13 & 14 & 15 & 17 & 17 \\
+        TreePIR Eval (ms)$^\dagger$ & 350 & 510 & 780 & 1100 & 2000 \\
+        TreePIR Extract (ms) & 0.75 & 0.83 & 0.90 & 3.4 & 3.6 \\
         ZK Signature Proof (ms) & 2000 & 1900 & 2000 & 2000 & 1900 \\
         ZK Accumulator Proof (ms) & 260 & 280 & 280 & 300 & 310 \\
         ZK Proof Verification (ms) & 830 & 810 & 820 & 820 & 820 \\
         \hline
-        Total Latency (ms) & 3500 & 3600 & 3800 & 4000 & 5800 \\
+        Total Latency (ms) & 3600 & 3800 & 3900 & 4100 & 4600 \\
     \end{tabular}
     \caption{A breakdown of the end-to-end latency of a single authentication under \oursystem with Merkle Trees, TreePIR, and Spiral. $^\dagger$ Maximum time it took any thread to finish.}
     \label{fig:latency-benchmarks}
