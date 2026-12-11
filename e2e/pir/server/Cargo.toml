@@ -14,7 +14,9 @@ name = "pir-server"
 path = "src/main.rs"
 
 [dependencies]
-pop-pir = { package = "pirsona", path = "../../..", features = ["server"] }
+# parallel-query: each Spiral sub-database query on all cores, as the full_protocol benchmark
+# measures it; without it a query at 2^28 takes several times longer.
+pop-pir = { package = "pirsona", path = "../../..", features = ["server", "parallel-query"] }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "io-util"] }
 tokio-util = { version = "0.7", features = ["io"] }
