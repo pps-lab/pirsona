@@ -555,8 +555,10 @@ LATENCY_TABLE_ROWS = (
 def write_latency_table(out_dir: Path, records: list[dict[str, object]]) -> None:
     """The latency breakdown table's body (table-latency.tex): the rows of system-latency.csv in
     milliseconds, two significant figures, -- where the phone has no series; the total is tap to
-    verified."""
+    verified, to the nearest 100 ms (the precision of the text's end-to-end numbers)."""
     def cells(column: str) -> str:
+        if column == "total":
+            return " & ".join("--" if r[column] in ("", None) else f"{round(float(r[column]) * 10) * 100:.0f}" for r in records)
         return " & ".join("--" if r[column] in ("", None) else sigfig(float(r[column]) * 1000) for r in records)
 
     lines = [rf"{label} & {cells(column)} \\" for label, column in LATENCY_TABLE_ROWS]
