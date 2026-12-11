@@ -7,7 +7,8 @@ left out.
 
 | Folder | Machine | Benchmark | Used for |
 |---|---|---|---|
-| `c8i-96x-2026-12-10b/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, night of 2026-12-10, commit 235ccc6 (`machine-info.json`) | `make server REMOTE=... SKIP=database,zcash`: `full_protocol` at heights 20 to 28 (`server-run.log`, with the laptop's end-to-end series against the server), then `database` with the rescaling heights empty, insertion into a full database with one free leaf and removal at 19 to 28 (`database-run.log`); `criterion/` has the estimates of both | **Latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's); insertion and removal rows of the maintenance table; our bars of the Zcash figure |
+| `c8i-96x-2026-12-11/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, 2026-12-11, commit 4137367 (`machine-info.json`) | `make server REMOTE=... SKIP=database,zcash,e2e`: `full_protocol` at heights 20 to 28 with mimalloc, the allocator of the PIR service (`server-run.log`, `criterion/`) | **Latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's) |
+| `c8i-96x-2026-12-10b/` | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, night of 2026-12-10, commit 235ccc6 (`machine-info.json`) | `make server REMOTE=... SKIP=database,zcash`: `full_protocol` at heights 20 to 28 (`server-run.log`, with the laptop's end-to-end series against the server), then `database` with the rescaling heights empty, insertion into a full database with one free leaf and removal at 19 to 28 (`database-run.log`); `criterion/` has the estimates of both | Insertion and removal rows of the maintenance table; our bars of the Zcash figure |
 | `c8i-96x-2026-12-10/` (superseded by the run above) | AWS c8i.96xlarge, 384 vCPU, 744 GB, Intel Xeon 6975P-C, Linux 7.0 (Ubuntu), rustc 1.99.1, 2026-12-10, commit 8b52d76 (`machine-info.json`) | `make server REMOTE=...`: `full_protocol` at heights 20 to 28 and `database` insertion and removal at 19 to 28. `server-run.log` is the whole run, with Criterion's estimates for `full_protocol` (its Criterion files were not fetched); `criterion/` has the `database` estimates | **Latency figures, latency breakdown table, server time and cost per request** (`tables/latency.tex` is this run's); insertion and removal rows of the maintenance table; the insertion time of the introduction and conclusion |
 | `c8i-96x-full-protocol/` (superseded by the run above) | AWS c8i.96xlarge, 384 vCPU, 743 GiB, Intel Xeon 6975P-C, Ubuntu 24.04, rustc 1.99.1, eu-central-1, 2026-12-09 | `full_protocol` (`scripts/run_all.sh --only pir`), heights 20 to 28, 20 timed runs per operation, `RUSTFLAGS="-C target-cpu=native"`, `--features parallel-query`; 14 minutes including the build | Latency figure; latency breakdown table |
 | `c8i-96x-database/` | AWS c8i.96xlarge | `database`: removal at heights 20 to 28, rescaling at 20, 22 and 24 (and insertion) | Database maintenance table: rescaling row (insertion and removal are superseded by the run of 2026-12-10) |
@@ -25,6 +26,10 @@ Notes on what these runs do and do not cover:
   4.3 ms at 2^28).
 - **Rescaling at heights 26 and 28 has no stored run.** The paper reports 390 s and 1800 s (five
   trials each); those cells of the maintenance table stay empty until a run provides them.
+- **The allocator matters.** The PIR benchmark uses mimalloc since 4137367, as the PIR service
+  does. Against glibc's malloc (`c8i-96x-2026-12-10b/`) it is 30 to 60% slower at 2^20 to 2^24
+  and about 30% faster at 2^28, where glibc also varied from 2.4 to 3.2 s across boots; with
+  mimalloc the benchmark and the service measure the same.
 - **The peak resident memory** of `full_protocol` at height 28 was about 326 GB.
 - **`tables/latency.tex` carries Noir proof times measured on the server** in its three
   zero-knowledge rows. The paper's latency figure replaces them with the client-device Vega
@@ -35,7 +40,7 @@ Notes on what these runs do and do not cover:
 ## Reproducing the tables from these files
 
 `tables/latency.tex` is the table the run of 2026-12-10 wrote on the server (its PIR rows; the
-estimates are in `c8i-96x-2026-12-10b/criterion/` and its `server-run.log`). The earlier table is a function of
+estimates are in `c8i-96x-2026-12-11/criterion/` and its `server-run.log`). The earlier table is a function of
 `c8i-96x-full-protocol/criterion`:
 
 ```bash

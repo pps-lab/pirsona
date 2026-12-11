@@ -57,32 +57,32 @@
 % price (an upper bound: one request at a time), and the traffic leaving the server (the PIR responses)
 \newcommand{\evalServerPricePerHour}{18}  % USD/h | on-demand price of the server (c8i.96xlarge) | numbers_to_tex.py --price-per-hour
 \newcommand{\evalEgressPricePerGB}{0.09}  % USD/GB | price of traffic leaving the server | numbers_to_tex.py --egress-per-gb
-\newcommand{\evalServerSecondsTwenty}{0.40}  % s | server time of one request, 2^20 | server-pir.csv: kpir_eval + treepir_eval
-\newcommand{\evalCostCentsTwenty}{0.20}  % US cents | compute cost of one request, 2^20 | ServerSeconds x ServerPricePerHour / 3600
+\newcommand{\evalServerSecondsTwenty}{0.60}  % s | server time of one request, 2^20 | server-pir.csv: kpir_eval + treepir_eval
+\newcommand{\evalCostCentsTwenty}{0.30}  % US cents | compute cost of one request, 2^20 | ServerSeconds x ServerPricePerHour / 3600
 \newcommand{\evalCostEgressCentsTwenty}{0.002}  % US cents | traffic cost of one request, 2^20 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
-\newcommand{\evalCostTotalCentsTwenty}{0.20}  % US cents | compute and traffic cost of one request, 2^20 | CostCents + CostEgressCents
-\newcommand{\evalRequestsPerDollarTwenty}{490}  % requests | requests served per US dollar, 2^20 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyTwo}{0.63}  % s | server time of one request, 2^22 | server-pir.csv: kpir_eval + treepir_eval
-\newcommand{\evalCostCentsTwentyTwo}{0.32}  % US cents | compute cost of one request, 2^22 | ServerSeconds x ServerPricePerHour / 3600
+\newcommand{\evalCostTotalCentsTwenty}{0.30}  % US cents | compute and traffic cost of one request, 2^20 | CostCents + CostEgressCents
+\newcommand{\evalRequestsPerDollarTwenty}{330}  % requests | requests served per US dollar, 2^20 | 100 / CostTotalCents
+\newcommand{\evalServerSecondsTwentyTwo}{0.98}  % s | server time of one request, 2^22 | server-pir.csv: kpir_eval + treepir_eval
+\newcommand{\evalCostCentsTwentyTwo}{0.49}  % US cents | compute cost of one request, 2^22 | ServerSeconds x ServerPricePerHour / 3600
 \newcommand{\evalCostEgressCentsTwentyTwo}{0.002}  % US cents | traffic cost of one request, 2^22 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
-\newcommand{\evalCostTotalCentsTwentyTwo}{0.32}  % US cents | compute and traffic cost of one request, 2^22 | CostCents + CostEgressCents
-\newcommand{\evalRequestsPerDollarTwentyTwo}{320}  % requests | requests served per US dollar, 2^22 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyFour}{1.0}  % s | server time of one request, 2^24 | server-pir.csv: kpir_eval + treepir_eval
-\newcommand{\evalCostCentsTwentyFour}{0.51}  % US cents | compute cost of one request, 2^24 | ServerSeconds x ServerPricePerHour / 3600
+\newcommand{\evalCostTotalCentsTwentyTwo}{0.49}  % US cents | compute and traffic cost of one request, 2^22 | CostCents + CostEgressCents
+\newcommand{\evalRequestsPerDollarTwentyTwo}{200}  % requests | requests served per US dollar, 2^22 | 100 / CostTotalCents
+\newcommand{\evalServerSecondsTwentyFour}{1.3}  % s | server time of one request, 2^24 | server-pir.csv: kpir_eval + treepir_eval
+\newcommand{\evalCostCentsTwentyFour}{0.66}  % US cents | compute cost of one request, 2^24 | ServerSeconds x ServerPricePerHour / 3600
 \newcommand{\evalCostEgressCentsTwentyFour}{0.002}  % US cents | traffic cost of one request, 2^24 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
-\newcommand{\evalCostTotalCentsTwentyFour}{0.51}  % US cents | compute and traffic cost of one request, 2^24 | CostCents + CostEgressCents
-\newcommand{\evalRequestsPerDollarTwentyFour}{200}  % requests | requests served per US dollar, 2^24 | 100 / CostTotalCents
+\newcommand{\evalCostTotalCentsTwentyFour}{0.66}  % US cents | compute and traffic cost of one request, 2^24 | CostCents + CostEgressCents
+\newcommand{\evalRequestsPerDollarTwentyFour}{150}  % requests | requests served per US dollar, 2^24 | 100 / CostTotalCents
 \newcommand{\evalServerSecondsTwentySix}{1.8}  % s | server time of one request, 2^26 | server-pir.csv: kpir_eval + treepir_eval
-\newcommand{\evalCostCentsTwentySix}{0.91}  % US cents | compute cost of one request, 2^26 | ServerSeconds x ServerPricePerHour / 3600
+\newcommand{\evalCostCentsTwentySix}{0.88}  % US cents | compute cost of one request, 2^26 | ServerSeconds x ServerPricePerHour / 3600
 \newcommand{\evalCostEgressCentsTwentySix}{0.007}  % US cents | traffic cost of one request, 2^26 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
-\newcommand{\evalCostTotalCentsTwentySix}{0.92}  % US cents | compute and traffic cost of one request, 2^26 | CostCents + CostEgressCents
+\newcommand{\evalCostTotalCentsTwentySix}{0.88}  % US cents | compute and traffic cost of one request, 2^26 | CostCents + CostEgressCents
 \newcommand{\evalRequestsPerDollarTwentySix}{110}  % requests | requests served per US dollar, 2^26 | 100 / CostTotalCents
-\newcommand{\evalServerSecondsTwentyEight}{4.3}  % s | server time of one request, 2^28 | server-pir.csv: kpir_eval + treepir_eval
-\newcommand{\evalCostCentsTwentyEight}{2.1}  % US cents | compute cost of one request, 2^28 | ServerSeconds x ServerPricePerHour / 3600
+\newcommand{\evalServerSecondsTwentyEight}{3.1}  % s | server time of one request, 2^28 | server-pir.csv: kpir_eval + treepir_eval
+\newcommand{\evalCostCentsTwentyEight}{1.6}  % US cents | compute cost of one request, 2^28 | ServerSeconds x ServerPricePerHour / 3600
 \newcommand{\evalCostEgressCentsTwentyEight}{0.007}  % US cents | traffic cost of one request, 2^28 | server-pir.csv: (kpir_response + treepir_response) x EgressPricePerGB
-\newcommand{\evalCostTotalCentsTwentyEight}{2.2}  % US cents | compute and traffic cost of one request, 2^28 | CostCents + CostEgressCents
-\newcommand{\evalRequestsPerDollarTwentyEight}{46}  % requests | requests served per US dollar, 2^28 | 100 / CostTotalCents
-\newcommand{\evalCostCentsTensOfMillionsBound}{1.0}  % US cents | a request costs less than this with tens of millions of credentials (2^24, 2^26) | max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent
+\newcommand{\evalCostTotalCentsTwentyEight}{1.6}  % US cents | compute and traffic cost of one request, 2^28 | CostCents + CostEgressCents
+\newcommand{\evalRequestsPerDollarTwentyEight}{64}  % requests | requests served per US dollar, 2^28 | 100 / CostTotalCents
+\newcommand{\evalCostCentsTensOfMillionsBound}{0.9}  % US cents | a request costs less than this with tens of millions of credentials (2^24, 2^26) | max CostTotalCents at 2^24 and 2^26, rounded up to a tenth of a cent
 
 % --- Communication (fig:network-costs)
 \newcommand{\evalNetParamsTwenty}{6.8}  % MB | Spiral client parameters, 2^20 | system-network.csv: pubparams
