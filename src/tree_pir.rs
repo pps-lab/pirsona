@@ -48,7 +48,7 @@ fn build_sub_db(cfg: &PirConfig, tree: &DenseMerkleTree, nodes: &[u32]) -> Spira
 impl TreePirDatabase {
   pub fn from_tree(cfg: &'static PirConfig, tree: DenseMerkleTree) -> Self {
     let coloring = coloring::tree_coloring(cfg.height);
-    let sub_dbs = nodes_by_color(cfg.height, &coloring).iter().map(|nodes| build_sub_db(cfg, &tree, nodes)).collect();
+    let sub_dbs = nodes_by_color(cfg.height, &coloring).par_iter().map(|nodes| build_sub_db(cfg, &tree, nodes)).collect();
     TreePirDatabase { cfg, tree, coloring, sub_dbs }
   }
 

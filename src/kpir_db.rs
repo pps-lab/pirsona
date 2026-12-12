@@ -48,7 +48,7 @@ impl KeywordPirDatabase {
       })
       .collect();
     let sub_dbs = plain
-      .iter()
+      .par_iter()
       .map(|p| {
         SpiralDb::from_items(&cfg.spiral, |item, buf| {
           let src = &p[item * item_bytes..(item + 1) * item_bytes];
