@@ -18,6 +18,7 @@ cd pirsona
 ```
 
 If `vega/` is empty, run `git submodule update --init --recursive`. The steps below also fetch it when it is missing.
+Also run `sh ./vega/scripts/fetch-vega-prover.sh`
 
 ## Reproducing the results
 
