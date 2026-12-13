@@ -242,25 +242,12 @@ if wanted proofs; then
   done_parts+=(proofs)
 fi
 
-# The plot data reads scripts/latency.tex and network.tex; without a server run of this checkout
-# they start as copies of the paper's tables, and scripts/.paper-pir-rows marks PIR rows that are
-# still the paper's, which the plot data then leaves out.
-stored_tables() {
-  if [ ! -f scripts/latency.tex ] || [ ! -f scripts/network.tex ]; then
-    for f in latency.tex network.tex; do
-      run cp "results/paper/server/tables/$f" "scripts/$f"
-    done
-    run touch scripts/.paper-pir-rows
-  fi
-}
 # The appendix's Noir proofs in the browser, as the Vega proofs above: the compiled circuits in
 # e2e/noir/public/circuits/, barretenberg (UltraHonk) in headless Chrome, 8 prover threads.
-# (benchmarks/zk-proof.mjs times them in Node instead and needs nargo; no step runs it.)
 if wanted noir; then
   section "noir: Noir proofs in headless Chrome"
   build_e2e
   [ "$build" = 1 ] && run -C "$ROOT/e2e" npm run build:noir
-  stored_tables
   noir_heights=()
   # shellcheck disable=SC2086
   [ -n "$heights" ] && noir_heights=(--heights "$(echo $heights | tr ' ' ',')")
@@ -311,10 +298,12 @@ if wanted tables; then
 
   # Only this checkout's own runs: whatever the parts wrote, now or in an earlier invocation.
   if [ "$fresh_pir" = 1 ]; then
-    # The PIR rows go into a copy of the stored tables, which also hold the Noir rows.
-    stored_tables
+    # The message sizes (scripts/network.tex), written into a copy of the stored tables. The
+    # times of the plot data are Criterion's own (target/criterion/full_protocol_*).
+    for f in latency.tex network.tex; do
+      [ -f "scripts/$f" ] || run cp "results/paper/server/tables/$f" "scripts/$f"
+    done
     run "$py" scripts/full_protocol_to_latex.py --pir-only --cores "$cores"
-    run rm -f scripts/.paper-pir-rows
   fi
   if [ "$fresh_zcash" = 1 ]; then
     zcash_heights=()

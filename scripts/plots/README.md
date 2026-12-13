@@ -4,13 +4,18 @@ The evaluation bar plots are generated from the AWS benchmark results rather
 than hand-drawn, so they stay in sync with the numbers in the result tables.
 
 ```
-AWS Benchmarks/{latency,network}.tex   (pirsona, produced by
-          |                             scripts/full_protocol_to_latex.py)
+e2e/results/<device>/*.json            (the end-to-end runs, e2e/scripts/suite.js)
+          |
           v  plots/gen_plot_data.py
-plots/data/system-{latency,network}.csv
+plots/data/system-latency-link-*.csv, system-{latency,network}.csv
           |
           v  pgfplots
-plots/figure-system-{latency,network}.tex
+plots/figure-system-latency-link*.tex, table-{latency,network}.tex
+
+target/criterion/full_protocol_*       (the PIR benchmark's estimates)
+          |
+          v  plots/gen_plot_data.py
+plots/data/server-pir.csv              (server time and cost per request, in the text)
 
 zcash-pir/scripts/zcash_pir_insertion.tex   (pirsona, produced by
           |                                  zcash-pir/scripts/zcash_pir_to_latex.py)
@@ -60,18 +65,17 @@ inputs are not all there is not written, and `compare.pdf` shows its figure as n
 paper's runs are kept in `results/paper/` (same layout: `server/tables/`, the device files,
 `e2e/`); point the scripts at them with their options (`--benchmarks`, `--device-results`,
 `--vega-native`, `--e2e-results`, `--zcash-tables`, `--pirsona-insertion`, and
-`database_to_csv.py --criterion-dir` and `--rescaling-dir`) to remake the paper's data. A laptop run without a server run
-starts from a copy of the paper's tables; `scripts/.paper-pir-rows` then marks the PIR rows as
-the paper's, and only the proof tables are made from them.
+`database_to_csv.py --criterion-dir` and `--rescaling-dir`) to remake the paper's data.
 
 `figures.tex` is a small standalone document that loads the same packages as the paper,
 `plotstyle.tex` and every figure and table source in this folder. The sources are the ones the
 paper `\input`s (paths are relative to `scripts/` here and to the paper's root there), so the
 PDF shows what the paper shows; citations and references into the paper's text stay unresolved.
 
-`gen_plot_data.py` parses the generated LaTeX tables (not the raw Criterion
-JSON) so that the figures and the breakdown tables in the paper always report
-identical numbers. It fails loudly if a table still has unmeasured columns.
+The server's time per request (`data/server-pir.csv`) is Criterion's mean of the two PIR
+evaluations of the `full_protocol` benchmark at full precision (`--criterion`, default
+`target/criterion/`); the response sizes next to it are the message sizes in `network.tex`
+(`--benchmarks`).
 
 ## Client-side proving
 
@@ -79,16 +83,10 @@ Proof *generation* is a client cost, so `sig_proof` and `acc_proof` come from
 client-device runs rather than from the server table. Proof *verification* stays
 with the server numbers, because the relying party verifies.
 
-`--device-results` points at a result file or at a directory of them (default:
-the repository's `results/` directory, where `*prove_results*.json|txt` files are picked up
-automatically). Two producers are supported and auto-detected:
-
-| Producer | Height field | Device |
-| --- | --- | --- |
-| `benchmarks/zk-proof.mjs` (node) | `configuration.merklePathLength` | from the `device` field the run script adds |
-| `e2e/scripts/proofs.js` (the `/bench/proofs` page; the paper's recordings came from its predecessor) | `merklePathLength` (top level) | the `device` field, else inferred from `userAgent` |
-
-Every device found is reported in the table.
+`--device-results` points at a result file of `e2e/scripts/proofs.js` (the `/bench/proofs` page)
+or at a directory of them (default: the repository's `results/` directory, where
+`*prove_results*.json` files are picked up automatically). A run's device is its `device` field,
+else inferred from `userAgent`. Every device found is reported in the table.
 
 The latency breakdown table (`data/system-latency.csv`) and the network table
 (`data/system-network.csv`) are the phone's alone, from its series through the relay on the
@@ -137,8 +135,7 @@ on a Mac aren't recognised from the user agent, so the result file carries
 `"device": "m5"` explicitly (`results/paper/m5_vega_prove_results.json`, 8 threads).
 
 Per device, the block shows `Sig. proof` and `Accum. proof` (from
-`signatureProofMs` / `accumulatorProofMs`) and `Combined proof` (from `proofMs`),
-leaving out any row with no data. Verification and proof size are shared rows, taken
+`signatureProofMs` / `accumulatorProofMs`). Verification and proof size are shared rows, taken
 from the **native** Rust benchmark, because the relying party verifies natively:
 
 ```sh
@@ -151,15 +148,14 @@ bytes.
 
 iPhone Vega numbers are runs in Safari (4 threads, split pair),
 in `results/paper/iphone17pro-safari_vega_prove_results.json` (the proving series of `make phone`,
-2026-12-10); its device name, `iphone17pro-safari`, is the paper's iPhone (`PAPER_DEVICE_NAMES`). Combined-only runs (e.g. from the proof-of-person iOS app) can
-be added the same way with `proofMs`, and fill `Combined proof`.
+2026-12-10); its device name, `iphone17pro-safari`, is the paper's iPhone (`PAPER_DEVICE_NAMES`).
 
 ## Two proof systems
 
 The paper reports Vega in the evaluation and the Noir circuits in the appendix. One call of
-`gen_plot_data.py` (with the default `--prover vega`) writes both: `data/zk-table.tex` and
-`data/zk-results.csv` for Vega, `data/zk-table-noir.tex` for
-Noir.
+`gen_plot_data.py` writes both: `data/zk-table.tex` and `data/zk-results.csv` for Vega,
+`data/zk-table-noir.tex` for Noir (its verification time and proof size as the browser run
+measured them).
 
 ## The ZK table
 
@@ -168,11 +164,9 @@ tabular *body* to `data/zk-table.tex`, while the `table` environment, column
 spec, caption and label stay hand-written in `table-zk.tex`. Regenerating the
 data never clobbers caption edits.
 
-Unlike the latency figure, the table shows **only measured values** — a height
-with no recorded device run leaves its client-side cells blank instead of
-borrowing a neighbour's numbers, so it is obvious what still needs running. The
-figure uses the `device-est` fallback so its bars stay comparable; the two agree
-once every height has been measured.
+The table shows **only measured values** — a height with no recorded device run
+leaves its client-side cells blank instead of borrowing a neighbour's numbers, so
+it is obvious what still needs running.
 
 The CSVs are committed, so the paper builds without the benchmark repository
 present.

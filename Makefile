@@ -96,9 +96,10 @@ P = results/paper
 PD = $(CURDIR)/scripts/plots/data-paper
 paper-data:
 	rm -rf $(PD) && mkdir -p $(PD)
-	python3 scripts/plots/gen_plot_data.py --benchmarks $(P)/server/tables --zcash-tables $(P)/server/tables \
+	python3 scripts/plots/gen_plot_data.py --criterion $(P)/server/c8i-96x-2026-12-11/criterion \
+	  --benchmarks $(P)/server/tables --zcash-tables $(P)/server/tables \
 	  --device-results $(P) --vega-native $(P)/native_vega_results.json --e2e-results $(P)/e2e \
-	  --plot-device m5-vega --pirsona-insertion $(P)/server/c8i-96x-2026-12-10b/criterion --out $(PD)
+	  --pirsona-insertion $(P)/server/c8i-96x-2026-12-10b/criterion --out $(PD)
 	python3 scripts/database_to_csv.py --criterion-dir $(P)/server/c8i-96x-2026-12-10b/criterion \
 	  --rescaling-dir $(P)/server/c8i-96x-database/criterion --out $(PD)/database-maintenance.csv
 	python3 scripts/e2e_to_csv.py --e2e-results $(P)/e2e --out $(PD) --figure-height 28

@@ -11,6 +11,7 @@
 #    run survives a dropped connection. This follows the run's log and, when it ends, fetches:
 #
 #      scripts/latency.tex, network.tex, mutations.tex   the PIR tables
+#      target/criterion/full_protocol_*                  the PIR benchmark's estimates
 #      zcash-pir/scripts/*.tex                           the Zcash comparison
 #      target/criterion/database*                        the database maintenance benchmark
 #      results/server-run.log                            the run's log
@@ -92,11 +93,9 @@ fetch() {
   say "fetching the results from $host"
   mkdir -p target/criterion
   # tar over ssh: Criterion's directory names have spaces, and no rsync is needed on either side.
-  remote "cd $dir && ls -d scripts/latency.tex scripts/network.tex scripts/mutations.tex scripts/.paper-pir-rows \
-      zcash-pir/scripts/*.tex 'target/criterion/database '* 2>/dev/null | tar cf - -T -" \
+  remote "cd $dir && ls -d scripts/latency.tex scripts/network.tex scripts/mutations.tex zcash-pir/scripts/*.tex \
+      target/criterion/full_protocol_h_*/*/new/estimates.json 'target/criterion/database '* 2>/dev/null | tar cf - -T -" \
     > "$ROOT/target/.server-results.tar"
-  # PIR rows that are still the paper's (a run without the pir part) stay marked as such.
-  tar tf target/.server-results.tar | grep -q '^scripts/latency.tex$' && rm -f scripts/.paper-pir-rows
   tar xf target/.server-results.tar
   tar tf target/.server-results.tar | sed 's/^/  /' | grep -v '^  target/criterion/database [^/]*/.' || true
   rm -f target/.server-results.tar
