@@ -82,10 +82,11 @@ let proofStrategyPromise: Promise<ProofStrategy> | null = null;
 function getProofStrategy(): Promise<ProofStrategy> {
   if (!proofStrategyPromise) {
     proofStrategyPromise = (async () => {
-      const { VegaProofStrategy } = await import('./proof/vegaproof');
-      // The tree depth fixes the accumulator circuit; the paper's phone measurements prove with 4
-      // threads (the multithreaded build needs a cross-origin isolated page, else 1 thread).
-      const threads = benchNum('proverThreads') || Math.min(4, navigator.hardwareConcurrency || 1);
+      const { VegaProofStrategy, defaultProverThreads } = await import('./proof/vegaproof');
+      // The tree depth fixes the accumulator circuit; the paper's measurements prove with 8
+      // threads on the laptop and 4 on the phone (the multithreaded build needs a cross-origin
+      // isolated page, else 1 thread).
+      const threads = benchNum('proverThreads') || defaultProverThreads();
       proofStrategy = new VegaProofStrategy('/vega-worker.js' + workerSuffix, pirConfig?.height ?? treeDepth, threads);
       await proofStrategy.init();
       return proofStrategy;

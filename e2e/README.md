@@ -23,13 +23,13 @@ step 2 does) or your phone (`make phone REMOTE=...`, step 3).
 The credential tree has height 20 (2^20 leaves) by default; `--height` runs the whole system at
 22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR service, app server and prover
 alike). Only registered credentials populate the tree. Height determines capacity and
-path depth; it does not imply a full database. See [credential benchmark inputs](../benchmarks/credential-data.md)
-for occupancy, memory, and measurement differences from the recorded paper runs.
+path depth; it does not imply a full database.
 
 The proof is split, as in the paper: the signature half starts as soon as the first PIR round has
 returned the key, while the second round fetches the Merkle path, and the accumulator half
-follows the path. The prover runs on 4 threads (the multithreaded build; the pages are served
-cross-origin isolated for it), like the paper's phone measurements; `--prover-threads` changes it.
+follows the path. The prover runs on 8 threads on a laptop and on 4 on a phone (the multithreaded
+build; the pages are served cross-origin isolated for it), like the paper's measurements;
+`--prover-threads` changes it.
 
 ## Build
 
