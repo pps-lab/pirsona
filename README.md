@@ -122,7 +122,7 @@ To run the step on the server by hand: run `scripts/setup-ubuntu.sh`, build with
 
 ### Recompiling the Noir circuits
 
-Steps 1 and 3 time the Noir circuits from the compiled copies in `e2e/noir/public/circuits/`. No step recompiles them. To recompile the circuits (`circuits/`, `accumulator-circuit/`) or time them in Node ([benchmarks](./benchmarks/)), you need `nargo` 1.0.0-beta.5 with one fix to its sha256 library:
+Steps 1 and 3 time the Noir circuits from the compiled copies in `e2e/noir/public/circuits/`. No step recompiles them. To recompile the circuits (`circuits/`, `accumulator-circuit/`), you need `nargo` 1.0.0-beta.5 with one fix to its sha256 library:
 
 ```bash
 curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash && noirup -v 1.0.0-beta.5
@@ -191,7 +191,7 @@ Notes on these runs:
 | [src](./src/), [benches](./benches/), [tests](./tests/) | The PIR implementation: keyword PIR and [TreePIR](./src/tree_pir.rs) on Spiral, the client, the database with insertion, removal and rescaling, and the benchmarks |
 | [e2e](./e2e/) | The full system: app server, browser widget, PIR service, Oblivious HTTP gateway and relay, benchmark pages and runners ([e2e/README.md](./e2e/README.md)) |
 | [vega](./vega/) | The Vega circuit and prover (git submodule): the signature proof and the accumulator proof |
-| [circuits](./circuits/), [accumulator-circuit](./accumulator-circuit/), [benchmarks](./benchmarks/) | The Noir circuits of the appendix and their benchmark |
+| [circuits](./circuits/), [accumulator-circuit](./accumulator-circuit/) | The Noir circuits of the appendix |
 | [zcash-pir](./zcash-pir/) | A model of Zcash's nullifier PIR, for the comparison |
 | [scripts](./scripts/) | [run_all.sh](./scripts/run_all.sh), which the `make` targets call (`--help` lists its options), the scripts that turn results into tables and plot data, and the figure sources in [scripts/plots](./scripts/plots/) |
 | [results/paper](./results/paper/) | The results we recorded. Your runs go to `results/`, `e2e/results/` and `scripts/`. |
