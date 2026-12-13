@@ -67,6 +67,10 @@ const ready = new Promise<void>(r => { markReady = r; });
 let isReady = false;
 let checkboxClicked = false;
 
+// The request that tells the server the result was shown. The flow does not wait for it; the
+// benchmark reports its row afterwards, with the transfers.
+let doneRequest: Promise<unknown> = Promise.resolve();
+
 // Passkey options fetched while the form is on screen, so "Use existing" goes straight to the prompt
 // (and stays inside Safari's user-activation window). One use only: the server keeps one challenge per
 // session.
@@ -513,7 +517,7 @@ function handleVerify() {
           expiresAt: serverResult.proof.expiresAt,
         };
       }).then(proofData => {
-        fetch(baseUrl + '/done', { method: 'POST' }).catch(() => {});
+        doneRequest = metrics.timeFetch('http', baseUrl + '/done', { method: 'POST' }).catch(() => {});
         handleSuccess(proofData);
         metrics.mark('resources', { meta: { resources: resourceTimings() } });
         metrics.end(true);
@@ -623,22 +627,25 @@ function benchResources(): Record<string, unknown>[] {
   return rows;
 }
 
-// Sent after the flow's result: /done is still on its way then.
-async function sendBenchTransfers() {
+// Sent after the flow's result: /done is still on its way then. `reported` rows went with the
+// result; the rows since then (the /done request) follow here.
+async function sendBenchTransfers(reported: number) {
   const deadline = performance.now() + 5000;
+  await Promise.race([doneRequest, new Promise(resolve => setTimeout(resolve, 5000))]);
   for (let seen = -1; seen !== relayLog.length && performance.now() < deadline;) {
     seen = relayLog.length;
     await new Promise(resolve => setTimeout(resolve, 600));
   }
-  postToParent('pirsona:bench-transfers', { sessionId, requests: relayLog.slice(), resources: benchResources() });
+  postToParent('pirsona:bench-transfers', { sessionId, requests: relayLog.slice(), resources: benchResources(), events: metrics.snapshot().slice(reported).filter(e => e.event === 'http') });
 }
 
 // The same handlers a visitor's clicks call, in order. The flow's rows go to the parent when it ends
 // (success or failure), along with when this page started on the wall clock.
 function runBench() {
   metrics.onEnd = (ok, meta) => {
-    postToParent('pirsona:bench', { ok, meta, sessionId, startEpoch: metrics.startEpoch, events: metrics.snapshot() });
-    sendBenchTransfers();
+    const events = metrics.snapshot();
+    postToParent('pirsona:bench', { ok, meta, sessionId, startEpoch: metrics.startEpoch, events });
+    sendBenchTransfers(events.length);
   };
   if (params.get('mockPasskey') === '1' && !mockPasskey) {
     metrics.begin('verify', 'bench_start');
