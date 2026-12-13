@@ -24,7 +24,7 @@ use zcash_pir::ypir::{
     db_cols, encode_row, params_for_split, Tier1Client, Tier1Server, Word, DEPLOYED_POLY_LEN,
 };
 
-const DEFAULT_HEIGHTS: [usize; 3] = [19, 20, 22];
+const DEFAULT_HEIGHTS: [usize; 5] = [19, 20, 22, 24, 26];
 
 fn heights() -> Vec<usize> {
     match std::env::var("ZCASH_PIR_HEIGHTS") {

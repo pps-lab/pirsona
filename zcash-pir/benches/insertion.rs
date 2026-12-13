@@ -24,14 +24,13 @@ use zcash_pir::ypir::{
 
 /// Tree heights to sweep.
 ///
-/// Defaults to what fits on a workstation. The full paper sweep is
-/// `19 20 22 24 26 28`; depth 26 needs roughly 24 GB and depth 28 roughly
-/// 96 GB, so run those on the large instance. Override without editing:
+/// Defaults to the heights of the paper's figure; depth 26 needs roughly 24 GB.
+/// For a sweep that fits on a workstation, override without editing:
 ///
 /// ```text
-/// ZCASH_PIR_HEIGHTS="19 20 22 24 26 28" cargo bench --bench insertion
+/// ZCASH_PIR_HEIGHTS="19 20 22" cargo bench --bench insertion
 /// ```
-const DEFAULT_HEIGHTS: [usize; 3] = [19, 20, 22];
+const DEFAULT_HEIGHTS: [usize; 5] = [19, 20, 22, 24, 26];
 
 fn heights() -> Vec<usize> {
     match std::env::var("ZCASH_PIR_HEIGHTS") {

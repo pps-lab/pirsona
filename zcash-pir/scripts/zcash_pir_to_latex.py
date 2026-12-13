@@ -22,7 +22,7 @@ from typing import Optional
 CRATE_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = CRATE_ROOT.parent
 
-DEFAULT_HEIGHTS = (19, 20, 22, 24, 26, 28)
+DEFAULT_HEIGHTS = (19, 20, 22, 24, 26)
 
 # Every stage a single insertion forces the Zcash architecture to repeat.
 REBUILD_STAGES = (
