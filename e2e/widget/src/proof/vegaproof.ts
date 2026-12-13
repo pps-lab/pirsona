@@ -8,6 +8,16 @@
 
 import type { ProofStrategy, WebAuthnCredential, PirsonaProofResult } from './types';
 
+/**
+ * Prover threads when none are asked for: 8 on a laptop or desktop and 4 on a phone or tablet,
+ * as in the paper's measurements, and never more than the device's logical cores.
+ */
+export function defaultProverThreads(): number {
+  const mobile = /iPhone|iPad|iPod|Android/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return Math.min(mobile ? 4 : 8, navigator.hardwareConcurrency || 1);
+}
+
 export interface VegaTimings {
   wasmLoadMs: number;
   setupMs: number;

@@ -16,7 +16,7 @@
  *        report=1 (post the result to /bench/results, scripts/proofs.js --external)
  *        suite=ORIGIN&suiteJob=N (then go back to the phone suite, scripts/suite.js)
  */
-import { VegaProofStrategy, type ProofHalf } from './proof/vegaproof';
+import { VegaProofStrategy, defaultProverThreads, type ProofHalf } from './proof/vegaproof';
 import { createMockPasskey, mockAuthenticate } from './auth/mock-passkey';
 import type { WebAuthnCredential } from './proof/types';
 
@@ -197,7 +197,7 @@ async function keepAwake() {
 
 function init() {
   for (const id of ['heights', 'iterations', 'threads']) if (params.get(id)) $<HTMLInputElement>('#' + id).value = params.get(id)!;
-  if (!params.get('threads')) $<HTMLInputElement>('#threads').value = String(Math.min(4, navigator.hardwareConcurrency || 1));
+  if (!params.get('threads')) $<HTMLInputElement>('#threads').value = String(defaultProverThreads());
   $('#isolation').textContent = self.crossOriginIsolated ? `cross-origin isolated, ${navigator.hardwareConcurrency} logical cores` : 'not cross-origin isolated: one prover thread only';
   $('#start').addEventListener('click', start);
   $('#export').addEventListener('click', download);

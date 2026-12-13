@@ -4,7 +4,7 @@
 //   node scripts/bench.js [--runs 10] [--transport direct|relay] [--profile NAME]
 //                         [--up MBIT --down MBIT --rtt MS]      a link of your own
 //                         [--prompt-ms 0] [--think-ms 0] [--warm]
-//                         [--height 20] [--prover-threads 4]
+//                         [--height 20] [--prover-threads 8]
 //                         [--device laptop-chrome] [--external] [--public-host HOST]
 //                         [--authenticator mock|platform|cross-platform]
 //                         [--out results/<device>/h<height>-<profile>-<transport>.json]
@@ -34,6 +34,8 @@
 // --external drives no browser: it prints the bench page's address, to open on another device
 // (a phone; with --public-host for HTTPS, see README.md), and waits for the page to send its results.
 // --device names the device in the results path; record what it is (model, browser) with --device.
+// --prover-threads: default 8 here and 4 with --external, the paper's laptop and phone settings
+// (as scripts/proofs.js).
 const fs = require('fs');
 const path = require('path');
 const { start, option, RELAY_RTT_MS } = require('./run-local');
@@ -56,7 +58,7 @@ const runs = Number(option(argv, 'runs', 10));
 const height = Number(option(argv, 'height', 20));
 const device = option(argv, 'device', flag('external') ? null : 'laptop-chrome');
 if (!device) throw new Error('--external needs --device NAME (e.g. iphone17pro-safari)');
-const proverThreads = Number(option(argv, 'prover-threads', 4));
+const proverThreads = Number(option(argv, 'prover-threads', flag('external') ? 4 : 8));
 const relayRtt = Number(option(argv, 'relay-rtt', RELAY_RTT_MS));
 // --suite-port PORT: scripts/suite.js runs this, its page on the device waits at that port for the
 // next series: hand it this series' address instead of only printing it.
