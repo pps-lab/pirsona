@@ -13,7 +13,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::TryStreamExt;
 use pop_pir::PirError;
 use pop_pir::database::{Entry, PirDatabase};
-use pop_pir::merkle::{SparseMerkleTree, leaf_hash};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 use subtle::ConstantTimeEq;
@@ -44,11 +43,9 @@ pub struct EntryJson {
   leaf_index: u32,
   /// base64url (no padding) of the raw credential id bytes.
   credential_id: String,
-  /// base64url x / y coordinates, or null for a non-P-256 credential.
-  #[serde(default)]
-  x: Option<String>,
-  #[serde(default)]
-  y: Option<String>,
+  /// Required base64url P-256 public-key coordinates.
+  x: String,
+  y: String,
 }
 
 fn b64(s: &str) -> Result<Vec<u8>, String> {
@@ -65,11 +62,7 @@ impl EntryJson {
     if credential_id.is_empty() {
       return Err("credentialId is empty".into());
     }
-    let key = match (self.x, self.y) {
-      (Some(x), Some(y)) => Some((coord(&x)?, coord(&y)?)),
-      (None, None) => None,
-      _ => return Err("x and y must both be present or both null".into()),
-    };
+    let key = (coord(&self.x)?, coord(&self.y)?);
     Ok(Entry { leaf_index: self.leaf_index, credential_id, key })
   }
 }
@@ -84,22 +77,17 @@ struct SnapshotHeader {
   root: Option<String>,
 }
 
-/// The state after a mutation. `root` is the served tree's root (synthetic leaves included),
-/// `real_root` the root over the real credentials alone (Node's root; equal to `root` without a
-/// fill), `synthetic` the number of synthetic leaves.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mutation {
   root: String,
-  real_root: String,
-  synthetic: usize,
   epoch: u64,
   leaf_count: usize,
 }
 
 impl Mutation {
   fn of(db: &PirDatabase) -> Self {
-    Mutation { root: hex_root(&db.root()), real_root: hex_root(&db.real_root()), synthetic: db.synthetic_count(), epoch: db.epoch(), leaf_count: db.leaf_count() }
+    Mutation { root: hex_root(&db.root()), epoch: db.epoch(), leaf_count: db.leaf_count() }
   }
 }
 
@@ -115,19 +103,8 @@ fn pir_error(e: PirError) -> Response {
   }
 }
 
-/// Root of the tree over `entries` alone (what Node computes), without building a database.
-fn real_root_of(height: u8, entries: &[Entry]) -> Result<String, PirError> {
-  let leaves = entries
-    .iter()
-    .filter_map(|e| e.key.as_ref().map(|(x, y)| leaf_hash(x, y).map(|h| (e.leaf_index, h)).ok_or(PirError::InvalidKey)))
-    .collect::<Result<Vec<_>, _>>()?;
-  Ok(hex_root(&SparseMerkleTree::from_leaves(height, &leaves).root()))
-}
-
-/// NDJSON: a header line `{height, count?, root?}` then one entry per line. The database is
-/// built off-lock and swapped in only if its root matches the header's (when given). With a
-/// synthetic fill the header's root is Node's root over the real credentials: it is checked
-/// against the tree of the snapshot's entries alone, before the (expensive) filled build.
+/// Installs an NDJSON snapshot: `{height, count?, root?}` followed by credential entries.
+/// When supplied, the expected root must match the resulting credential tree.
 pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
   let t0 = Instant::now();
   let reader = tokio_util::io::StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
@@ -161,9 +138,8 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
     return bad(StatusCode::BAD_REQUEST, format!("header says {count} entries, got {}", entries.len()));
   }
   let received = t0.elapsed();
-  let cfg = st.cfg;
   let pool = st.pool.clone();
-  // One build or snapshot at a time; a snapshot arriving during the initial fill waits for it.
+  // One build or snapshot at a time; concurrent snapshots wait for it.
   let _build = st.build_lock.clone().lock_owned().await;
   let n = entries.len();
   let expected_root = header.root.as_ref().map(|r| r.to_lowercase());
@@ -188,12 +164,12 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
     return match applied {
       Ok(Ok(m)) => {
         if let Some(expected) = &expected_root
-          && *expected != m.real_root
+          && *expected != m.root
         {
-          error!(expected, got = m.real_root, entries = n, "snapshot root mismatch after in-place diff");
-          return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": m.real_root, "leafCount": m.leaf_count }))).into_response();
+          error!(expected, got = m.root, entries = n, "snapshot root mismatch after in-place diff");
+          return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": m.root, "leafCount": m.leaf_count }))).into_response();
         }
-        info!(entries = n, changes, receive_ms = received.as_millis(), apply_ms = (t0.elapsed() - received).as_millis(), root = m.root, real_root = m.real_root, synthetic = m.synthetic, "snapshot applied in place");
+        info!(entries = n, changes, receive_ms = received.as_millis(), apply_ms = (t0.elapsed() - received).as_millis(), root = m.root, "snapshot applied in place");
         Json(m).into_response()
       }
       Ok(Err(e)) => pir_error(e),
@@ -204,29 +180,6 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
     };
   }
 
-  if st.fill().is_some()
-    && let Some(expected) = &expected_root
-  {
-    let (pool2, mut moved) = (pool.clone(), std::mem::take(&mut entries));
-    let checked = tokio::task::spawn_blocking(move || {
-      let r = pool2.install(|| real_root_of(cfg.height, &moved));
-      (r, std::mem::take(&mut moved))
-    })
-    .await;
-    let (res, back) = match checked {
-      Ok(v) => v,
-      Err(e) => return bad(StatusCode::INTERNAL_SERVER_ERROR, format!("root check failed: {e}")),
-    };
-    entries = back;
-    match res {
-      Ok(got) if got == *expected => {}
-      Ok(got) => {
-        error!(expected, got, entries = n, "snapshot root mismatch: not building");
-        return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": got, "leafCount": n }))).into_response();
-      }
-      Err(e) => return pir_error(e),
-    }
-  }
   drop(pool);
   *st.db.write() = None;
   let st2 = st.clone();
@@ -241,13 +194,13 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
   };
   let m = Mutation::of(&db);
   if let Some(expected) = &expected_root
-    && *expected != m.real_root
+    && *expected != m.root
   {
-    error!(expected, got = m.real_root, entries = n, "snapshot root mismatch: not installing");
-    return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": m.real_root, "leafCount": n }))).into_response();
+    error!(expected, got = m.root, entries = n, "snapshot root mismatch: not installing");
+    return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": m.root, "leafCount": n }))).into_response();
   }
   *st.db.write() = Some(db);
-  info!(entries = n, receive_ms = received.as_millis(), build_ms = (t0.elapsed() - received).as_millis(), root = m.root, real_root = m.real_root, synthetic = m.synthetic, "snapshot installed");
+  info!(entries = n, receive_ms = received.as_millis(), build_ms = (t0.elapsed() - received).as_millis(), root = m.root, "snapshot installed");
   Json(m).into_response()
 }
 
@@ -299,7 +252,7 @@ pub async fn remove(State(st): State<AppState>, Path(leaf_index): Path<u32>) -> 
   match res {
     Ok(Ok((removed, m))) => {
       info!(leaf = leaf_index, removed, epoch = m.epoch, ms = t0.elapsed().as_millis(), "remove");
-      Json(serde_json::json!({ "removed": removed, "root": m.root, "realRoot": m.real_root, "synthetic": m.synthetic, "epoch": m.epoch, "leafCount": m.leaf_count })).into_response()
+      Json(serde_json::json!({ "removed": removed, "root": m.root, "epoch": m.epoch, "leafCount": m.leaf_count })).into_response()
     }
     Ok(Err(None)) => bad(StatusCode::SERVICE_UNAVAILABLE, "no snapshot installed yet"),
     Ok(Err(Some(e))) => pir_error(e),
@@ -314,10 +267,6 @@ pub async fn status(State(st): State<AppState>) -> Json<serde_json::Value> {
     "ready": db.is_some(),
     "height": st.cfg.height,
     "root": db.as_ref().map(|d| hex_root(&d.root())),
-    "realRoot": db.as_ref().map(|d| hex_root(&d.real_root())),
-    "synthetic": db.as_ref().map_or(0, |d| d.synthetic_count()),
-    "syntheticFill": st.fill().map(|f| f.target),
-    "realCount": db.as_ref().map_or(0, |d| d.real_count()),
     "leafCount": db.as_ref().map_or(0, |d| d.leaf_count()),
     "stashLen": db.as_ref().map_or(0, |d| d.stash_len()),
     "epoch": db.as_ref().map_or(0, |d| d.epoch()),

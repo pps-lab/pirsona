@@ -1,5 +1,6 @@
 node_modules/
 
+/c8i-96x
 /benches/full_protocol_22_24.rs
 /benches/full_protocol_alt.rs
 /benches/full_protocol_28.rs

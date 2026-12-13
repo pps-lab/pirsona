@@ -1,12 +1,10 @@
-//! Measures a running pir-server end to end with the real client: installs a few real
-//! credentials over the internal API (applied in place over a synthetic fill), then runs
-//! round 1 and round 2 for one of them and a round 2 for a synthetic leaf, checking every path
+//! Measures a running pir-server: installs credentials over the internal API, then runs
+//! both retrieval rounds, checking the returned path
 //! against the root `/v1/pir/info` reports. Prints one JSON line per repetition.
 //!
 //!   PIR_ADMIN_TOKEN=... cargo run --release -p pir-server --example probe
 //!
-//! `PIR_URL` (127.0.0.1:8080, host:port), `PROBE_REAL` (16 real credentials), `PROBE_REPS` (3),
-//! `PIR_SYNTHETIC_SEED` (the server's seed, to check a synthetic leaf's path).
+//! `PIR_URL` (127.0.0.1:8080, host:port), `PROBE_ENTRIES` (16 credentials), `PROBE_REPS` (3),
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -68,21 +66,16 @@ fn info(addr: &str) -> serde_json::Value {
 fn main() {
   let addr = std::env::var("PIR_URL").unwrap_or_else(|_| "127.0.0.1:8080".into());
   let token = std::env::var("PIR_ADMIN_TOKEN").expect("PIR_ADMIN_TOKEN");
-  let n_real: u32 = std::env::var("PROBE_REAL").ok().and_then(|v| v.parse().ok()).unwrap_or(16);
+  let count: u32 = std::env::var("PROBE_ENTRIES").ok().and_then(|v| v.parse().ok()).unwrap_or(16);
   let reps: usize = std::env::var("PROBE_REPS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
-  let seed: u64 = std::env::var("PIR_SYNTHETIC_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(pop_pir::synthetic::DEFAULT_SEED);
 
   let t = Instant::now();
-  let mut inf = info(&addr);
-  while inf["ready"] != true {
-    std::thread::sleep(Duration::from_secs(1));
-    inf = info(&addr);
-  }
+  let inf = info(&addr);
   let height = inf["height"].as_u64().unwrap() as u8;
-  eprintln!("ready after {:.1} s: {}", t.elapsed().as_secs_f64(), inf);
+  eprintln!("service info after {:.1} s: {}", t.elapsed().as_secs_f64(), inf);
 
-  // Real credentials at leaves 0..n_real, as Node would send them.
-  let creds: Vec<(Vec<u8>, SigningKey, [u8; 32], [u8; 32])> = (0..n_real)
+  // Credentials at leaves 0..count, as Node would send them.
+  let creds: Vec<(Vec<u8>, SigningKey, [u8; 32], [u8; 32])> = (0..count)
     .map(|i| {
       let mut s = [0u8; 32];
       s[..4].copy_from_slice(&i.to_be_bytes());
@@ -92,24 +85,24 @@ fn main() {
       (format!("probe-{i}").into_bytes(), sk, p.x().unwrap()[..].try_into().unwrap(), p.y().unwrap()[..].try_into().unwrap())
     })
     .collect();
-  let mut real = SparseMerkleTree::new(height);
+  let mut tree = SparseMerkleTree::new(height);
   let mut lines = Vec::new();
   for (i, (id, _, x, y)) in creds.iter().enumerate() {
-    real.set_leaf(i as u32, leaf_hash(x, y).unwrap());
+    tree.set_leaf(i as u32, leaf_hash(x, y).unwrap());
     lines.push(format!(r#"{{"leafIndex":{i},"credentialId":"{}","x":"{}","y":"{}"}}"#, URL_SAFE_NO_PAD.encode(id), URL_SAFE_NO_PAD.encode(x), URL_SAFE_NO_PAD.encode(y)));
   }
-  let real_root = format!("0x{}", hex::encode(real.root()));
-  let body = format!("{{\"height\":{height},\"count\":{n_real},\"root\":\"{real_root}\"}}\n{}\n", lines.join("\n"));
+  let snapshot_root = format!("0x{}", hex::encode(tree.root()));
+  let body = format!("{{\"height\":{height},\"count\":{count},\"root\":\"{snapshot_root}\"}}\n{}\n", lines.join("\n"));
   let t = Instant::now();
   let r = http(&addr, "PUT", "/internal/snapshot", Some(&token), body.as_bytes());
   assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
-  eprintln!("snapshot ({n_real} real) in {:.0} ms: {}", t.elapsed().as_secs_f64() * 1e3, String::from_utf8_lossy(&r.body));
+  eprintln!("snapshot ({count} credentials) in {:.0} ms: {}", t.elapsed().as_secs_f64() * 1e3, String::from_utf8_lossy(&r.body));
   let inf = info(&addr);
-  assert_eq!(inf["realRoot"], real_root.as_str());
+  assert_eq!(inf["root"], snapshot_root.as_str());
   let root = inf["root"].as_str().unwrap().to_string();
 
   for rep in 0..reps {
-    let target = (rep as u32 * 5 + 3) % n_real;
+    let target = (rep as u32 * 5 + 3) % count;
     let (id, sk, x, y) = &creds[target as usize];
     let t = Instant::now();
     let mut client = Client::new(height).unwrap();
@@ -146,15 +139,8 @@ fn main() {
     let path_resp_bytes = r.body.len();
     let path = client.finish_path(&r.body).unwrap();
     assert_eq!(format!("0x{}", hex::encode(path.root)), root);
-    assert_eq!(DenseMerkleTree::root_from_path(height, target, &leaf_hash(x, y).unwrap(), &path.elements), path.root, "real path");
+    assert_eq!(DenseMerkleTree::root_from_path(height, target, &leaf_hash(x, y).unwrap(), &path.elements), path.root, "credential path");
 
-    // A synthetic leaf: the last one, if the fill reached it.
-    let synth = (1u32 << height) - 1 - rep as u32;
-    let req = client.path_request(synth, true).unwrap();
-    let r = http(&addr, "POST", "/v1/pir/path", None, &req);
-    assert_eq!(r.status, 200);
-    let sp = client.finish_path(&r.body).unwrap();
-    let synth_ok = DenseMerkleTree::root_from_path(height, synth, &pop_pir::synthetic::leaf_hash(seed, synth), &sp.elements) == sp.root;
 
     println!(
       "{}",
@@ -163,7 +149,6 @@ fn main() {
         "lookupMs": lookup_ms, "lookupAnswerMs": lookup_answer, "lookupServerTiming": lookup_timing, "lookupResponseBytes": lookup_resp_bytes,
         "lookupDecodeMs": lookup_decode_ms, "candidates": cands.len(),
         "pathMs": path_ms, "pathAnswerMs": path_answer, "pathServerTiming": path_timing, "pathResponseBytes": path_resp_bytes,
-        "syntheticPathVerifies": synth_ok, "root": root,
       })
     );
   }

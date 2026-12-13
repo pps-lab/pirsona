@@ -2,21 +2,17 @@
 //!
 //! Hashing is SipHash-1-3 with fixed keys, so a wasm32 client and an x86_64 server land on the
 //! same buckets (the prototype used FxHasher, whose output depends on the pointer width).
-//! A table position holds a `u32` handle, the entry's leaf index (each leaf has at most one
-//! entry); the entry itself lives in a map for real credentials, or is recomputed from the leaf
-//! index for synthetic benchmark fills (`crate::synthetic`), which then cost one bit per leaf
-//! instead of a 76-byte slot (23 GB at height 28).
+//! Each bucket stores its slots directly. A compact leaf-to-position index supports
+//! duplicate checks and removal by leaf without storing credentials a second time.
 //!
 //! Building a table from many entries, and rehashing one into another shape, places the entries
-//! in parallel (`place_registered`): every entry claims a position in the first of its buckets
+//! in parallel (`place_slots`): every entry claims a position in the first of its buckets
 //! with room, through an atomic counter per bucket, and the few that find all their buckets full
 //! are inserted one by one afterwards, with evictions. Where an entry lands then depends on the
 //! order the threads ran in; lookups do not.
 
 use crate::config::{CuckooParams, KEY_BYTES};
 use crate::error::PirError;
-use crate::synthetic;
-use std::collections::HashMap;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use sha2::{Digest as _, Sha256};
@@ -69,7 +65,25 @@ pub struct TableUpdate {
   pub value: Option<Slot>,
 }
 
+// Positions below slots.len() refer to buckets; later positions refer to the stash.
 const EMPTY: u32 = u32::MAX;
+#[cfg(feature = "server")]
+const RESERVED: u32 = u32::MAX - 1;
+
+/// Exclusive writes to positions reserved by bucket counters during parallel construction.
+#[cfg(feature = "server")]
+struct SlotWriter(*mut Option<Slot>);
+#[cfg(feature = "server")]
+// SAFETY: workers only use write after reserving distinct positions. The owning Vec remains
+// exclusively borrowed throughout placement, and the parallel iterator joins before reads.
+unsafe impl Sync for SlotWriter {}
+#[cfg(feature = "server")]
+impl SlotWriter {
+  unsafe fn write(&self, index: usize, slot: Slot) {
+    // SAFETY: the caller owns this position, and no reader accesses slots until Rayon joins.
+    unsafe { self.0.add(index).write(Some(slot)); }
+  }
+}
 
 /// The slice as atomics, for the parallel placement.
 #[cfg(feature = "server")]
@@ -85,65 +99,27 @@ fn atomic_u16s(v: &mut [u16]) -> &[AtomicU16] {
   unsafe { &*(v as *mut [u16] as *const [AtomicU16]) }
 }
 
-/// The leaves whose bit is set in word `w` of a synthetic bitmap.
-fn leaves_of_word(w: usize, word: u64) -> impl Iterator<Item = u32> {
-  let mut bits = word;
-  std::iter::from_fn(move || {
-    (bits != 0).then(|| {
-      let leaf = (w * 64) as u32 + bits.trailing_zeros();
-      bits &= bits - 1;
-      leaf
-    })
-  })
-}
-
-struct Synthetic {
-  seed: u64,
-  bits: Vec<u64>,
-  count: usize,
-}
-
-impl Synthetic {
-  #[inline]
-  fn has(&self, leaf: u32) -> bool {
-    (self.bits[leaf as usize / 64] >> (leaf % 64)) & 1 == 1
-  }
-  fn set(&mut self, leaf: u32, on: bool) {
-    let w = &mut self.bits[leaf as usize / 64];
-    let m = 1u64 << (leaf % 64);
-    if on && *w & m == 0 {
-      *w |= m;
-      self.count += 1;
-    } else if !on && *w & m != 0 {
-      *w &= !m;
-      self.count -= 1;
-    }
-  }
-}
-
 pub struct CuckooTable {
   params: CuckooParams,
-  /// Leaf index of the entry at each position, `EMPTY` if none.
-  slots: Vec<u32>,
+  slots: Vec<Option<Slot>>,
   bucket_len: Vec<u16>,
-  stash: Vec<u32>,
+  stash: Vec<Slot>,
   rng: SmallRng,
-  /// Real entries by leaf index.
-  real: HashMap<u32, Slot>,
-  synthetic: Option<Synthetic>,
+  /// Bucket/stash position by leaf index; EMPTY for an unoccupied leaf.
+  positions: Vec<u32>,
 }
 
 impl CuckooTable {
   pub fn new(params: CuckooParams) -> Self {
     let buckets = params.num_tables as usize * params.table_size as usize;
+    assert!(params.slots() + (params.stash_size as usize) < (u32::MAX - 1) as usize);
     CuckooTable {
       params,
-      slots: vec![EMPTY; params.slots()],
+      slots: vec![None; params.slots()],
       bucket_len: vec![0; buckets],
       stash: Vec::with_capacity(params.stash_size as usize),
       rng: SmallRng::seed_from_u64(0x6375_636b_6f6f),
-      real: HashMap::new(),
-      synthetic: None,
+      positions: vec![EMPTY; 1usize << params.height],
     }
   }
 
@@ -161,33 +137,23 @@ impl CuckooTable {
     self.bucket_no(table, bucket) * self.params.bucket_size as usize + idx
   }
 
-  #[inline]
-  fn is_synthetic_handle(&self, h: u32) -> bool {
-    self.synthetic.as_ref().is_some_and(|s| s.has(h))
-  }
-
-  /// The entry behind a handle.
-  fn resolve(&self, h: u32) -> Slot {
-    match &self.synthetic {
-      Some(s) if s.has(h) => synthetic::slot(s.seed, h),
-      _ => self.real[&h],
-    }
-  }
-
-  fn digest_of(&self, h: u32) -> Digest {
-    match &self.synthetic {
-      Some(s) if s.has(h) => synthetic::digest(s.seed, h),
-      _ => self.real[&h].digest,
-    }
-  }
-
   pub fn slot(&self, table: usize, bucket: u32, idx: usize) -> Option<Slot> {
-    let h = self.slots[self.slot_no(table, bucket, idx)];
-    (h != EMPTY).then(|| self.resolve(h))
+    self.slots[self.slot_no(table, bucket, idx)]
+  }
+
+  pub fn get_leaf(&self, leaf: u32) -> Option<Slot> {
+    let position = *self.positions.get(leaf as usize)?;
+    if position == EMPTY { return None; }
+    let n = position as usize;
+    if n < self.slots.len() { self.slots[n] } else { self.stash.get(n - self.slots.len()).copied() }
+  }
+
+  pub fn entries(&self) -> impl Iterator<Item = &Slot> {
+    self.slots.iter().flatten().chain(self.stash.iter())
   }
 
   pub fn stash(&self) -> Vec<Slot> {
-    self.stash.iter().map(|&h| self.resolve(h)).collect()
+    self.stash.clone()
   }
 
   pub fn stash_len(&self) -> usize {
@@ -202,143 +168,81 @@ impl CuckooTable {
     self.len() == 0
   }
 
-  /// Whether leaf `leaf` has an entry (real or synthetic).
+  /// Whether leaf `leaf` has an entry.
   pub fn contains_leaf(&self, leaf: u32) -> bool {
-    self.real.contains_key(&leaf) || self.is_synthetic_handle(leaf)
+    self.positions.get(leaf as usize).is_some_and(|&position| position != EMPTY)
   }
 
-  /// Whether leaf `leaf` holds a synthetic entry.
-  pub fn is_synthetic(&self, leaf: u32) -> bool {
-    self.is_synthetic_handle(leaf)
+  /// Builds a table from slots with distinct leaf indices. Server builds validate and place
+  /// the slots in parallel; collecting an arbitrary input iterator is the only serial input pass.
+  pub fn build(params: CuckooParams, slots: impl IntoIterator<Item = Slot>) -> Result<Self, PirError> {
+    let mut out = Self::new(params);
+    let slots: Vec<Slot> = slots.into_iter().collect();
+    out.place_slots(slots)?;
+    Ok(out)
   }
 
-  pub fn synthetic_count(&self) -> usize {
-    self.synthetic.as_ref().map_or(0, |s| s.count)
+  /// Rehashes slots directly from the old buckets and stash. The original table stays intact,
+  /// including on failure, and there is no credential map to clone.
+  pub fn rehashed(&self, params: CuckooParams) -> Result<Self, PirError> {
+    let mut out = Self::new(params);
+    #[cfg(feature = "server")]
+    out.place_slots(self.slots.par_iter().filter_map(|&s| s).chain(self.stash.par_iter().copied()))?;
+    #[cfg(not(feature = "server"))]
+    out.place_slots(self.slots.iter().flatten().copied().chain(self.stash.iter().copied()))?;
+    Ok(out)
   }
 
-  pub fn synthetic_seed(&self) -> Option<u64> {
-    self.synthetic.as_ref().map(|s| s.seed)
-  }
-
-  /// Turns on synthetic entries derived from `seed` (no entries yet).
-  pub fn enable_synthetic(&mut self, seed: u64) {
-    let words = (1usize << self.params.height).div_ceil(64);
-    self.synthetic = Some(Synthetic { seed, bits: vec![0; words], count: 0 });
-  }
-
-  /// A table holding `slots` (distinct digests and leaves) and, with `synthetic_seed`, the
-  /// synthetic entries of `synthetic_leaves` (leaves without a real slot), placed in parallel.
-  pub fn build(
-    params: CuckooParams,
-    slots: impl IntoIterator<Item = Slot>,
-    synthetic_seed: Option<u64>,
-    synthetic_leaves: impl IntoIterator<Item = u32>,
-  ) -> Result<CuckooTable, PirError> {
-    let mut out = CuckooTable::new(params);
-    for s in slots {
-      if s.leaf >> params.height != 0 {
-        return Err(PirError::IndexOutOfRange(s.leaf));
-      }
-      if out.real.insert(s.leaf, s).is_some() {
+  /// Each worker claims a leaf and bucket position before writing a complete slot. Only the
+  /// entries whose candidate buckets are all full need the sequential eviction pass.
+  #[cfg(feature = "server")]
+  fn place_slots(&mut self, input: impl IntoParallelIterator<Item = Slot>) -> Result<(), PirError> {
+    let params = self.params;
+    let (table_size, bucket_size) = (params.table_size, params.bucket_size);
+    // The slot vector remains exclusive to this build. Atomic counters assign disjoint writes;
+    // neither slots nor the leaf positions are read non-atomically until all workers join.
+    let writer = SlotWriter(self.slots.as_mut_ptr());
+    let lens = atomic_u16s(&mut self.bucket_len);
+    let positions = atomic_u32s(&mut self.positions);
+    let place = |slot: Slot| -> Result<Option<Slot>, PirError> {
+      let position = positions.get(slot.leaf as usize).ok_or(PirError::IndexOutOfRange(slot.leaf))?;
+      if position.compare_exchange(EMPTY, RESERVED, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return Err(PirError::State("leaf already has a keyword entry"));
       }
-    }
-    if let Some(seed) = synthetic_seed {
-      out.enable_synthetic(seed);
-      for leaf in synthetic_leaves {
-        if leaf >> params.height != 0 {
-          return Err(PirError::IndexOutOfRange(leaf));
-        }
-        if out.contains_leaf(leaf) {
-          return Err(PirError::State("leaf already has a keyword entry"));
-        }
-        out.synthetic.as_mut().unwrap().set(leaf, true);
-      }
-    }
-    out.place_registered()?;
-    Ok(out)
-  }
-
-  /// The same entries in a table of another shape (rescaling to a new tree height): every
-  /// entry, real and synthetic, is hashed into the new table, in parallel.
-  pub fn rehashed(&self, params: CuckooParams) -> Result<CuckooTable, PirError> {
-    let mut out = CuckooTable::new(params);
-    if let Some(&leaf) = self.real.keys().find(|&&leaf| leaf >> params.height != 0) {
-      return Err(PirError::IndexOutOfRange(leaf));
-    }
-    out.real = self.real.clone();
-    if let Some(s) = &self.synthetic {
-      out.enable_synthetic(s.seed);
-      let bits = &mut out.synthetic.as_mut().unwrap().bits;
-      if let Some(w) = (bits.len()..s.bits.len()).find(|&w| s.bits[w] != 0) {
-        return Err(PirError::IndexOutOfRange((w * 64) as u32 + s.bits[w].trailing_zeros()));
-      }
-      let words = bits.len().min(s.bits.len());
-      bits[..words].copy_from_slice(&s.bits[..words]);
-      out.synthetic.as_mut().unwrap().count = s.count;
-    }
-    out.place_registered()?;
-    Ok(out)
-  }
-
-  /// Places every registered entry (the real map and the synthetic bitmap) into the table, which
-  /// holds none of them yet.
-  ///
-  /// In parallel, each entry takes a position in the first of its buckets with room: the bucket's
-  /// length is an atomic counter, and the entry that moves it from `i` to `i + 1` owns position
-  /// `i`. An entry whose buckets are all full is kept back and inserted afterwards, one by one,
-  /// with the eviction walk of `insert_handle`.
-  #[cfg(feature = "server")]
-  fn place_registered(&mut self) -> Result<(), PirError> {
-    let CuckooTable { params, slots, bucket_len, real, synthetic, .. } = self;
-    let (tables, table_size, bucket_size) = (params.num_tables as usize, params.table_size, params.bucket_size);
-    let digest_of = |h: u32| match synthetic.as_ref() {
-      Some(s) if s.has(h) => synthetic::digest(s.seed, h),
-      _ => real[&h].digest,
-    };
-    let (slots, lens) = (atomic_u32s(slots), atomic_u16s(bucket_len));
-    let place = |h: &u32| {
-      let digest = digest_of(*h);
-      for table in 0..tables {
-        let b = table * table_size as usize + cuckoo_hash(table as u32, &digest, table_size) as usize;
-        // Take the bucket's next position, unless the bucket is full.
+      for table in 0..params.num_tables as usize {
+        let b = table * table_size as usize + cuckoo_hash(table as u32, &slot.digest, table_size) as usize;
         let mut len = lens[b].load(Ordering::Relaxed);
         while len < bucket_size {
           match lens[b].compare_exchange_weak(len, len + 1, Ordering::Relaxed, Ordering::Relaxed) {
             Ok(_) => {
-              slots[b * bucket_size as usize + len as usize].store(*h, Ordering::Relaxed);
-              return false;
+              let index = b * bucket_size as usize + len as usize;
+              // SAFETY: this worker alone won the reservation for index. No reads occur
+              // before the parallel iterator completes, even if another worker returns Err.
+              unsafe { writer.write(index, slot); }
+              position.store(index as u32, Ordering::Relaxed);
+              return Ok(None);
             }
             Err(now) => len = now,
           }
         }
       }
-      true // every bucket full: left for the sequential pass
+      Ok(Some(slot))
     };
-    let real_leaves: Vec<u32> = real.keys().copied().collect();
-    let mut left: Vec<u32> = real_leaves.into_par_iter().filter(place).collect();
-    if let Some(s) = synthetic.as_ref() {
-      let rest: Vec<u32> = s.bits.par_iter().enumerate().flat_map_iter(|(w, &word)| leaves_of_word(w, word)).filter(place).collect();
-      left.extend(rest);
-    }
-    // In leaf order, so the eviction walks do not depend on how the threads were scheduled.
-    left.sort_unstable();
-    for h in left {
-      self.insert_handle(h, None)?;
+    let mut left = input.into_par_iter().map(place).try_fold(Vec::new, |mut left, result| {
+      if let Some(slot) = result? { left.push(slot); }
+      Ok::<_, PirError>(left)
+    }).try_reduce(Vec::new, |mut a, mut b| { a.append(&mut b); Ok(a) })?;
+    left.sort_unstable_by_key(|s| s.leaf);
+    for slot in left {
+      self.insert_slot(slot, None)?;
     }
     Ok(())
   }
 
-  /// Without rayon (client builds): the same, one entry after the other in leaf order.
   #[cfg(not(feature = "server"))]
-  fn place_registered(&mut self) -> Result<(), PirError> {
-    let mut leaves: Vec<u32> = self.real.keys().copied().collect();
-    leaves.sort_unstable();
-    if let Some(s) = &self.synthetic {
-      leaves.extend(s.bits.iter().enumerate().flat_map(|(w, &word)| leaves_of_word(w, word)));
-    }
-    for leaf in leaves {
-      self.insert_handle(leaf, None)?;
+  fn place_slots(&mut self, input: impl IntoIterator<Item = Slot>) -> Result<(), PirError> {
+    for slot in input {
+      self.insert(slot)?;
     }
     Ok(())
   }
@@ -348,8 +252,8 @@ impl CuckooTable {
       let bucket = cuckoo_hash(table as u32, digest, self.params.table_size);
       let len = self.bucket_len[self.bucket_no(table, bucket)] as usize;
       let start = self.slot_no(table, bucket, 0);
-      for (idx, &h) in self.slots[start..start + len].iter().enumerate() {
-        if &self.digest_of(h) == digest {
+      for (idx, slot) in self.slots[start..start + len].iter().enumerate() {
+        if &slot.as_ref().expect("occupied bucket position").digest == digest {
           return Some((table, bucket, idx));
         }
       }
@@ -361,138 +265,120 @@ impl CuckooTable {
     if let Some((t, b, i)) = self.find(digest) {
       return self.slot(t, b, i);
     }
-    self.stash.iter().map(|&h| self.resolve(h)).find(|s| &s.digest == digest)
+    self.stash.iter().find(|s| &s.digest == digest).copied()
   }
 
-  /// Inserts a real entry. Its digest must not be present yet and its leaf must have no entry.
-  /// Returns the table positions that changed, in order. On `CuckooFull` the table is left as
-  /// it was (the eviction walk is undone).
+  /// Inserts an entry. Its digest must not be present and its leaf must be empty.
+  /// On CuckooFull, all bucket positions and leaf locations are restored.
   pub fn insert(&mut self, slot: Slot) -> Result<Vec<TableUpdate>, PirError> {
+    if slot.leaf as usize >= self.positions.len() {
+      return Err(PirError::IndexOutOfRange(slot.leaf));
+    }
     if self.contains_leaf(slot.leaf) {
       return Err(PirError::State("leaf already has a keyword entry"));
     }
-    self.real.insert(slot.leaf, slot);
     let mut updates = Vec::new();
-    let res = self.insert_handle(slot.leaf, Some(&mut updates));
-    if res.is_err() {
-      self.real.remove(&slot.leaf);
-    }
-    res.map(|_| updates)
+    self.insert_slot(slot, Some(&mut updates))?;
+    Ok(updates)
   }
 
-  /// Inserts the synthetic entry of `leaf` (after `enable_synthetic`). `updates` collects the
-  /// changed positions if given (bulk builds pass `None`).
-  pub fn insert_synthetic(&mut self, leaf: u32, updates: Option<&mut Vec<TableUpdate>>) -> Result<(), PirError> {
-    if self.contains_leaf(leaf) {
-      return Err(PirError::State("leaf already has a keyword entry"));
-    }
-    self.synthetic.as_mut().ok_or(PirError::State("synthetic entries are not enabled"))?.set(leaf, true);
-    let res = self.insert_handle(leaf, updates);
-    if res.is_err() {
-      self.synthetic.as_mut().unwrap().set(leaf, false);
-    }
-    res
-  }
-
-  /// Places a handle, evicting along a random walk when every candidate bucket is full.
-  fn insert_handle(&mut self, handle: u32, mut updates: Option<&mut Vec<TableUpdate>>) -> Result<(), PirError> {
+  fn insert_slot(&mut self, mut slot: Slot, mut updates: Option<&mut Vec<TableUpdate>>) -> Result<(), PirError> {
+    let incoming_leaf = slot.leaf;
     let tables = self.params.num_tables as usize;
     let bucket_size = self.params.bucket_size as usize;
-    let mut h = handle;
-    let mut digest = self.digest_of(h);
-    // (position, previous handle) of every swap, to undo a failed walk.
-    let mut swaps: Vec<(usize, u32)> = Vec::new();
+    let mut swaps: Vec<(usize, Slot)> = Vec::new();
     for _ in 0..self.params.max_attempts {
       for table in 0..tables {
-        let bucket = cuckoo_hash(table as u32, &digest, self.params.table_size);
+        let bucket = cuckoo_hash(table as u32, &slot.digest, self.params.table_size);
         let b = self.bucket_no(table, bucket);
         let len = self.bucket_len[b] as usize;
         if len < bucket_size {
           let n = self.slot_no(table, bucket, len);
-          self.slots[n] = h;
+          self.slots[n] = Some(slot);
+          self.positions[slot.leaf as usize] = n as u32;
           self.bucket_len[b] = (len + 1) as u16;
           if let Some(u) = updates.as_deref_mut() {
-            u.push(TableUpdate { table: table as u8, bucket, idx: len as u16, value: Some(self.resolve(h)) });
+            u.push(TableUpdate { table: table as u8, bucket, idx: len as u16, value: Some(slot) });
           }
           return Ok(());
         }
       }
-      // Every bucket is full: swap with a random occupant and keep walking.
       let table = self.rng.gen_range(0..tables);
-      let bucket = cuckoo_hash(table as u32, &digest, self.params.table_size);
+      let bucket = cuckoo_hash(table as u32, &slot.digest, self.params.table_size);
       let idx = self.rng.gen_range(0..bucket_size);
       let n = self.slot_no(table, bucket, idx);
-      let evicted = std::mem::replace(&mut self.slots[n], h);
-      debug_assert_ne!(evicted, EMPTY, "full bucket has no empty slot");
+      let evicted = self.slots[n].replace(slot).expect("full bucket position");
+      self.positions[slot.leaf as usize] = n as u32;
       swaps.push((n, evicted));
       if let Some(u) = updates.as_deref_mut() {
-        u.push(TableUpdate { table: table as u8, bucket, idx: idx as u16, value: Some(self.resolve(h)) });
+        u.push(TableUpdate { table: table as u8, bucket, idx: idx as u16, value: Some(slot) });
       }
-      h = evicted;
-      digest = self.digest_of(h);
+      slot = evicted;
     }
     if self.stash.len() < self.params.stash_size as usize {
-      self.stash.push(h);
+      self.positions[slot.leaf as usize] = (self.slots.len() + self.stash.len()) as u32;
+      self.stash.push(slot);
       return Ok(());
     }
-    // No home for `h`: put every evicted entry back so nothing already stored is lost.
     for (n, prev) in swaps.into_iter().rev() {
-      self.slots[n] = prev;
+      self.slots[n] = Some(prev);
+      self.positions[prev.leaf as usize] = n as u32;
     }
-    if let Some(u) = updates {
-      u.clear();
-    }
+    self.positions[incoming_leaf as usize] = EMPTY;
+    if let Some(u) = updates { u.clear(); }
     Err(PirError::CuckooFull)
   }
 
-  /// Removes a digest. Returns the changed positions (the moved last entry and the cleared
-  /// tail) and the removed slot, if it was present.
   pub fn remove(&mut self, digest: &Digest) -> (Vec<TableUpdate>, Option<Slot>) {
     if let Some((table, bucket, idx)) = self.find(digest) {
-      let b = self.bucket_no(table, bucket);
-      let start = self.slot_no(table, bucket, 0);
-      let len = self.bucket_len[b] as usize;
-      let h = self.slots[start + idx];
-      let removed = self.resolve(h);
-      let last = len - 1;
-      let mut updates = Vec::with_capacity(2);
-      if idx != last {
-        let moved = std::mem::replace(&mut self.slots[start + last], EMPTY);
-        self.slots[start + idx] = moved;
-        updates.push(TableUpdate { table: table as u8, bucket, idx: idx as u16, value: Some(self.resolve(moved)) });
-      } else {
-        self.slots[start + idx] = EMPTY;
-      }
-      updates.push(TableUpdate { table: table as u8, bucket, idx: last as u16, value: None });
-      self.bucket_len[b] = last as u16;
-      self.forget(h);
-      return (updates, Some(removed));
+      return self.remove_at(table, bucket, idx);
     }
-    if let Some(pos) = self.stash.iter().position(|&h| &self.digest_of(h) == digest) {
-      let h = self.stash.swap_remove(pos);
-      let removed = self.resolve(h);
-      self.forget(h);
-      return (Vec::new(), Some(removed));
+    if let Some(pos) = self.stash.iter().position(|s| &s.digest == digest) {
+      return (Vec::new(), Some(self.remove_stash(pos)));
     }
     (Vec::new(), None)
   }
 
-  /// Removes whatever entry leaf `leaf` has.
-  pub fn remove_leaf(&mut self, leaf: u32) -> (Vec<TableUpdate>, Option<Slot>) {
-    if !self.contains_leaf(leaf) {
-      return (Vec::new(), None);
+  fn remove_at(&mut self, table: usize, bucket: u32, idx: usize) -> (Vec<TableUpdate>, Option<Slot>) {
+    let b = self.bucket_no(table, bucket);
+    let start = self.slot_no(table, bucket, 0);
+    let removed = self.slots[start + idx].take().expect("occupied bucket position");
+    let last = self.bucket_len[b] as usize - 1;
+    let mut updates = Vec::with_capacity(2);
+    if idx != last {
+      let moved = self.slots[start + last].take().expect("occupied bucket tail");
+      self.slots[start + idx] = Some(moved);
+      self.positions[moved.leaf as usize] = (start + idx) as u32;
+      updates.push(TableUpdate { table: table as u8, bucket, idx: idx as u16, value: Some(moved) });
     }
-    let d = self.digest_of(leaf);
-    self.remove(&d)
+    updates.push(TableUpdate { table: table as u8, bucket, idx: last as u16, value: None });
+    self.bucket_len[b] = last as u16;
+    self.positions[removed.leaf as usize] = EMPTY;
+    (updates, Some(removed))
   }
 
-  fn forget(&mut self, h: u32) {
-    if self.is_synthetic_handle(h) {
-      self.synthetic.as_mut().unwrap().set(h, false);
-    } else {
-      self.real.remove(&h);
+  fn remove_stash(&mut self, pos: usize) -> Slot {
+    let removed = self.stash.swap_remove(pos);
+    self.positions[removed.leaf as usize] = EMPTY;
+    if let Some(moved) = self.stash.get(pos) {
+      self.positions[moved.leaf as usize] = (self.slots.len() + pos) as u32;
     }
+    removed
   }
+
+  /// Removes a leaf directly through its bucket/stash position.
+  pub fn remove_leaf(&mut self, leaf: u32) -> (Vec<TableUpdate>, Option<Slot>) {
+    let Some(&position) = self.positions.get(leaf as usize).filter(|&&p| p != EMPTY) else {
+      return (Vec::new(), None);
+    };
+    let n = position as usize;
+    if n >= self.slots.len() {
+      return (Vec::new(), Some(self.remove_stash(n - self.slots.len())));
+    }
+    let b = n / self.params.bucket_size as usize;
+    self.remove_at(b / self.params.table_size as usize, (b % self.params.table_size as usize) as u32, n % self.params.bucket_size as usize)
+  }
+
 }
 
 #[cfg(test)]
@@ -552,38 +438,6 @@ mod tests {
     }
   }
 
-  #[test]
-  fn synthetic_and_real_entries_mix() {
-    let cfg = PirConfig::for_height(crate::config::TEST_HEIGHT_N2).unwrap();
-    assert_eq!(cfg.cuckoo.stash_size, 0);
-    let mut t = CuckooTable::new(cfg.cuckoo);
-    t.enable_synthetic(42);
-    let n = cfg.leaves();
-    for i in 0..100 {
-      t.insert(slot(i)).unwrap();
-    }
-    for leaf in 100..n {
-      t.insert_synthetic(leaf, None).unwrap();
-    }
-    assert_eq!(t.len(), n as usize);
-    assert_eq!(t.synthetic_count(), (n - 100) as usize);
-    assert_eq!(t.stash_len(), 0);
-    for i in 0..100 {
-      assert_eq!(t.get(&slot(i).digest), Some(slot(i)));
-    }
-    let s = crate::synthetic::slot(42, 3000);
-    assert_eq!(t.get(&s.digest), Some(s));
-    // A real entry replaces a synthetic one at its leaf.
-    assert!(t.insert(slot(3000)).is_err());
-    let (_, removed) = t.remove_leaf(3000);
-    assert_eq!(removed, Some(s));
-    assert!(!t.is_synthetic(3000));
-    t.insert(slot(3000)).unwrap();
-    assert_eq!(t.get(&slot(3000).digest), Some(slot(3000)));
-    assert_eq!(t.get(&s.digest), None);
-    assert_eq!(t.len(), n as usize);
-  }
-
   /// Every position below a bucket's length holds an entry, every one above is empty, and the
   /// lengths add up to the entries outside the stash.
   fn assert_consistent(t: &CuckooTable) {
@@ -593,45 +447,56 @@ mod tests {
         let len = t.bucket_len[t.bucket_no(table, bucket)] as usize;
         assert!(len <= p.bucket_size as usize);
         for idx in 0..p.bucket_size as usize {
-          assert_eq!(t.slots[t.slot_no(table, bucket, idx)] != EMPTY, idx < len);
+          assert_eq!(t.slots[t.slot_no(table, bucket, idx)].is_some(), idx < len);
         }
       }
     }
-    let mut handles: Vec<u32> = t.slots.iter().copied().filter(|&h| h != EMPTY).chain(t.stash.iter().copied()).collect();
-    assert_eq!(handles.len(), t.len());
-    handles.sort_unstable();
-    handles.dedup();
-    assert_eq!(handles.len(), t.len(), "an entry is stored twice");
+    let mut leaves: Vec<u32> = t.slots.iter().flatten().chain(t.stash.iter()).map(|s| s.leaf).collect();
+    assert_eq!(leaves.len(), t.len());
+    leaves.sort_unstable();
+    leaves.dedup();
+    assert_eq!(leaves.len(), t.len(), "an entry is stored twice");
+    for (position, slot) in t.slots.iter().enumerate() {
+      if let Some(slot) = slot {
+        assert_eq!(t.positions[slot.leaf as usize], position as u32);
+        let b = position / p.bucket_size as usize;
+        let table = b / p.table_size as usize;
+        assert_eq!(cuckoo_hash(table as u32, &slot.digest, p.table_size), (b % p.table_size as usize) as u32);
+      }
+    }
+    for (i, slot) in t.stash.iter().enumerate() {
+      assert_eq!(t.positions[slot.leaf as usize] as usize, t.slots.len() + i);
+    }
+    assert_eq!(t.positions.iter().filter(|&&p| p != EMPTY).count(), t.len());
   }
 
   #[test]
   fn parallel_build_and_rehash_keep_every_entry() {
-    // A full table (real and synthetic entries), built in parallel, then rehashed into its own
+    // A full table of credential entries, built in parallel, then rehashed into its own
     // shape and, where the next height has parameters, into that one: every entry is found each
     // time.
     for h in [TEST_HEIGHT, crate::config::TEST_HEIGHT_N2] {
       let cfg = PirConfig::for_height(h).unwrap();
       let n = cfg.leaves();
-      let built = CuckooTable::build(cfg.cuckoo, (0..300).map(slot), Some(42), 300..n).unwrap();
+      let built = CuckooTable::build(cfg.cuckoo, (0..n).map(slot)).unwrap();
       let again = built.rehashed(cfg.cuckoo).unwrap();
       let grown = PirConfig::for_height(h + 1).ok().map(|next| built.rehashed(next.cuckoo).unwrap());
       assert_eq!(grown.is_some(), h == TEST_HEIGHT);
       for t in [Some(&built), Some(&again), grown.as_ref()].into_iter().flatten() {
         assert_eq!(t.len(), n as usize);
-        assert_eq!(t.synthetic_count(), (n - 300) as usize);
         assert_consistent(t);
         for i in 0..300 {
           assert_eq!(t.get(&slot(i).digest), Some(slot(i)));
         }
         for leaf in (300..n).step_by(7) {
-          let s = crate::synthetic::slot(42, leaf);
+          let s = slot(leaf);
           assert_eq!(t.get(&s.digest), Some(s));
         }
       }
       // Inserting and removing still work on a table placed in parallel.
       let mut t = built;
       let (_, removed) = t.remove_leaf(n - 1);
-      assert_eq!(removed, Some(crate::synthetic::slot(42, n - 1)));
+      assert_eq!(removed, Some(slot(n - 1)));
       t.insert(slot(n - 1)).unwrap();
       assert_eq!(t.get(&slot(n - 1).digest), Some(slot(n - 1)));
       assert_consistent(&t);
@@ -642,21 +507,25 @@ mod tests {
   fn build_rejects_bad_input_and_too_many_entries() {
     let cfg = PirConfig::for_height(TEST_HEIGHT).unwrap();
     let n = cfg.leaves();
-    assert!(matches!(CuckooTable::build(cfg.cuckoo, [slot(1), slot(1)], None, []), Err(PirError::State(_))));
-    assert!(matches!(CuckooTable::build(cfg.cuckoo, [slot(1)], Some(1), [1]), Err(PirError::State(_))));
-    assert!(matches!(CuckooTable::build(cfg.cuckoo, [slot(n)], None, []), Err(PirError::IndexOutOfRange(_))));
+    let mut empty = CuckooTable::new(cfg.cuckoo);
+    assert!(matches!(empty.insert(slot(n)), Err(PirError::IndexOutOfRange(_))));
+    assert_consistent(&empty);
+    assert!(matches!(CuckooTable::build(cfg.cuckoo, [slot(1), slot(1)]), Err(PirError::State(_))));
+    assert!(matches!(CuckooTable::build(cfg.cuckoo, [slot(n)]), Err(PirError::IndexOutOfRange(_))));
     // A table too small for its entries: the parallel pass fills it, the rest finds no place.
     let params = CuckooParams { height: 6, num_tables: 2, table_size: 2, bucket_size: 2, stash_size: 1, max_attempts: 5, fingerprint_bits: 8 };
-    assert!(matches!(CuckooTable::build(params, (0..40).map(slot), None, []), Err(PirError::CuckooFull)));
-    let small = CuckooTable::build(params, (0..6).map(slot), None, []).unwrap();
+    assert!(matches!(CuckooTable::build(params, (0..40).map(slot)), Err(PirError::CuckooFull)));
+    let small = CuckooTable::build(params, (0..6).map(slot)).unwrap();
     assert_eq!(small.len(), 6);
     assert_consistent(&small);
+    let cramped = CuckooParams { table_size: 1, bucket_size: 1, stash_size: 0, ..params };
+    assert!(matches!(small.rehashed(cramped), Err(PirError::CuckooFull)));
+    assert_consistent(&small);
+    for i in 0..6 { assert_eq!(small.get(&slot(i).digest), Some(slot(i))); }
     // Rehashing into a shape too low for a leaf is refused.
     let higher = PirConfig::for_height(TEST_HEIGHT + 1).unwrap().cuckoo;
-    for (real, synthetic) in [(vec![slot(n)], vec![]), (vec![], vec![n + 70])] {
-      let big = CuckooTable::build(higher, real, Some(3), synthetic).unwrap();
-      assert!(matches!(big.rehashed(cfg.cuckoo), Err(PirError::IndexOutOfRange(_))));
-    }
+    let big = CuckooTable::build(higher, [slot(n)]).unwrap();
+    assert!(matches!(big.rehashed(cfg.cuckoo), Err(PirError::IndexOutOfRange(_))));
   }
 
   #[test]
@@ -665,9 +534,12 @@ mod tests {
     let mut t = CuckooTable::new(params);
     let mut failures = 0;
     for i in 0..40 {
+      let before = (t.slots.clone(), t.stash.clone(), t.positions.clone(), t.bucket_len.clone());
       if matches!(t.insert(slot(i)), Err(PirError::CuckooFull)) {
         failures += 1;
+        assert_eq!((&t.slots, &t.stash, &t.positions, &t.bucket_len), (&before.0, &before.1, &before.2, &before.3));
       }
+      assert_consistent(&t);
     }
     assert!(failures > 0);
     assert!(t.len() <= params.slots() + params.stash_size as usize);
@@ -675,5 +547,12 @@ mod tests {
     assert_eq!(t.len(), 40 - failures);
     let stored = (0..40).filter(|&i| t.get(&slot(i).digest) == Some(slot(i))).count();
     assert_eq!(stored, 40 - failures);
+    let leaves: Vec<_> = t.slots.iter().flatten().chain(t.stash.iter()).map(|s| s.leaf).collect();
+    for leaf in leaves {
+      assert_eq!(t.remove_leaf(leaf).1, Some(slot(leaf)));
+      assert!(!t.contains_leaf(leaf));
+      assert_consistent(&t);
+    }
+    assert!(t.is_empty());
   }
 }

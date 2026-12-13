@@ -1,23 +1,20 @@
 //! Timings at one height with a sizeable credential set, in process. Ignored by default:
-//!   PIR_BENCH_HEIGHT=22 PIR_BENCH_FILL=full \
+//!   PIR_BENCH_HEIGHT=22 PIR_BENCH_N=100000 \
 //!   cargo test --release --test heights -- --ignored --nocapture
-//! `PIR_BENCH_HEIGHT` (20) picks the height, `PIR_BENCH_N` (100000) the real entries, and
-//! `PIR_BENCH_FILL` (unset) a synthetic fill up to that many leaves (`full` = 2^height).
+//! `PIR_BENCH_HEIGHT` (20) picks the height; `PIR_BENCH_N` (100000) sets the entry count.
 use pirsona::client::Client;
 use pirsona::config::{PirConfig, PROD_HEIGHT};
-use pirsona::database::{Entry, PirDatabase, SyntheticFill};
+use pirsona::database::{Entry, PirDatabase};
 use pirsona::wire;
 use std::time::Instant;
+use rayon::prelude::*;
 
 fn entry(i: u32) -> Entry {
-  // Not real curve points, but valid field elements: enough to exercise hashing and packing.
-  let mut x = [0u8; 32];
-  let mut y = [0u8; 32];
-  x[..4].copy_from_slice(&i.to_be_bytes());
-  y[4..8].copy_from_slice(&i.to_be_bytes());
-  x[31] = 1;
-  y[31] = 2;
-  Entry { leaf_index: i, credential_id: format!("cred-{i}").into_bytes(), key: Some((x, y)) }
+  let mut scalar = [0u8; 32];
+  scalar[28..].copy_from_slice(&(i as u64 + 1).to_be_bytes()[4..]);
+  let key = p256::ecdsa::SigningKey::from_bytes(&scalar.into()).unwrap();
+  let p = key.verifying_key().to_encoded_point(false);
+  Entry { leaf_index: i, credential_id: format!("cred-{i}").into_bytes(), key: (p.x().unwrap()[..].try_into().unwrap(), p.y().unwrap()[..].try_into().unwrap()) }
 }
 
 #[test]
@@ -26,13 +23,9 @@ fn timings() {
   let height: u8 = std::env::var("PIR_BENCH_HEIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(PROD_HEIGHT);
   let cfg = PirConfig::for_height(height).unwrap();
   let n: u32 = std::env::var("PIR_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(100_000).min(cfg.leaves() / 2);
-  let fill = std::env::var("PIR_BENCH_FILL").ok().map(|v| SyntheticFill {
-    target: if v == "full" { cfg.leaves() as u64 } else { v.parse().expect("PIR_BENCH_FILL") },
-    seed: pirsona::synthetic::DEFAULT_SEED,
-  });
   let t = Instant::now();
-  let mut db = PirDatabase::from_entries_with_fill(cfg, (0..n).map(entry), fill).unwrap();
-  println!("height {height} (n = {}): build {n} entries + {} synthetic in {:.1} s", cfg.n(), db.synthetic_count(), t.elapsed().as_secs_f64());
+  let mut db = PirDatabase::from_par_entries(cfg, (0..n).into_par_iter().map(entry)).unwrap();
+  println!("height {height} (n = {}): build {n} entries in {:.1} s", cfg.n(), t.elapsed().as_secs_f64());
 
   let t = Instant::now();
   for i in n..n + 100 {
@@ -63,7 +56,7 @@ fn timings() {
   let t = Instant::now();
   let cands = client.finish_lookup(&bytes).unwrap();
   println!("lookup decode: {:.0} ms, {} candidate(s)", t.elapsed().as_secs_f64() * 1000.0, cands.len());
-  assert!(cands.iter().any(|c| c.leaf == target) || cands.is_empty(), "synthetic keys may not decompress");
+  assert!(cands.iter().any(|c| c.leaf == target), "requested credential must decompress");
 
   let t = Instant::now();
   let req = client.path_request(target, false).unwrap();
@@ -77,6 +70,6 @@ fn timings() {
   let path = client.finish_path(&bytes).unwrap();
   println!("path decode: {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
   assert_eq!(path.root, db.root());
-  let leaf = pirsona::merkle::leaf_hash(&entry(target).key.unwrap().0, &entry(target).key.unwrap().1).unwrap();
+  let leaf = pirsona::merkle::leaf_hash(&entry(target).key.0, &entry(target).key.1).unwrap();
   assert_eq!(pirsona::merkle::DenseMerkleTree::root_from_path(height, target, &leaf, &path.elements), db.root());
 }

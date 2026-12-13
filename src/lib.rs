@@ -12,7 +12,6 @@ pub mod config;
 pub mod cuckoo;
 pub mod error;
 pub mod kpir;
-pub mod synthetic;
 pub mod wire;
 
 #[cfg(feature = "server")]

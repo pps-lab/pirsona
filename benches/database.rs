@@ -3,15 +3,18 @@
 //! - Time to remove a credential from a full database
 //! - Time to rescale a full database to one twice as large (one tree level higher)
 //! - Time to hash the credentials of a rescaled database into its new cuckoo table, the
-//!   sequential part of rescaling
+//!   cuckoo-table part of rescaling
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use pirsona::config::PirConfig;
 use pirsona::cuckoo::CuckooTable;
-use pirsona::database::{Entry, PirDatabase, SyntheticFill};
-use pirsona::synthetic;
+use pirsona::database::PirDatabase;
+use pirsona::cuckoo::{Slot, digest};
+use rayon::prelude::*;
+#[path = "support/credentials.rs"]
+mod credentials;
 
 // Height 19 is included so Pirsona can be compared against the Zcash
 // nullifier-PIR deployment at the depth it evaluates at (see zcash-pir/).
@@ -68,25 +71,12 @@ fn config(height: u8) -> &'static PirConfig {
     PirConfig::for_height(height).unwrap_or_else(|_| panic!("no parameters for height {height}"))
 }
 
-/// A credential with a random id and key for a leaf. The coordinates are random field elements
-/// rather than a curve point, which is all the tree and the keyword table look at.
-fn random_entry(leaf_index: u32) -> Entry {
-    let mut credential_id = vec![0u8; 64];
-    let (mut x, mut y) = ([0u8; 32], [0u8; 32]);
-    fastrand::fill(&mut credential_id);
-    fastrand::fill(&mut x[1..]);
-    fastrand::fill(&mut y[1..]);
-    Entry { leaf_index, credential_id, key: Some((x, y)) }
-}
-
-/// A database with every leaf of a tree of this height occupied. The generated credentials stand
-/// in for real ones, so the database keeps no second tree over the real credentials alone (a
-/// filled database otherwise updates it on every insertion of a real credential, which a database
-/// of real credentials does not have).
+/// Every leaf is supplied as an ordinary credential with a valid P-256 key.
 fn full_database(height: u8) -> PirDatabase {
     let cfg = config(height);
-    let fill = SyntheticFill { target: cfg.leaves() as u64, seed: synthetic::DEFAULT_SEED };
-    PirDatabase::from_entries_with_fill(cfg, std::iter::empty(), Some(fill)).unwrap().without_real_tree()
+    let db = PirDatabase::from_par_entries(cfg, credentials::entries(cfg.leaves())).unwrap();
+    assert_eq!(db.leaf_count(), cfg.leaves() as usize, "credentials must populate the full tree");
+    db
 }
 
 /// Inserting and removing a credential, on one full database per height.
@@ -117,7 +107,7 @@ pub fn mutate_credentials(c: &mut Criterion) {
                     || {
                         let leaf = fastrand::u32(..leaves);
                         assert!(cell.borrow_mut().remove(leaf).unwrap());
-                        random_entry(leaf)
+                        credentials::entry(leaf)
                     },
                     |entry| cell.borrow_mut().upsert(entry).unwrap(),
                     BatchSize::PerIteration,
@@ -180,7 +170,16 @@ pub fn hash_table(c: &mut Criterion) {
     heights.extend(rescaling_heights_large());
 
     for height in heights {
-        let old = CuckooTable::build(config(height - 1).cuckoo, [], Some(synthetic::DEFAULT_SEED), 0..1u32 << (height - 1)).unwrap();
+        let slots: Vec<Slot> = credentials::entries(1u32 << (height - 1)).map(|e| {
+            let i = e.leaf_index;
+            let (x, y) = e.key;
+            let mut key = [0u8; 33];
+            key[..32].copy_from_slice(&x);
+            key[32] = y[31] & 1;
+            Slot { digest: digest(&e.credential_id), leaf: i, key }
+        }).collect();
+        let old = CuckooTable::build(config(height - 1).cuckoo, slots).unwrap();
+        assert_eq!(old.len(), 1usize << (height - 1), "credentials must populate the full tree");
         c.bench_function(&format!("hashing_h_{height}_c_{cores}"), |b| {
             b.iter(|| old.rehashed(config(height).cuckoo).unwrap());
         });

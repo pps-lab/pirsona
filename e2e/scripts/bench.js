@@ -4,7 +4,7 @@
 //   node scripts/bench.js [--runs 10] [--transport direct|relay] [--profile NAME]
 //                         [--up MBIT --down MBIT --rtt MS]      a link of your own
 //                         [--prompt-ms 0] [--think-ms 0] [--warm]
-//                         [--height 20] [--no-fill] [--prover-threads 4]
+//                         [--height 20] [--prover-threads 4]
 //                         [--device laptop-chrome] [--external] [--public-host HOST]
 //                         [--authenticator mock|platform|cross-platform]
 //                         [--out results/<device>/h<height>-<profile>-<transport>.json]
@@ -133,7 +133,7 @@ async function main() {
       deployment = await start({
         quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), relayRtt, link,
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
-        height, fill: !flag('no-fill'), publicHost: option(argv, 'public-host', null),
+        height, publicHost: option(argv, 'public-host', null),
         suitePort: suitePort ? Number(suitePort) : null,
       });
     }

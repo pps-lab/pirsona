@@ -16,19 +16,15 @@ use std::sync::Arc;
 use std::time::Instant;
 use tracing::{info, warn};
 
-/// `GET /v1/pir/info`: readiness, the served root (synthetic leaves included), and the
+/// `GET /v1/pir/info`: readiness, the credential root and the
 /// parameter shape so clients and logs can record what they ran against.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
   height: u8,
   ready: bool,
-  /// Root of the served tree, the one paths verify against (with a fill: the filled tree).
+  /// Root of the served tree, the one paths verify against.
   root: Option<String>,
-  /// Root over the real credentials alone (Node's root); equals `root` without a fill.
-  real_root: Option<String>,
-  /// Leaves holding synthetic entries (0 without a fill).
-  synthetic: usize,
   leaf_count: usize,
   epoch: u64,
   shape: Shape,
@@ -114,8 +110,6 @@ pub async fn info(State(st): State<AppState>) -> axum::Json<Info> {
     height: st.cfg.height,
     ready: db.is_some(),
     root: db.as_ref().map(|d| hex_root(&d.root())),
-    real_root: db.as_ref().map(|d| hex_root(&d.real_root())),
-    synthetic: db.as_ref().map_or(0, |d| d.synthetic_count()),
     leaf_count: db.as_ref().map_or(0, |d| d.leaf_count()),
     epoch: db.as_ref().map_or(0, |d| d.epoch()),
     shape: shape(st.cfg),

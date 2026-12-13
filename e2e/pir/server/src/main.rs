@@ -16,7 +16,7 @@ async fn main() {
     eprintln!("PIR_BIND {:?}: {e}", settings.bind);
     std::process::exit(2);
   });
-  info!(height = settings.height, threads = settings.threads, synthetic_fill = ?settings.synthetic_fill, synthetic_seed = settings.synthetic_seed, avx2_compiled = cfg!(target_feature = "avx2"), avx2_cpu = cpu_has_avx2(), "starting pir-server");
+  info!(height = settings.height, threads = settings.threads, avx2_compiled = cfg!(target_feature = "avx2"), avx2_cpu = cpu_has_avx2(), "starting pir-server");
   if cfg!(target_arch = "x86_64") && !cfg!(target_feature = "avx2") {
     tracing::warn!("built without AVX2: spiral-rs runs its scalar NTT (see pir/.cargo/config.toml)");
   }
@@ -40,7 +40,6 @@ async fn main() {
     );
   }
   state.spawn_cache_sweeper();
-  state.spawn_initial_fill();
   let listener = tokio::net::TcpListener::bind(bind).await.expect("bind");
   info!(%bind, "listening");
   axum::serve(listener, pir_server::app(state)).with_graceful_shutdown(shutdown()).await.expect("serve");

@@ -199,8 +199,7 @@ impl DenseMerkleTree {
   }
 }
 
-/// A Merkle tree that stores only its non-empty nodes: the root over the real credentials alone
-/// (what the Node app computes) while the served tree also holds a synthetic fill.
+/// A Merkle tree that stores only its non-empty nodes.
 pub struct SparseMerkleTree {
   height: u8,
   zeros: Vec<Hash>,
