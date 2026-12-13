@@ -143,7 +143,11 @@ rm -f "$ROOT/.git/pirsona-commit.bundle"
 "${ssh_cmd[@]}" -t "$host" "set -e
   command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
   [ -d $dir/.git ] || git init -q $dir
-  cd $dir && git fetch -q \$HOME/.pirsona-commit.bundle HEAD && git checkout -q --detach $commit && git submodule update --init --recursive
+  cd $dir
+  git fetch -q \$HOME/.pirsona-commit.bundle HEAD
+  # Fails, and with it the run, if files changed on the server stand in the way.
+  git checkout -q --detach $commit
+  git submodule update --init --recursive
   scripts/setup-ubuntu.sh
   . \$HOME/.cargo/env
   mkdir -p results && python3 scripts/machine_info.py --out results/machine-info.json > /dev/null 2>&1 || true
