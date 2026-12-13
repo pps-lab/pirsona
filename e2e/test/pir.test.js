@@ -167,10 +167,8 @@ let pir, server;
   assert.deepStrictEqual(Buffer.from(r.found.x), me.x);
   assert.deepStrictEqual(Buffer.from(r.found.y), me.y);
   assert.strictEqual(r.pathData.root, nodeRoot, 'PIR path root must equal the Node root');
-  const direct = await (await fetch(`${base}/v1/pubkey/${me.id}`)).json();
-  assert.strictEqual(r.found.leafIndex, direct.merkle.index);
-  assert.deepStrictEqual(r.pathData.pathElements, direct.merkle.pathElements);
-  assert.deepStrictEqual(r.pathData.pathIndices, direct.merkle.pathIndices);
+  // The third credential registered; its path is checked by the accumulator proof below.
+  assert.strictEqual(r.found.leafIndex, 2);
 
   // The split proof the widget sends, as it sends it: raw bytes, the signature half's length
   // (4 bytes, big-endian) first.

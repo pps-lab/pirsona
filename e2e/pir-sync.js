@@ -1,14 +1,14 @@
 // Pushes credential changes to the PIR service (pir/, a standalone Rust process) over its internal
 // HTTP API, so clients can fetch their own key and Merkle path from it without telling anyone which
-// credential they hold. Node stays the source of truth: every insert/delete lands in the database
+// credential they hold. Node stays the source of truth: every insert lands in the database
 // first (with its stable leaf index) and is then queued here.
 //
 // Enabled only when PIR_INTERNAL_URL and PIR_ADMIN_TOKEN are both set; otherwise every export is a
 // no-op and status() reports { enabled: false }.
 //
 // Delivery: one FIFO queue with exactly one request in flight. The head is retried with exponential
-// backoff (1 s → 30 s) until the service accepts it, so order is preserved — a delete followed by a
-// reinsert of the same id, or two upserts, do not commute. After every 5 consecutive failures, and
+// backoff (1 s → 30 s) until the service accepts it, so order is preserved — two upserts of one
+// credential do not commute. After every 5 consecutive failures, and
 // on a timer (PIR_RECONCILE_MS, default 60 s) while the queue is idle, reconcile() compares the
 // service's root with ours and streams a full snapshot when they disagree or the service is empty.
 //
@@ -16,7 +16,6 @@
 //   GET    /internal/status                 → { ready, height, root, leafCount, epoch }
 //   POST   /internal/credentials            { leafIndex, credentialId, x, y } → { root, epoch }
 //                                           507 = cuckoo table full: logged and dropped
-//   DELETE /internal/credentials/:leafIndex → { root, epoch }
 //   PUT    /internal/snapshot               NDJSON: header line { height, count, root }, then one
 //                                           { leafIndex, credentialId, x, y } per credential in leaf
 //                                           order; 409 = its root differs from the header's root
@@ -42,7 +41,7 @@ const warn = (...args) => console.warn('[pirsona] PIR sync:', ...args);
 // (fingerprint-cached, so it only hashes when a credential changed), keys index-aligned with null holes.
 let hooks = null;
 
-const queue = []; // { kind: 'upsert' | 'delete', leafIndex, credentialId, x, y, seq }
+const queue = []; // { leafIndex, credentialId, x, y, seq }
 let nextSeq = 0; // items with seq < N were committed to the database before the N-th enqueue
 let busy = false; // a request (queue head or reconcile) is in flight
 let retryTimer = null;
@@ -115,7 +114,6 @@ function enqueue(item) {
 // x, y: required base64url P-256 coordinates (or bytes).
 function enqueueUpsert({ leafIndex, credentialId, x, y }) {
   enqueue({
-    kind: 'upsert',
     leafIndex,
     credentialId,
     x: typeof x === 'string' ? x : b64url(x),
@@ -123,16 +121,8 @@ function enqueueUpsert({ leafIndex, credentialId, x, y }) {
   });
 }
 
-function enqueueDelete(leafIndex) {
-  enqueue({ kind: 'delete', leafIndex });
-}
-
-function sendItem(item) {
-  if (item.kind === 'upsert') {
-    const { leafIndex, credentialId, x, y } = item;
-    return request('POST', '/internal/credentials', { json: { leafIndex, credentialId, x, y } });
-  }
-  return request('DELETE', `/internal/credentials/${item.leafIndex}`);
+function sendItem({ leafIndex, credentialId, x, y }) {
+  return request('POST', '/internal/credentials', { json: { leafIndex, credentialId, x, y } });
 }
 
 // A request that will not succeed on retry: drop the item rather than block everything behind it.
@@ -141,7 +131,7 @@ function isPermanent(err) {
 }
 
 function describe(item) {
-  return item.kind === 'upsert' ? `upsert leaf ${item.leafIndex} (${item.credentialId})` : `delete leaf ${item.leafIndex}`;
+  return `upsert leaf ${item.leafIndex} (${item.credentialId})`;
 }
 
 function pump() {
@@ -313,4 +303,4 @@ function start(h) {
   reconcileTimer.unref();
 }
 
-module.exports = { enabled, enqueueUpsert, enqueueDelete, reconcile, status, start, HEIGHT };
+module.exports = { enabled, enqueueUpsert, reconcile, status, start, HEIGHT };

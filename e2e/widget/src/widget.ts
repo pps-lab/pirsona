@@ -1,4 +1,4 @@
-import { startRegistration, startAuthentication } from '@simplewebauthn/browser';
+import { startAuthentication } from '@simplewebauthn/browser';
 import type { ProofStrategy, WebAuthnCredential } from './proof/types';
 import type { PirConfig, PirRetriever } from './pir';
 import { FlowMetrics, resourceTimings, fromEpoch } from './metrics';
@@ -10,8 +10,6 @@ const params = new URLSearchParams(window.location.search);
 const relayed = params.get('ohttp') === '1';
 // The session the page created.
 const sessionId = params.get('session');
-const theme = params.get('theme') || 'light';
-const action = params.get('action') || '';
 
 // End-to-end benchmark (public/bench-e2e.html). `mockPasskey=1` signs with the software key the bench
 // page registered (auth/mock-passkey.ts) instead of opening the passkey prompt; `promptMs` holds that
@@ -41,7 +39,6 @@ if (relayed) {
 }
 
 let baseUrl = '/widget/' + sessionId;
-let parentOrigin: string | null = null;
 // Latency instrumentation (metrics.ts): user steps, transfers and compute stages of this page.
 const metrics = new FlowMetrics();
 let proverTimingsRecorded = false;
@@ -51,7 +48,7 @@ let passkeysSupported: boolean | null = null;
 let proofStrategy: ProofStrategy | null = null;
 let stateBeforeError = 'form';
 // A passkey ceremony is in flight. A second click would start another WebAuthn request, which
-// aborts the first one and surfaces as "No passkey used" — so both buttons are off until it ends.
+// aborts the first one and surfaces as "No passkey used" — so the button is off until it ends.
 let passkeyBusy = false;
 // Private retrieval of our key + Merkle path (see pir.ts).
 let pirConfig: PirConfig | null = null;
@@ -72,7 +69,7 @@ let checkboxClicked = false;
 
 // Passkey options fetched while the form is on screen, so "Use existing" goes straight to the prompt
 // (and stays inside Safari's user-activation window). One use only: the server keeps one challenge per
-// session, and /register/start replaces it.
+// session.
 let verifyOptions: Promise<any> | null = null;
 
 // --- ZK proof strategy (lazy-loaded) ---
@@ -256,18 +253,9 @@ function announce(text: string) {
   if (el) el.textContent = text;
 }
 
-// --- postMessage helpers ---
+// The benchmark's rows go to the page that shows this widget in an iframe (bench-e2e.ts, same origin).
 function postToParent(type: string, data: any) {
-  const target = window.parent;
-  if (!target || !parentOrigin) return;
-  target.postMessage({ type, data }, parentOrigin);
-}
-
-function sendResize() {
-  const container = document.querySelector('.widget-container');
-  if (container) {
-    postToParent('pirsona:resize', { height: (container as HTMLElement).offsetHeight });
-  }
+  if (window.parent !== window) window.parent.postMessage({ type, data }, location.origin);
 }
 
 // --- State management ---
@@ -280,14 +268,12 @@ function setState(state: string) {
   (document.querySelector('.widget-container') as HTMLElement).dataset.state = state;
   const title = el?.querySelector('.t, .s');
   if (title) announce(title.textContent || '');
-  requestAnimationFrame(sendResize);
 }
 
 // The title is the cause (one line, ellipsized; the full text is its tooltip); the line under it
 // says what happens next and offers "Try again", which works like dismiss.
-function showError(msg: string, returnTo?: string, sub = 'Nothing was shared.', kind: 'fault' | 'policy' = 'fault') {
+function showError(msg: string, returnTo?: string, sub = 'Nothing was shared.') {
   stateBeforeError = returnTo || currentState;
-  document.querySelector('.state-error')?.classList.toggle('is-policy', kind === 'policy');
   const errorText = document.querySelector('.error-text') as HTMLElement | null;
   if (errorText) { errorText.textContent = msg.replace(/\.$/, ''); errorText.title = msg; }
   const errorSub = document.querySelector('.error-sub');
@@ -329,11 +315,11 @@ function applyPasskeySupport(supported: boolean) {
   if (supported) return;
   const title = document.querySelector('.widget-title') as HTMLElement | null;
   if (title) title.textContent = 'No passkey support in this browser';
-  document.querySelectorAll<HTMLElement>('.sign-in-btn, .create-passkey-btn').forEach(btn => { btn.style.display = 'none'; });
+  document.querySelectorAll<HTMLElement>('.sign-in-btn').forEach(btn => { btn.style.display = 'none'; });
 }
 
 // Every route into the passkey form goes through here: detect platform-authenticator support once,
-// then show the form with the right buttons.
+// then show the form.
 // Detection starts at load, so the form is normally shown without waiting on it.
 let passkeySupportPromise: Promise<boolean> | null = null;
 function detectPasskeySupport(): Promise<boolean> {
@@ -401,13 +387,12 @@ function showVerified() {
 function handleSuccess(proofData: any) {
   proof = proofData;
   showVerified();
-  postToParent('pirsona:verified', { proof });
 }
 
 // --- WebAuthn handlers ---
 function setPasskeyBusy(busy: boolean) {
   passkeyBusy = busy;
-  document.querySelectorAll<HTMLButtonElement>('.sign-in-btn, .create-passkey-btn').forEach(btn => {
+  document.querySelectorAll<HTMLButtonElement>('.sign-in-btn').forEach(btn => {
     btn.disabled = busy;
     btn.setAttribute('aria-busy', String(busy));
   });
@@ -439,7 +424,7 @@ function handleVerify() {
     const endPrompt = metrics.span('passkey_prompt');
     return authenticate(options).catch(err => {
       endPrompt({ ok: false, meta: { error: String(err && err.name || err).slice(0, 80) } });
-      showError('No passkey used', 'form', 'Create one first.');
+      showError('No passkey used', 'form', 'Register one first.');
       metrics.end(false, { stage: 'passkey_prompt' });
       return null;
     }).then(credential => {
@@ -537,71 +522,10 @@ function handleVerify() {
   })
   .catch(error => {
     showError(error.message || 'Verification failed', 'form');
-    postToParent('pirsona:error', { error: error.message });
     metrics.end(false, { error: String(error && error.message || error).slice(0, 200) });
   })
   .finally(() => setPasskeyBusy(false));
 }
-
-function handleCreatePasskey() {
-  if (passkeyBusy) return;
-  clearError();
-  metrics.begin('register', 'create_click');
-
-  setPasskeyBusy(true);
-  verifyOptions = null; // register/start replaces the session's challenge
-  metrics.timeFetch('http', baseUrl + '/register/start', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  })
-  .then(res => {
-    if (!res.ok) throw new Error('Failed to start registration');
-    return res.json();
-  })
-  .then(regOptions => {
-    const endPrompt = metrics.span('passkey_create_prompt');
-    return startRegistration(regOptions).then(regCredential => {
-      endPrompt({ ok: true });
-      return metrics.timeFetch('http', baseUrl + '/register/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(regCredential),
-      }).then(res => {
-        if (!res.ok) return res.json().then(d => {
-          throw Object.assign(new Error(d.error || 'Registration failed'), { code: d.code });
-        });
-        return res.json();
-      }).then(result => {
-        // Stored without an attestation (a benchmark server): say so, the key is not proven hardware-backed.
-        if (result.attested === false) console.warn(`[pirsona] registered without attestation (format ${result.fmt})`);
-        setProgress(0.6, result.attested === false ? 'Registered without attestation: not proven hardware-backed' : 'Registering your key');
-        setState('loading');
-
-        return new Promise<void>(r => { setTimeout(r, 3000); }).then(() => {
-            fetch(baseUrl + '/done', { method: 'POST' }).catch(() => {});
-          handleSuccess(result.proof);
-          metrics.end(true);
-        });
-      });
-    }, err => {
-      endPrompt({ ok: false, meta: { error: String(err && err.name || err).slice(0, 80) } });
-      throw err;
-    });
-  })
-  .catch(error => {
-    const policy = KEY_POLICY_HINTS[error.code];
-    if (policy) showError(error.message, 'form', policy, 'policy');
-    else showError(error.message || 'Something went wrong', 'form');
-    postToParent('pirsona:error', { error: error.message, code: error.code });
-    metrics.end(false, { error: String(error && error.message || error).slice(0, 200), code: error.code ?? null });
-  })
-  .finally(() => setPasskeyBusy(false));
-}
-
-// Subline for a passkey the server refused to add to the set.
-const KEY_POLICY_HINTS: Record<string, string> = {
-  no_attestation: 'Use a hardware-backed key.',
-};
 
 // --- Checkbox click ---
 function handleCheckboxClick() {
@@ -648,9 +572,6 @@ function bindEvents() {
   bindPirUpload(checkboxLabel);
   bindPirUpload(signInBtn);
 
-  const createBtn = document.querySelector('.create-passkey-btn');
-  if (createBtn) createBtn.addEventListener('click', handleCreatePasskey);
-
   const infoBtn = document.querySelector('.widget-info-btn');
   if (infoBtn) infoBtn.addEventListener('click', () => {
     setState('info');
@@ -665,22 +586,12 @@ function bindEvents() {
   if (errorClose) errorClose.addEventListener('click', dismissError);
 }
 
-// --- ResizeObserver ---
-const observer = new ResizeObserver(() => { sendResize(); });
-observer.observe(document.querySelector('.widget-container')!);
-
 // Unrecoverable (no usable session): the error row without a retry or dismiss.
 function showFatal(msg: string, sub = 'Reload the page to try again.') {
   document.querySelector('.error-text')!.textContent = msg;
   document.querySelector('.error-sub')!.textContent = sub;
   (document.querySelector('.error-close') as HTMLElement).style.display = 'none';
   setState('error');
-}
-
-// --- Theme: light, dark or auto (follows the visitor's system setting) ---
-function applyTheme() {
-  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 
 // --- Benchmark autorun ---
@@ -749,10 +660,8 @@ function runBench() {
 
 // --- Init ---
 async function init() {
-  applyTheme();
   bindEvents();
   detectPasskeySupport();
-  if (theme === 'auto') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
   if (!sessionId) {
     showFatal('Missing session ID');
@@ -773,7 +682,6 @@ async function init() {
     return res.json();
   })
   .then(config => {
-    parentOrigin = config.origin;
     // Relay mode: same-origin paths, so PIR goes through the relay like every other API call.
     if (config.treeDepth) treeDepth = config.treeDepth;
     pirConfig = config.pir && config.pir.url ? { url: relayed ? '' : config.pir.url, height: config.pir.height } : null;
@@ -783,15 +691,10 @@ async function init() {
 
     if (config.proof) {
       handleSuccess(config.proof);
-    } else if (action === 'create') {
-      setState('form');
-      handleCreatePasskey();
     } else {
       setState('checkbox');
     }
 
-    const container = document.querySelector('.widget-container') as HTMLElement;
-    postToParent('pirsona:ready', { height: container.offsetHeight });
     if (bench && !config.proof) runBench();
     metrics.mark('widget_ready', { duration: metrics.now(), meta: { returned: Boolean(config.proof), pir: Boolean(pirConfig) } });
   })
