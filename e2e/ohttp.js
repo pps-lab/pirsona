@@ -29,10 +29,9 @@ const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 // The only routes reachable through the relay. Everything else stays out,
 // so the gateway can't be used to reach anything a widget or the app has no business calling.
 const SESSION_ID = '[0-9a-f]{32}';
-const CREDENTIAL_ID = '[A-Za-z0-9_-]+';
 const ALLOWED_ROUTES = {
   GET: new RegExp(`^/(widget/${SESSION_ID}/config|v1/(merkle-root|pir))$`),
-  POST: new RegExp(`^/(widget/session|widget/${SESSION_ID}/(register/(start|complete)|verify/(start|proof)|done)|v1/credentials/${CREDENTIAL_ID}/delete(/start)?)$`),
+  POST: new RegExp(`^/(widget/session|widget/${SESSION_ID}/(verify/(start|proof)|done))$`),
 };
 
 // Served by the PIR service, not this app. Going through the relay keeps the visitor's IP from it too.
@@ -172,11 +171,6 @@ async function handleInnerRequest(gateway, plaintext, { host, port }) {
     const value = request.headers.get(name);
     if (value !== null) headers[name] = value;
   }
-  // Browsers won't let a script set Origin, so the widget sends the embedding site's origin here, read
-  // from the postMessage event. Handlers then see a normal Origin (requireApiKey, sessions). Like Origin
-  // on a direct request from outside a browser, a custom client can forge this: it isn't proof.
-  const siteOrigin = request.headers.get('x-pirsona-origin');
-  if (siteOrigin) headers.origin = siteOrigin;
   const body = Buffer.from(await request.arrayBuffer());
   if (isPir) return dispatchToPir({ target: pathname, headers, body });
   return dispatch({ method: request.method, target: pathname + search, headers, body, host, port });

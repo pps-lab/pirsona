@@ -179,14 +179,13 @@ setInterval(() => {
   }
 }, 2 * 60 * 1000);
 
-function createSession({ origin = '' }) {
+function createSession() {
   const id = crypto.randomBytes(16).toString('hex');
   const session = {
     id,
     status: 'pending',
     createdAt: Date.now(),
     expiresAt: Date.now() + SESSION_TTL_MS,
-    origin,
     currentChallenge: null,
     proof: null,
   };
@@ -225,27 +224,12 @@ function getWidgetRPConfig(req) {
   return { rpID, rpName: 'Pirsona', origin };
 }
 
-// --- Widget session endpoints (iframe-based cross-site auth) ---
-
-// CORS preflight for widget session creation
-app.options('/widget/session', (req, res) => {
-  res.set({
-    'Access-Control-Allow-Origin': req.get('origin') || '*',
-    'Access-Control-Allow-Methods': 'POST',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Max-Age': '86400',
-  });
-  res.status(204).end();
-});
+// --- Widget session endpoints ---
 
 // Create widget session
 app.post('/widget/session', (req, res) => {
-  const origin = req.get('origin') || '';
-  const session = createSession({ origin });
-
+  const session = createSession();
   console.log(`[widget] Created session ${session.id} (map size: ${sessions.size})`);
-
-  res.set('Access-Control-Allow-Origin', origin || '*');
   res.json({ sessionId: session.id });
 });
 
@@ -260,13 +244,10 @@ app.get('/widget/:id/config', (req, res) => {
     return res.status(410).json({ error: 'Session expired' });
   }
   res.json({
-    origin: session.origin,
     status: session.status,
     proof: session.proof,
     pir: PIR_URL ? { url: PIR_URL, height: merkle.TREE_DEPTH } : null,
     treeDepth: merkle.TREE_DEPTH,
-    // This server's origin, for a widget served from another host.
-    apiOrigin: getWidgetRPConfig(req).origin,
   });
 });
 
@@ -309,6 +290,7 @@ function p256ToCredential(x, y) {
 // With ALLOW_UNATTESTED_REGISTRATION=1, /widget/:id/register/dev stores a P-256 public key without
 // an attestation, so the benchmark can enroll its software key (widget/src/auth/mock-passkey.ts).
 // The key is stored like any other credential and joins the Merkle tree. 404 when disabled.
+// The benchmark page sends its stored key on every load: one that is already here stays as it is.
 const ALLOW_UNATTESTED_REGISTRATION = process.env.ALLOW_UNATTESTED_REGISTRATION === '1';
 app.post('/widget/:id/register/dev', async (req, res) => {
   if (!ALLOW_UNATTESTED_REGISTRATION) {
@@ -328,9 +310,12 @@ app.post('/widget/:id/register/dev', async (req, res) => {
     const cred = p256ToCredential(submitted.x, submitted.y);
     const credentialId = req.body.credentialId || cred.credentialId;
 
-    const { leafIndex } = await db.saveCredential(credentialId, isoBase64URL.toBuffer(credentialId), cred.cosePubKey, 0);
-    pirSync.enqueueUpsert({ leafIndex, credentialId, x: isoBase64URL.fromBuffer(submitted.x), y: isoBase64URL.fromBuffer(submitted.y) });
-    console.warn(`[pirsona] ⚠️  DEV registered UNATTESTED credential ${credentialId}`);
+    const stored = await db.getCredential(credentialId);
+    if (!stored || !stored.credentialPublicKey.equals(cred.cosePubKey)) {
+      const { leafIndex } = await db.saveCredential(credentialId, isoBase64URL.toBuffer(credentialId), cred.cosePubKey, 0);
+      pirSync.enqueueUpsert({ leafIndex, credentialId, x: isoBase64URL.fromBuffer(submitted.x), y: isoBase64URL.fromBuffer(submitted.y) });
+      console.warn(`[pirsona] ⚠️  DEV registered UNATTESTED credential ${credentialId}`);
+    }
 
     const proof = markAuthenticated(session);
     res.json({ verified: true, dev: true, credentialId, proof });
@@ -448,10 +433,10 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expec
   const split = proofType === 'zk-webauthn-split';
   if (split !== (circuitVersion === VEGA_SPLIT_CIRCUIT_VERSION)) return { ok: false, status: 400, error: 'proofType does not match x-pirsona-circuit' };
   if (proofType === 'zk-webauthn-v2' || split) {
-    const roots = await acceptableRoots();
+    const { tree } = await buildCredentialMerkleTree();
     let expected;
     try {
-      expected = vega.expectedPublicValues(expectedChallenge, roots[0]);
+      expected = vega.expectedPublicValues(expectedChallenge, tree.root);
     } catch (e) {
       return { ok: false, status: 400, error: 'Invalid challenge' };
     }
@@ -470,8 +455,7 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expec
     if (publicValues[0] !== expected[0] || publicValues[1] !== expected[1]) {
       return { ok: false, status: 400, error: 'Challenge mismatch' };
     }
-    const rootOk = roots.some((root, i) => publicValues[2] === (i === 0 ? expected[2] : vega.expectedPublicValues(expectedChallenge, root)[2]));
-    if (!rootOk) {
+    if (publicValues[2] !== expected[2]) {
       return { ok: false, status: 400, error: 'Merkle root mismatch' };
     }
     return { ok: true, verifyMs };
@@ -511,16 +495,10 @@ app.post('/widget/:id/verify/proof', express.raw({ type: 'application/octet-stre
 
 // Build the Poseidon Merkle tree (P-256 field, see merkle.js) from all stored credentials, each at
 // its stable leaf index (credentials.js). Returns the tree, the leaf commitments and public keys index-aligned
-// with the tree (`leaves[i]`, `keys[i] = { id, x, y }` with x/y raw bytes;
-// `null` in `keys` marks a hole left by a deleted credential), and a map from credential ID to leaf
-// index. Hashing is ~40µs per node, so the result is cached until a credential, its index or its key
-// changes.
+// with the tree (`leaves[i]`, `keys[i] = { id, x, y }` with x/y raw bytes; `null` in `keys` marks
+// an unused index), and a map from credential ID to leaf index. Hashing is ~40µs per node, so the
+// result is cached until a credential, its index or its key changes.
 let merkleCache = null;
-// Roots that were current recently, root → time they were replaced. A client that fetched its path
-// from the PIR service just before a registration or deletion proves
-// against the previous root; verifyInclusionProof accepts those for ROOT_WINDOW_MS.
-const ROOT_WINDOW_MS = Number(process.env.ROOT_WINDOW_MS) || 10 * 60 * 1000;
-const recentRoots = new Map();
 async function buildCredentialMerkleTree() {
   const allCreds = await db.getAllCredentials();
   const fp = crypto.createHash('sha256');
@@ -542,25 +520,8 @@ async function buildCredentialMerkleTree() {
     idToIndex.set(c.id, i);
   }
   const tree = await merkle.buildMerkleTree(entries);
-  if (merkleCache && merkleCache.tree.root !== tree.root) {
-    const now = Date.now();
-    recentRoots.set(merkleCache.tree.root, now);
-    for (const [root, replacedAt] of recentRoots) if (now - replacedAt > ROOT_WINDOW_MS) recentRoots.delete(root);
-  }
   merkleCache = { fingerprint, tree, leaves, keys, idToIndex };
   return merkleCache;
-}
-
-// The current root first, then every root replaced less than ROOT_WINDOW_MS ago. Note that a
-// credential deleted within the window can still prove against the root it was part of.
-async function acceptableRoots() {
-  const { tree } = await buildCredentialMerkleTree();
-  const now = Date.now();
-  const roots = [tree.root];
-  for (const [root, replacedAt] of recentRoots) {
-    if (now - replacedAt <= ROOT_WINDOW_MS && root !== tree.root) roots.push(root);
-  }
-  return roots;
 }
 
 // Queue a stored credential for the PIR service (no-op unless pir-sync is enabled).
@@ -584,136 +545,12 @@ app.get('/v1/merkle-root', async (req, res) => {
     res.status(500).json({ error: 'Internal error' });
   }
 });
-// Public key lookup by credential ID.
-// Returns raw P-256 x/y coordinates, Poseidon commitment, and Merkle inclusion proof.
-// This tells the server which credential is asked about, so no presence check uses it: the
-// benchmark page asks whether its software key is registered, and the tests use it as a reference.
-app.get('/v1/pubkey/:credentialId', async (req, res) => {
-  try {
-    const storedCred = await db.getCredential(req.params.credentialId);
-    if (!storedCred) {
-      return res.status(404).json({ error: 'Credential not found' });
-    }
-
-    const coords = credentialP256Coords(storedCred.credentialPublicKey);
-    const { x, y } = coords;
-
-    const { tree, leaves, idToIndex } = await buildCredentialMerkleTree();
-    const leafIndex = idToIndex.get(req.params.credentialId); // the credential's leaf_index
-    if (leafIndex === undefined) {
-      return res.status(404).json({ error: 'Credential not found' });
-    }
-    const proof = merkle.getMerkleProof(tree, leafIndex);
-
-    res.json({
-      x: isoBase64URL.fromBuffer(x),
-      y: isoBase64URL.fromBuffer(y),
-      commitment: leaves[leafIndex],
-      merkle: {
-        root: proof.root,
-        index: leafIndex,
-        depth: merkle.TREE_DEPTH,
-        pathElements: proof.pathElements,
-        pathIndices: proof.pathIndices,
-        leafCount: leaves.length,
-      },
-    });
-  } catch (error) {
-    console.error('Pubkey lookup error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-
 // Where clients fetch their key and Merkle path privately (see pir/ and pir-sync.js), and how far
 // the sync to the PIR service is.
 app.get('/v1/pir', (req, res) => {
   if (!PIR_URL) return res.status(404).json({ error: 'PIR not configured' });
   res.set('Cache-Control', 'no-cache');
   res.json({ url: PIR_URL, height: merkle.TREE_DEPTH, sync: pirSync.status() });
-});
-
-
-// --- Credential deletion ---
-// Only the holder of the private key can delete its credential: it signs a one-time challenge
-// with that key, in the same assertion format as authentication
-// (ECDSA P-256 over authData || SHA256(clientData), clientData = {"type":"webauthn.get","challenge":"<challenge>"}).
-// Deleting changes the credential set, so the Merkle tree rebuilds on the next request.
-// Delete challenges are separate from widget-session challenges, so a signature from one flow can't
-// be replayed in the other.
-const DELETE_CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const DELETE_CHALLENGE_MAX = 10000;
-const deleteChallenges = new Map(); // challenge → { credentialId, expiresAt }
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [challenge, entry] of deleteChallenges) {
-    if (now > entry.expiresAt) deleteChallenges.delete(challenge);
-  }
-}, 2 * 60 * 1000);
-
-app.post('/v1/credentials/:credentialId/delete/start', async (req, res) => {
-  try {
-    const storedCred = await db.getCredential(req.params.credentialId);
-    if (!storedCred) return res.status(404).json({ error: 'Credential not found' });
-    if (deleteChallenges.size >= DELETE_CHALLENGE_MAX) return res.status(503).json({ error: 'Try again later' });
-
-    const challenge = crypto.randomBytes(32).toString('base64url');
-    deleteChallenges.set(challenge, { credentialId: req.params.credentialId, expiresAt: Date.now() + DELETE_CHALLENGE_TTL_MS });
-    res.json({ challenge });
-  } catch (error) {
-    console.error('Credential delete start error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
-});
-
-// Body: { challenge, authenticatorData, clientData, signature } — the byte fields base64url.
-app.post('/v1/credentials/:credentialId/delete', async (req, res) => {
-  try {
-    const { credentialId } = req.params;
-    const { challenge, authenticatorData, clientData, signature } = req.body;
-    if (!challenge || !authenticatorData || !clientData || !signature) {
-      return res.status(400).json({ error: 'Missing challenge, authenticatorData, clientData or signature' });
-    }
-
-    const entry = deleteChallenges.get(challenge);
-    deleteChallenges.delete(challenge);
-    if (!entry || entry.credentialId !== credentialId || Date.now() > entry.expiresAt) {
-      return res.status(400).json({ error: 'Challenge expired or unknown' });
-    }
-
-    const clientDataBytes = Buffer.from(isoBase64URL.toBuffer(clientData));
-    let signedChallenge;
-    try {
-      signedChallenge = JSON.parse(clientDataBytes.toString('utf8')).challenge;
-    } catch (e) {
-      return res.status(400).json({ error: 'Invalid clientData' });
-    }
-    if (signedChallenge !== challenge) return res.status(400).json({ error: 'Challenge mismatch' });
-
-    const storedCred = await db.getCredential(credentialId);
-    if (!storedCred) return res.status(404).json({ error: 'Credential not found' });
-    const coords = credentialP256Coords(storedCred.credentialPublicKey);
-    const { x, y } = coords;
-
-    const key = crypto.createPublicKey({
-      key: { kty: 'EC', crv: 'P-256', x: isoBase64URL.fromBuffer(x), y: isoBase64URL.fromBuffer(y) },
-      format: 'jwk',
-    });
-    const signedData = Buffer.concat([
-      Buffer.from(isoBase64URL.toBuffer(authenticatorData)),
-      crypto.createHash('sha256').update(clientDataBytes).digest(),
-    ]);
-    const valid = crypto.verify('sha256', signedData, key, Buffer.from(isoBase64URL.toBuffer(signature)));
-    if (!valid) return res.status(400).json({ error: 'Signature verification failed' });
-
-    const leafIndex = await db.deleteCredential(credentialId);
-    if (leafIndex !== null) pirSync.enqueueDelete(leafIndex);
-    console.log(`[pirsona] deleted credential ${credentialId} (leaf ${leafIndex})`);
-    res.json({ deleted: true });
-  } catch (error) {
-    console.error('Credential delete error:', error);
-    res.status(500).json({ error: 'Internal error' });
-  }
 });
 
 // Widget done: the page that finished the check has shown its success state.
@@ -729,12 +566,8 @@ app.post('/widget/:id/done', (req, res) => {
   res.json({ ok: true });
 });
 
-// Serve widget page with correct headers for iframe embedding
+// The widget page, which the benchmark page shows in an iframe.
 app.get('/widget', (req, res) => {
-  res.set({
-    'Permissions-Policy': 'publickey-credentials-get=(self), publickey-credentials-create=(self)',
-    'Content-Security-Policy': "frame-ancestors *;",
-  });
   res.sendFile('widget.html', { root: 'public' });
 });
 

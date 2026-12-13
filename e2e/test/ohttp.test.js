@@ -125,16 +125,16 @@ async function main() {
     assert.strictEqual(root_.status, 200);
     assert.ok((await root_.json()).root !== undefined);
 
-    // A POST body and inner headers reach the handler: x-pirsona-origin stands in for Origin.
+    // A POST reaches its handler, and the session it makes is there for the next request.
     const created = await client.send(new Request(url('/widget/session'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-pirsona-origin': 'https://shop.example' },
+      headers: { 'Content-Type': 'application/json' },
       body: '{}',
     }));
     assert.strictEqual(created.status, 200);
     const { sessionId } = await created.json();
     const widgetConfig = await (await client.send(new Request(url(`/widget/${sessionId}/config`)))).json();
-    assert.strictEqual(widgetConfig.origin, 'https://shop.example');
+    assert.strictEqual(widgetConfig.status, 'pending');
 
     // The widget's x-pirsona-circuit header reaches the proof handler: an unsupported version is refused
     // there (a dropped header would mean the legacy circuit, and a different error).
@@ -184,20 +184,8 @@ async function main() {
     assert.strictEqual(large.status, 400);
     assert.strictEqual((await large.json()).error, 'Session expired');
 
-    // The app's credential deletion reaches its handlers: this 404 is theirs, not the gateway's.
-    for (const route of ['delete/start', 'delete']) {
-      const deletion = await client.send(new Request(url(`/v1/credentials/AbC_d-1/${route}`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challenge: 'c', authenticatorData: 'a', clientData: 'd', signature: 's' }),
-      }));
-      const expected = route === 'delete' ? 400 : 404; // an unknown challenge fails before the lookup
-      assert.strictEqual(deletion.status, expected, route);
-      assert.notStrictEqual((await deletion.json()).error, 'Not found', route);
-    }
-
     // Routes off the allowlist don't exist through the relay, even real ones.
-    for (const blocked of ['/auth/me', '/api/keys', '/v1/pubkey/abc', '/account']) {
+    for (const blocked of ['/auth/me', '/api/keys', '/bench/results', '/account']) {
       assert.strictEqual((await client.send(new Request(url(blocked)))).status, 404, blocked);
     }
     assert.strictEqual((await client.send(new Request(url('/v1/verify'), { method: 'POST', body: '{}' }))).status, 404);

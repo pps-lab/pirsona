@@ -1,5 +1,5 @@
 // pir-sync.js against a fake PIR service: the boot reconcile sends a snapshot when the service is
-// empty, registrations and deletions arrive in order with the right leaf index, a failed request is
+// empty, registrations arrive in order with the right leaf index, a failed request is
 // retried without reordering, a root mismatch triggers a snapshot, and every request carries the
 // admin token. Runs the server in a temp directory; no Rust needed.
 // Run: npm run test:pir-sync
@@ -18,7 +18,6 @@ const PORT = 4200 + Math.floor(Math.random() * 100);
 const PIR_PORT = PORT + 100;
 const base = `http://localhost:${PORT}`;
 const TOKEN = `pir_${crypto.randomBytes(12).toString('hex')}`;
-const ORIGIN = 'https://shop.example';
 
 process.chdir(dir); // credentials.js keeps ./credentials.json
 const db = require('../credentials.js');
@@ -80,10 +79,6 @@ fake.post('/internal/credentials', (req, res) => {
   }
   res.json({ root: '0x' + 'ee'.repeat(32), epoch: ++pir.epoch });
 });
-fake.delete('/internal/credentials/:leafIndex', (req, res) => {
-  record(req, null);
-  res.json({ root: '0x' + 'ee'.repeat(32), epoch: ++pir.epoch });
-});
 const fakeServer = fake.listen(PIR_PORT);
 
 // --- Helpers against the Node server ---
@@ -108,7 +103,7 @@ function p256Credential() {
 async function createSession() {
   const res = await fetch(`${base}/widget/session`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   });
   assert.strictEqual(res.status, 200);
@@ -127,25 +122,6 @@ async function register() {
   assert.strictEqual(res.status, 200, await res.clone().text());
   assert.strictEqual((await res.json()).credentialId, cred.id);
   return cred;
-}
-
-// Deletes a credential with its own key.
-async function deleteCredential(cred) {
-  const post = async (urlPath, body) => fetch(base + urlPath, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const { challenge } = await (await post(`/v1/credentials/${cred.id}/delete/start`, {})).json();
-  const clientData = Buffer.from(JSON.stringify({ challenge }));
-  const authenticatorData = Buffer.alloc(37);
-  authenticatorData[32] = 0x05;
-  const signed = Buffer.concat([authenticatorData, crypto.createHash('sha256').update(clientData).digest()]);
-  const res = await post(`/v1/credentials/${cred.id}/delete`, {
-    challenge,
-    authenticatorData: authenticatorData.toString('base64url'),
-    clientData: clientData.toString('base64url'),
-    signature: crypto.sign('sha256', signed, cred.privateKey).toString('base64url'),
-  });
-  assert.deepStrictEqual(await res.json(), { deleted: true });
 }
 
 async function waitForServer() {
@@ -213,13 +189,7 @@ let server;
   assert.deepStrictEqual(up.body, { leafIndex: 1, credentialId: alice.id, x: alice.x, y: alice.y });
   assert.strictEqual(up.auth, `Bearer ${TOKEN}`);
 
-  // 3. A deletion is pushed by leaf index.
-  await deleteCredential(alice);
-  const del = await waitFor((r) => r.method === 'DELETE', 'delete for alice');
-  assert.strictEqual(del.path, '/internal/credentials/1');
-  assert.strictEqual(del.auth, `Bearer ${TOKEN}`);
-
-  // 4. A 500 is retried; the item behind it waits its turn. (Leaf 1 is not reused: bob gets 2.)
+  // 3. A 500 is retried; the item behind it waits its turn.
   pir.failNextPosts = 1;
   const bob = await register();
   const carol = await register();
@@ -235,17 +205,23 @@ let server;
   assert.strictEqual(snapshots().length, 1);
   assert.ok(pir.requests.filter((r) => r.method === 'GET').length >= 2, 'timer reconcile ran');
 
-  // 5. When the service reports a different root, the timer reconcile sends a fresh snapshot, in
-  //    leaf order, with the hole left by alice skipped.
+  // 4. When the service reports a different root, the timer reconcile sends a fresh snapshot, in
+  //    leaf order.
   pir.forcedRoot = '0x' + 'ab'.repeat(32);
   const snap = await waitFor((r) => r.method === 'PUT' && r.body.header.root !== boot.body.header.root, 'mismatch snapshot');
-  assert.deepStrictEqual(snap.body.header, { height: 20, count: 3, root: await nodeRoot() });
-  assert.deepStrictEqual(snap.body.entries.map((e) => [e.leafIndex, e.credentialId]), [[0, seeded.id], [2, bob.id], [3, carol.id]]);
+  assert.deepStrictEqual(snap.body.header, { height: 20, count: 4, root: await nodeRoot() });
+  assert.deepStrictEqual(snap.body.entries.map((e) => [e.leafIndex, e.credentialId]), [[0, seeded.id], [1, alice.id], [2, bob.id], [3, carol.id]]);
   for (const r of pir.requests) assert.strictEqual(r.auth, `Bearer ${TOKEN}`);
 
-  // 6. The tree stays index-aligned around the hole: carol is still at leaf 3.
-  assert.strictEqual((await (await fetch(`${base}/v1/pubkey/${carol.id}`)).json()).merkle.index, 3);
-  assert.strictEqual((await fetch(`${base}/v1/pubkey/${alice.id}`)).status, 404);
+  // 5. Registering a key that is already there (the benchmark page does on every load) changes
+  //    nothing and pushes nothing.
+  const before = { root: await nodeRoot(), upserts: upserts().length };
+  const again = await fetch(`${base}/widget/${await createSession()}/register/dev`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ x: bob.x, y: bob.y }),
+  });
+  assert.strictEqual((await again.json()).credentialId, bob.id);
+  await sleep(300);
+  assert.deepStrictEqual({ root: await nodeRoot(), upserts: upserts().length }, before);
 
   console.log(`ok (${path.basename(__filename)})`);
 })()

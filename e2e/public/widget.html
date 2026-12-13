@@ -19,14 +19,6 @@
       --font-display: Outfit, ui-sans-serif, system-ui, sans-serif;
       color-scheme: light;
     }
-    :root[data-theme="dark"] {
-      --surface-raised: #24211f; --surface-sunken: #131110;
-      --line: #3a3633; --line-strong: #7a736d;
-      --ink: #f4f1ed; --ink-muted: #b5aea8; --ink-subtle: #948d87;
-      --blue: #8ea4ff; --blue-hover: #aabbff; --blue-soft: #232a4d; --on-blue: #1a1816;
-      --success: #4cc6c9; --danger: #ff8a80;
-      color-scheme: dark;
-    }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { background: transparent; }
@@ -45,9 +37,6 @@
     .lead { width: 24px; height: 24px; display: grid; place-items: center; color: var(--blue); position: relative; }
     .lead > svg { width: 22px; height: 22px; display: block; }
     .lead.is-danger { color: var(--danger); }
-    /* Error lead: warning triangle for faults, shield for a key the policy refused */
-    .state-error .lead .shield, .state-error.is-policy .lead .warn { display: none; }
-    .state-error.is-policy .lead .shield { display: block; }
 
     /* Text: a 14/20 title over an optional 12/16 line */
     .text { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
@@ -91,15 +80,13 @@
     .x svg { width: 18px; height: 18px; }
     .state-form .x { align-self: flex-start; margin-top: 6px; }
 
-    /* Passkey choice buttons */
+    /* Passkey button */
     .wbtns { display: grid; grid-template-columns: 1fr 1fr 30px; gap: 6px; margin-top: 6px; }
     .wbtn { height: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: var(--blue); color: var(--on-blue); font: 500 13px/18px var(--font-sans); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: background .15s, border-color .15s, transform .1s; }
     .wbtn:hover { background: var(--blue-hover); }
     .wbtn:active { transform: scale(.98); }
     .wbtn:disabled { opacity: .6; cursor: progress; }
     .wbtn:disabled:active { transform: none; }
-    .wbtn--sec { background: transparent; color: var(--ink); border-color: var(--line); }
-    .wbtn--sec:hover { background: var(--surface-sunken); border-color: var(--line-strong); }
     .wbtn svg { width: 16px; height: 16px; flex: none; }
 
     /* Handoff QR: dark modules on white (with a quiet zone), in the trail. The host page also
@@ -147,16 +134,15 @@
       <div class="trail" data-brand></div>
     </div>
 
-    <!-- 2. Choose a passkey -->
+    <!-- 2. Use a passkey -->
     <div class="state state-form">
       <span class="lead">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z"/></svg>
       </span>
       <div class="text">
-        <p class="t widget-title">Choose a passkey</p>
+        <p class="t widget-title">Use your passkey</p>
         <div class="wbtns">
           <button class="wbtn sign-in-btn">Use existing</button>
-          <button class="wbtn wbtn--sec create-passkey-btn">Create new</button>
         </div>
       </div>
       <div class="trail">
@@ -182,7 +168,6 @@
     <!-- Error -->
     <div class="state state-error">
       <span class="lead is-danger">
-        <svg class="shield" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.75c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.25-8.25-3.286zm0 13.036h.008v.008H12v-.008z"/></svg>
         <svg class="warn" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>
       </span>
       <div class="text">

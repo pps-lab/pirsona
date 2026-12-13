@@ -36,13 +36,10 @@ async function createSession(): Promise<string> {
   return data.sessionId;
 }
 
-async function keyIsRegistered(key: MockPasskey): Promise<boolean> {
-  const res = await fetch('/v1/pubkey/' + encodeURIComponent(key.credentialId));
-  return res.ok;
-}
-
+// Registers the stored key, or a new one. The server keeps a key it already has as it is, and
+// takes it again after its credential set was emptied.
 async function registerMockPasskey(): Promise<MockPasskey> {
-  const key = await createMockPasskey();
+  const key = loadMockPasskey() || await createMockPasskey();
   const sessionId = await createSession();
   const res = await fetch(`/widget/${sessionId}/register/dev`, {
     method: 'POST',
@@ -128,10 +125,9 @@ function onAuthenticatorChange() {
 
 async function ensureKey(): Promise<MockPasskey> {
   const existing = loadMockPasskey();
-  if (existing && await keyIsRegistered(existing)) return existing;
-  setStatus(existing ? 'The stored mock passkey is not on this server (database reset?); registering a new one…' : 'Registering a mock passkey…');
+  if (!existing) setStatus('Registering a mock passkey…');
   const key = await registerMockPasskey();
-  showKey(key, ' (just now)');
+  if (!existing) showKey(key, ' (just now)');
   return key;
 }
 

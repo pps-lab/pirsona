@@ -37,8 +37,7 @@ async function getZeroHashes() {
 // --- Merkle tree (fixed depth 20) ---
 
 // `entries` is an iterable of [leafIndex, leaf] pairs (0 <= leafIndex < 2^20). Indices need not be
-// contiguous: credentials keep their leaf index for life and a deleted one leaves a hole, which
-// hashes as the empty leaf like any unpopulated slot.
+// contiguous: an index without a credential hashes as the empty leaf.
 async function buildMerkleTree(entries) {
   const zeros = await getZeroHashes();
 

@@ -3,8 +3,7 @@
 // They are also written to a JSON file (CREDENTIALS_FILE, default ./credentials.json) and read
 // back at start, so a passkey registered on the benchmark page still works after a restart.
 //
-// A credential gets an append-only leaf index on insert: deleting one leaves a hole, so the other
-// leaves (and the inclusion paths clients hold) never move.
+// A credential gets an append-only leaf index on insert and keeps it for life.
 const fs = require('fs');
 const crypto = require('crypto');
 const { decodeCredentialPublicKey, cose } = require('@simplewebauthn/server/helpers');
@@ -86,13 +85,4 @@ function getAllCredentials() {
   return [...credentials.values()].sort((a, b) => a.leaf_index - b.leaf_index);
 }
 
-// Returns the freed leaf index, or null if there was no such credential.
-function deleteCredential(id) {
-  const c = credentials.get(id);
-  if (!c) return null;
-  credentials.delete(id);
-  persist();
-  return c.leaf_index;
-}
-
-module.exports = { credentialP256Coords, MAX_LEAF_INDEX, saveCredential, getCredential, getAllCredentials, deleteCredential };
+module.exports = { credentialP256Coords, MAX_LEAF_INDEX, saveCredential, getCredential, getAllCredentials };
