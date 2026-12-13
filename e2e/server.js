@@ -4,7 +4,7 @@
 // credential Merkle tree and its sync to the PIR service, and the Oblivious HTTP gateway.
 const express = require('express');
 const { generateAuthenticationOptions, generateRegistrationOptions, verifyRegistrationResponse } = require('@simplewebauthn/server');
-const { decodeCredentialPublicKey, cose, isoBase64URL, isoCBOR } = require('@simplewebauthn/server/helpers');
+const { cose, isoBase64URL, isoCBOR } = require('@simplewebauthn/server/helpers');
 const crypto = require('crypto');
 const fs = require('fs');
 
@@ -163,6 +163,7 @@ app.get(['/pir-worker.js', '/vega-worker.js'], (req, res) => res.sendFile(req.pa
 
 // The registered credentials (in memory, saved to credentials.json).
 const db = require('./credentials');
+const { credentialP256Coords } = db;
 const merkle = require('./merkle');
 const pirSync = require('./pir-sync');
 
@@ -282,6 +283,9 @@ function parseSubmittedP256(body) {
     }
   }
   if (!x || !y || x.length !== 32 || y.length !== 32) return null;
+  try {
+    crypto.ECDH.convertKey(Buffer.concat([Buffer.from([4]), x, y]), 'prime256v1');
+  } catch { return null; }
   return { x, y };
 }
 
@@ -386,8 +390,6 @@ app.post('/widget/:id/register/complete', async (req, res) => {
     if (!attested && !ALLOW_UNATTESTED_REGISTRATION) {
       return res.status(403).json({ error: 'This authenticator gave no attestation', code: 'no_attestation' });
     }
-    const coords = credentialP256Coords(Buffer.from(info.credentialPublicKey));
-    if (!coords) return res.status(400).json({ error: 'Only P-256 (ES256) keys are supported' });
     const credentialId = isoBase64URL.fromBuffer(info.credentialID);
     const { leafIndex } = await db.saveCredential(credentialId, Buffer.from(info.credentialID), Buffer.from(info.credentialPublicKey), info.counter);
     pushCredentialToPir(leafIndex, credentialId, Buffer.from(info.credentialPublicKey));
@@ -507,22 +509,9 @@ app.post('/widget/:id/verify/proof', express.raw({ type: 'application/octet-stre
   }
 });
 
-function credentialP256Coords(publicKey) {
-  let pubKey;
-  try {
-    pubKey = decodeCredentialPublicKey(publicKey);
-  } catch (e) {
-    return null;
-  }
-  const x = pubKey.get(cose.COSEKEYS.x);
-  const y = pubKey.get(cose.COSEKEYS.y);
-  if (!x || !y || x.length !== 32 || y.length !== 32) return null;
-  return { x, y };
-}
-
 // Build the Poseidon Merkle tree (P-256 field, see merkle.js) from all stored credentials, each at
 // its stable leaf index (credentials.js). Returns the tree, the leaf commitments and public keys index-aligned
-// with the tree (`leaves[i]`, `keys[i] = { id, x, y }` with x/y raw bytes or null for non-P-256 keys;
+// with the tree (`leaves[i]`, `keys[i] = { id, x, y }` with x/y raw bytes;
 // `null` in `keys` marks a hole left by a deleted credential), and a map from credential ID to leaf
 // index. Hashing is ~40µs per node, so the result is cached until a credential, its index or its key
 // changes.
@@ -547,11 +536,9 @@ async function buildCredentialMerkleTree() {
   for (const c of allCreds) {
     const i = c.leaf_index;
     const coords = credentialP256Coords(c.public_key);
-    if (coords) {
-      leaves[i] = await merkle.computeKeyCommitment(coords.x, coords.y);
-      entries.push([i, leaves[i]]);
-    }
-    keys[i] = { id: c.id, x: coords ? coords.x : null, y: coords ? coords.y : null };
+    leaves[i] = await merkle.computeKeyCommitment(coords.x, coords.y);
+    entries.push([i, leaves[i]]);
+    keys[i] = { id: c.id, x: coords.x, y: coords.y };
     idToIndex.set(c.id, i);
   }
   const tree = await merkle.buildMerkleTree(entries);
@@ -570,10 +557,6 @@ async function acceptableRoots() {
   const { tree } = await buildCredentialMerkleTree();
   const now = Date.now();
   const roots = [tree.root];
-  // The PIR service's synthetic fill (benchmarks at large heights): clients get paths in the filled
-  // tree, so its root is the one their proofs carry.
-  const sync = pirSync.status();
-  if (sync.synthetic && sync.serviceRoot && !roots.includes(sync.serviceRoot)) roots.unshift(sync.serviceRoot);
   for (const [root, replacedAt] of recentRoots) {
     if (now - replacedAt <= ROOT_WINDOW_MS && root !== tree.root) roots.push(root);
   }
@@ -586,8 +569,8 @@ function pushCredentialToPir(leafIndex, credentialId, publicKey) {
   pirSync.enqueueUpsert({
     leafIndex,
     credentialId,
-    x: coords ? isoBase64URL.fromBuffer(coords.x) : null,
-    y: coords ? isoBase64URL.fromBuffer(coords.y) : null,
+    x: isoBase64URL.fromBuffer(coords.x),
+    y: isoBase64URL.fromBuffer(coords.y),
   });
 }
 
@@ -613,9 +596,6 @@ app.get('/v1/pubkey/:credentialId', async (req, res) => {
     }
 
     const coords = credentialP256Coords(storedCred.credentialPublicKey);
-    if (!coords) {
-      return res.status(400).json({ error: 'Not a P-256 key' });
-    }
     const { x, y } = coords;
 
     const { tree, leaves, idToIndex } = await buildCredentialMerkleTree();
@@ -713,7 +693,6 @@ app.post('/v1/credentials/:credentialId/delete', async (req, res) => {
     const storedCred = await db.getCredential(credentialId);
     if (!storedCred) return res.status(404).json({ error: 'Credential not found' });
     const coords = credentialP256Coords(storedCred.credentialPublicKey);
-    if (!coords) return res.status(400).json({ error: 'Not a P-256 key' });
     const { x, y } = coords;
 
     const key = crypto.createPublicKey({

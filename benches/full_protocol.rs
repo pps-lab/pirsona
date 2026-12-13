@@ -1,8 +1,8 @@
 //! Benchmarks each phase of one presence check's retrieval: the client's Spiral key generation,
 //! then the keyword-PIR round (credential id to leaf index and public key) and the TreePIR round
 //! (leaf index to Merkle path), each split into the client's query, the server's evaluation and
-//! the client's decoding. The database is a full tree of 2^height credentials: one with a real
-//! P-256 key, which the check retrieves, and a synthetic fill for the rest.
+//! the client's decoding. All 2^height credentials have valid P-256 keys and use
+//! the ordinary credential database construction path.
 //!
 //! The server side is timed as the service runs it, from request bytes to response bytes. The
 //! keyword round carries the client's public parameters and includes deserializing them; the
@@ -16,12 +16,14 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use criterion::{BatchSize, Criterion, black_box, criterion_group, criterion_main};
-use p256::ecdsa::SigningKey;
 use pirsona::client::Client;
 use pirsona::config::PirConfig;
-use pirsona::database::{Entry, PirDatabase, SyntheticFill};
+use pirsona::database::PirDatabase;
+use rayon::prelude::*;
 use pirsona::merkle::{DenseMerkleTree, leaf_hash};
-use pirsona::{synthetic, wire};
+use pirsona::wire;
+#[path = "support/credentials.rs"]
+mod credentials;
 
 const TEST_HEIGHT_RANGE: [u8; 5] = [20, 22, 24, 26, 28];
 
@@ -44,14 +46,14 @@ fn end_to_end_protocol(c: &mut Criterion) {
     for height in bench_heights() {
         let cfg = PirConfig::for_height(height).expect("no parameters for this height");
 
-        // The credential the check retrieves, at a random leaf of an otherwise synthetic tree.
-        let key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap().verifying_key().to_encoded_point(false);
-        let (x, y): ([u8; 32], [u8; 32]) = (key.x().unwrap()[..].try_into().unwrap(), key.y().unwrap()[..].try_into().unwrap());
+        // The credential retrieved from a fully populated credential database.
         let leaf = fastrand::u32(..cfg.leaves());
-        let cred_id = b"the credential the benchmark retrieves".to_vec();
-        let wanted = Entry { leaf_index: leaf, credential_id: cred_id.clone(), key: Some((x, y)) };
-        let fill = SyntheticFill { target: cfg.leaves() as u64, seed: synthetic::DEFAULT_SEED };
-        let db = PirDatabase::from_entries_with_fill(cfg, [wanted], Some(fill)).unwrap();
+        let wanted = credentials::entry(leaf);
+        let db = PirDatabase::from_par_entries(cfg, credentials::entries(cfg.leaves()).map(|entry| {
+            if entry.leaf_index == leaf { wanted.clone() } else { entry }
+        })).unwrap();
+        let cred_id = wanted.credential_id;
+        let (x, y) = wanted.key;
         assert_eq!(db.leaf_count(), cfg.leaves() as usize);
 
         let mut group = c.benchmark_group(format!("full_protocol_h_{height}_c_{cores}"));

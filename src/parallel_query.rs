@@ -256,7 +256,7 @@ mod tests {
 
     /// Fills a database with values in the shape Spiral stores: two sub-32-bit
     /// CRT residues packed into each u64.
-    fn synthetic_db(words: usize) -> AlignedMemory64 {
+    fn packed_test_db(words: usize) -> AlignedMemory64 {
         let mut db = AlignedMemory64::new(words);
         db.as_mut_slice()
             .par_iter_mut()
@@ -274,7 +274,7 @@ mod tests {
             * params.n
             * (1 << (params.db_dim_1 + params.db_dim_2))
             * params.poly_len;
-        let db = synthetic_db(words);
+        let db = packed_test_db(words);
 
         let mut client = SpiralClient::init(params);
         let pub_params = client.generate_keys();

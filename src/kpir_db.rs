@@ -20,18 +20,7 @@ pub struct KeywordPirDatabase {
 impl KeywordPirDatabase {
   /// Builds the table from slots (digests and leaves must be distinct).
   pub fn from_slots(cfg: &'static PirConfig, slots: impl IntoIterator<Item = Slot>) -> Result<Self, PirError> {
-    Self::build(cfg, slots, None, std::iter::empty())
-  }
-
-  /// Builds the table from real slots plus, with `synthetic_seed`, the synthetic entries of
-  /// `synthetic_leaves` (leaves without a real slot).
-  pub fn build(
-    cfg: &'static PirConfig,
-    slots: impl IntoIterator<Item = Slot>,
-    synthetic_seed: Option<u64>,
-    synthetic_leaves: impl IntoIterator<Item = u32>,
-  ) -> Result<Self, PirError> {
-    Ok(Self::from_table(cfg, CuckooTable::build(cfg.cuckoo, slots, synthetic_seed, synthetic_leaves)?))
+    Ok(Self::from_table(cfg, CuckooTable::build(cfg.cuckoo, slots)?))
   }
 
   /// Packs a cuckoo table into its plaintext and Spiral sub-databases.
@@ -101,24 +90,20 @@ impl KeywordPirDatabase {
     self.table.get(digest)
   }
 
+  pub fn get_leaf(&self, leaf: u32) -> Option<Slot> {
+    self.table.get_leaf(leaf)
+  }
+
+  pub fn entries(&self) -> impl Iterator<Item = &Slot> {
+    self.table.entries()
+  }
+
   pub fn stash_len(&self) -> usize {
     self.table.stash_len()
   }
 
   pub fn contains_leaf(&self, leaf: u32) -> bool {
     self.table.contains_leaf(leaf)
-  }
-
-  pub fn is_synthetic(&self, leaf: u32) -> bool {
-    self.table.is_synthetic(leaf)
-  }
-
-  pub fn synthetic_count(&self) -> usize {
-    self.table.synthetic_count()
-  }
-
-  pub fn synthetic_seed(&self) -> Option<u64> {
-    self.table.synthetic_seed()
   }
 
   fn apply_updates(&mut self, updates: &[TableUpdate]) {
@@ -159,7 +144,7 @@ impl KeywordPirDatabase {
     Ok(())
   }
 
-  /// Removes whatever entry (real or synthetic) leaf `leaf` has.
+  /// Removes whatever entry leaf `leaf` has.
   pub fn remove_leaf(&mut self, leaf: u32) -> Option<Slot> {
     let (updates, removed) = self.table.remove_leaf(leaf);
     self.apply_updates(&updates);
@@ -236,14 +221,12 @@ mod tests {
   }
 
   #[test]
-  fn synthetic_build_then_replace() {
+  fn build_then_replace() {
     let cfg = PirConfig::for_height(TEST_HEIGHT_N2).unwrap();
     let n = cfg.leaves();
-    let mut db = KeywordPirDatabase::build(cfg, (0..10).map(slot), Some(7), 10..n).unwrap();
+    let mut db = KeywordPirDatabase::from_slots(cfg, (0..n).map(slot)).unwrap();
     assert_eq!(db.len(), n as usize);
-    assert_eq!(db.synthetic_count(), (n - 10) as usize);
-    assert!(db.is_synthetic(10) && !db.is_synthetic(9));
-    let s = crate::synthetic::slot(7, 20);
+    let s = slot(20);
     assert_eq!(db.remove_leaf(20), Some(s));
     db.insert(slot(20)).unwrap();
     assert_eq!(db.get(&slot(20).digest), Some(slot(20)));

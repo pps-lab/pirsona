@@ -17,7 +17,7 @@
     "bench": "node scripts/bench.js",
     "test:ohttp": "node test/ohttp.test.js",
     "test:bhttp": "node test/bhttp-response.test.js",
-    "test:pir-sync": "node test/pir-sync.test.js",
+    "test:pir-sync": "node test/pir-sync-root.test.js && node test/pir-sync.test.js",
     "test:pir": "node test/pir.test.js",
     "test:vega": "node test/vega-server-roundtrip.test.js"
   },

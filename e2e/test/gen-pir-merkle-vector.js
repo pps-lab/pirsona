@@ -1,5 +1,5 @@
 // Generates ../tests/vectors/merkle.json (the repository root's tests): a small depth-20 tree built by merkle.js with
-// explicit leaf indices (holes and a non-P-256 slot included), its zero hashes, root and one
+// explicit leaf indices (holes and an explicitly empty leaf included), its zero hashes, root and one
 // inclusion proof. The Rust PIR tree (../src/merkle.rs) must reproduce it bit for bit.
 //   node test/gen-pir-merkle-vector.js
 // Needs `npm run build:vega` (vega/pkg/node) for the Poseidon implementation.
