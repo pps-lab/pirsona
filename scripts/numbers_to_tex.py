@@ -268,6 +268,8 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
         if not tag:
             n.put("OhttpDirectSeconds", d_s / 1000 if known(d_s) else None, dec(1), "s", f"direct, tap to verified {link_text}", f"{where}, direct")
             n.put("OhttpRelaySeconds", r_s / 1000 if known(r_s) else None, dec(1), "s", f"through the relay, tap to verified {link_text}", f"{where}, relay")
+            # A direct series of before 2026-12-13 does not list its /widget/:id/done request, a reply
+            # of 11 bytes: the difference is that much too large (2,081 instead of 2,070 bytes at 2^28).
             n.put("OhttpKB", (r_b - d_b) / 1000 if known(d_b, r_b) else None, dec(1), "KB",
                   "bytes the relay adds to one authentication, all requests", f"{where}, relay - direct bytes_up + bytes_down")
             n.put("OhttpBytesPercent", 100 * (r_b - d_b) / d_b if known(d_b, r_b) else None, dec(2), "%", "the same, relative to direct", "as above")
