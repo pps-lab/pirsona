@@ -1,13 +1,11 @@
 // Puts the BN254 CRS the signature circuit needs into public/crs/ so the app can
-// serve it from its own origin. Prefers the copy the node benchmark already
-// downloaded; only reaches out to the network if there isn't one.
-import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+// serve it from its own origin. Downloads it once.
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = join(here, '../public/crs');
-const benchmarkCrs = join(here, '../../../benchmarks/.bb-crs');
 
 // The signature circuit is a 2^17 UltraHonk instance; barretenberg wants one
 // extra point on top of the subgroup size.
@@ -20,14 +18,6 @@ await mkdir(outputDir, { recursive: true });
 const existing = await stat(join(outputDir, 'g1.dat')).catch(() => null);
 if (existing?.size >= G1_BYTES) {
   console.log(`public/crs/g1.dat already holds ${existing.size} bytes; nothing to do`);
-  process.exit(0);
-}
-
-const cached = await stat(join(benchmarkCrs, 'bn254_g1.dat')).catch(() => null);
-if (cached?.size >= G1_BYTES) {
-  await copyFile(join(benchmarkCrs, 'bn254_g1.dat'), join(outputDir, 'g1.dat'));
-  await copyFile(join(benchmarkCrs, 'bn254_g2.dat'), join(outputDir, 'g2.dat'));
-  console.log(`copied ${cached.size} bytes of CRS from benchmarks/.bb-crs`);
   process.exit(0);
 }
 
