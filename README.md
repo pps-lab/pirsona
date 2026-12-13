@@ -170,7 +170,7 @@ The results behind the paper are in [results/paper](./results/paper/). `make pap
 | Vega and Noir proofs on the laptop | `m5_{vega,noir}_prove_results.json` | M5 Pro in headless Chrome, 2026-12-10, commit 235ccc6 |
 | Vega proofs on the phone | `iphone17pro-safari_vega_prove_results.json` | iPhone 17 Pro in Safari, 2026-12-11 |
 | Noir proofs on the phone | `iphone17pro-safari_noir_prove_results.json` | iPhone 17 Pro in Safari, 2026-12-11, commit c9ffb6f |
-| End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, 2026-12-11, commit 5b46e04 |
+| End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, 2026-12-13, commit 354510e |
 | End to end on the phone | `e2e/iphone17pro-safari/` | iPhone 17 Pro against a c8i.96xlarge, 2026-12-11, commit 4e909c8 |
 
 Notes on these runs:
@@ -180,7 +180,7 @@ Notes on these runs:
 - **Rescaling and Zcash.** Rescaling at 2^20 to 2^24 comes from an earlier c8i.96xlarge run. The Zcash side of the Zcash comparison ran on an m8i.24xlarge; our insertion times in that figure come from the c8i.96xlarge. Both were recorded with an earlier implementation that used a different Merkle hash, so a fresh run of step 2 gives somewhat different numbers; rescaling is now faster. Rescaling at 2^26 and 2^28 has no stored run.
 - **Proofs.** All proofs use the pinned circuits. The laptop's results are stored with `"device": "m5"`. The phone's Noir proofs ran all heights on one barretenberg instance. The Vega signature proof is 84.4 KB.
 - **End to end.** In both sets the PIR service was built with `parallel-query` and `-C target-cpu=native`, as in the benchmark, and the app server verified the proofs natively. The relay reaches the gateway over a hop with a 20 ms round trip ([e2e/README.md](./e2e/README.md#oblivious-http)).
-  - *Laptop*: 2^20 direct and relayed, with and without link shaping, and 2^22 to 2^28 relayed on the link (step 2 with `SKIP=pir,database,zcash`). The laptop's residential connection to eu-central-1 added 70 to 100 ms per request on top of the shaped link. 2^22 was rerun alone at commit dfc887e, after one run stalled on the network for 15 s.
+  - *Laptop*: 2^20 direct and relayed, with and without link shaping, and 2^22 to 2^28 relayed on the link (step 2 with `SKIP=pir,database,zcash`). The laptop's residential connection to eu-central-1 added 60 to 120 ms per request on top of the shaped link. The four series at 2^20 are of a second pass, after headless Chrome stopped answering during the first.
   - *Phone*: 2^20 to 2^28 through the relay and 2^28 direct, on the link. The phone's Wi-Fi added 120 to 190 ms per request.
 - **Machines.** `m5-machine-info.json` describes the laptop, and `phone-machine-info.json` the server of the phone's Vega and end-to-end runs. The phone's Noir series has its own `phone-noir-machine-info.json` and `phone-noir-run.log`.
 
