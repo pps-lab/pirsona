@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""Regenerate the CSV data behind the evaluation bar plots.
+"""Make the plot data and table bodies of the evaluation from the recorded runs.
 
-Source of truth are the LaTeX result tables that
-full_protocol_to_latex.py emits (``latency.tex`` and ``network.tex``).  We parse those tables rather
-than the raw Criterion JSON so that the figures are numerically identical to
-the breakdown tables reported in the paper.
+Inputs, each optional (an output whose inputs are missing is skipped):
 
-Proof *generation* is a client cost, so when browser prover result files are
-available (``--device-results``) the two proving columns are taken from the
-device run instead of the server table, keyed by ``merklePathLength``.  Proof
-*verification* stays with the server numbers: the relying party verifies, and
-the browser prover skips verification entirely.
+- the ``full_protocol`` benchmark's Criterion estimates (``--criterion``) and the message sizes in
+  ``network.tex`` (``--benchmarks``): the server's time and traffic per request, ``server-pir.csv``;
+- the end-to-end runs (``--e2e-results``): the latency figures on the link, the latency table and
+  the network table;
+- the proving runs in the browser (``--device-results``) and the native Vega verification
+  (``--vega-native``): the proof tables;
+- the Zcash table (``--zcash-tables``): the insertion comparison.
 
-Usage (from the paper root):
-
-    python3 plots/gen_plot_data.py
-    python3 plots/gen_plot_data.py --benchmarks /path/to/benchmarks
-
-Writes ``plots/data/system-latency.csv`` and ``plots/data/system-network.csv``.
+Usage: ``make data`` (your runs) and ``make paper-data`` (the paper's, in results/paper/).
 """
 
 from __future__ import annotations
@@ -34,6 +28,7 @@ from typing import Optional
 PAPER_ROOT = Path(__file__).resolve().parent.parent
 ZK_PASSKEYS = PAPER_ROOT.parent
 DEFAULT_BENCHMARKS = ZK_PASSKEYS / "scripts"
+DEFAULT_CRITERION = ZK_PASSKEYS / "target" / "criterion"
 # Device proving runs (e2e/scripts/proofs.js, and the paper's recordings); a directory is
 # scanned for every *prove_results* file.
 DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
@@ -41,10 +36,9 @@ DEFAULT_DEVICE_RESULTS = ZK_PASSKEYS / "results"
 # zcash-pir/scripts/zcash_pir_to_latex.py.
 DEFAULT_ZCASH_TABLES = ZK_PASSKEYS / "zcash-pir" / "scripts"
 
-# Client-side ZK rows, reported per device: (row label, field key).  The labels
-# are abbreviated to keep the table inside a single column; the field keys are
-# also CSV column names and FIELD_ALIASES entries, so they must not follow.
-ZK_CLIENT_ROWS = (
+# The Noir table's rows per device: (row label, field key).  The labels are abbreviated to keep
+# the table inside a single column.
+NOIR_CLIENT_ROWS = (
     ("Sig. witness (ms)", "sig_witness_ms"),
     ("Sig. proof (ms)", "sig_proof_ms"),
     ("Accum. witness (ms)", "acc_witness_ms"),
@@ -61,7 +55,6 @@ DEVICE_LABELS = {
 }
 
 
-
 def device_label(name: str) -> str:
     """A device's name in the tables: the paper's devices by name, others (a run of
     e2e/scripts/proofs.js, named with --device) as given."""
@@ -71,33 +64,18 @@ def device_label(name: str) -> str:
     return f"Vega: {bare}" if name.endswith(VEGA_SUFFIX) else bare
 
 
-# Vega (vega/, the pps-lab/vega-passkeys submodule) runs are keyed
-# "<device>-vega" and never feed the latency figure.  The browser benchmark proves
-# the split pair (signature + accumulator, like Noir's); a run of the combined
-# single proof (verena.se's) fills "Combined proof".  Rows
-# a device has no value for are left out.
+# Vega (vega/, the pps-lab/vega-passkeys submodule) runs are keyed "<device>-vega".
 VEGA_SUFFIX = "-vega"
-VEGA_CLIENT_ROWS = (
-    ("Sig. proof (ms)", "sig_proof_ms"),
-    ("Accum. proof (ms)", "acc_proof_ms"),
-    ("Combined proof (ms)", "vega_proof_ms"),
-)
 # Vega verification is the relying party's cost, measured natively in Rust
 # (vega/core/examples/bench_split.rs), for the split pair.
 DEFAULT_VEGA_NATIVE = ZK_PASSKEYS / "results" / "native_vega_results.json"
 
-# The two proving columns a client-device run contributes to the latency plot.
-DEVICE_ROWS = ("sig_proof", "acc_proof")
-
-# Field names differ between the node benchmark and the browser prover.
-FIELD_ALIASES = {
-    "sig_witness_ms": ("signatureWitnessMs", "signatureWitnessGenerationMs"),
-    "sig_proof_ms": ("signatureProofMs", "signatureProofGenerationMs"),
-    "acc_witness_ms": ("accumulatorWitnessMs", "accumulatorWitnessGenerationMs"),
-    "acc_proof_ms": ("accumulatorProofMs", "accumulatorProofGenerationMs"),
-    # A Vega run is either combined-only (proofMs, e.g. the iOS app) or split with
-    # the combined form measured alongside (combinedProofMs).
-    "vega_proof_ms": ("combinedProofMs", "proofMs"),
+# A proving run's fields (e2e/scripts/proofs.js), by the name they have here.
+RUN_FIELDS = {
+    "sig_witness_ms": "signatureWitnessMs",
+    "sig_proof_ms": "signatureProofMs",
+    "acc_witness_ms": "accumulatorWitnessMs",
+    "acc_proof_ms": "accumulatorProofMs",
 }
 
 HEIGHTS = (20, 22, 24, 26, 28)
@@ -109,29 +87,21 @@ E2E_LAPTOP = "laptop-chrome"
 # The requests of a presence check, by their e2e path: what the relay adds to them is the network table's Oblivious HTTP row.
 E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
 
-# (csv column, row label in latency.tex).  Latencies are milliseconds.
-LATENCY_ROWS = (
-    ("pubparams", "Public Parameter Generation (ms)"),
-    ("kpir_query", "KPIR Query (ms)"),
-    ("kpir_eval", "KPIR Eval (ms)$^\\dagger$"),
-    ("kpir_extract", "KPIR Extract (ms)"),
-    ("treepir_query", "TreePIR Query (ms)"),
-    ("treepir_eval", "TreePIR Eval (ms)$^\\dagger$"),
-    ("treepir_extract", "TreePIR Extract (ms)"),
-    ("sig_proof", "ZK Signature Proof (ms)"),
-    ("acc_proof", "ZK Accumulator Proof (ms)"),
-    ("verify", "ZK Proof Verification (ms)"),
+# The steps of one authentication: (row label of the latency breakdown table, csv column of
+# system-latency.csv).
+LATENCY_TABLE_ROWS = (
+    ("Public Params (ms)", "pubparams"),
+    ("KPIR Query (ms)", "kpir_query"),
+    ("KPIR Eval (ms)", "kpir_eval"),
+    ("KPIR Extract (ms)", "kpir_extract"),
+    ("TreePIR Query (ms)", "treepir_query"),
+    ("TreePIR Eval (ms)", "treepir_eval"),
+    ("TreePIR Extract (ms)", "treepir_extract"),
+    ("ZK Signature Proof (ms)", "sig_proof"),
+    ("ZK Accumulator Proof (ms)", "acc_proof"),
+    ("ZK Proof Verification (ms)", "verify"),
 )
-
-# (csv column, row label in network.tex).  Sizes are megabytes.
-NETWORK_ROWS = (
-    ("pubparams", "Spiral Public Params (MB)"),
-    ("kpir_query", "KPIR Query (MB)"),
-    ("kpir_response", "KPIR Response (MB)"),
-    ("treepir_query", "TreePIR Query (MB)"),
-    ("treepir_response", "TreePIR Response (MB)"),
-    ("zk_proof", "ZK Proof (MB)"),
-)
+LATENCY_COLUMNS = [column for _, column in LATENCY_TABLE_ROWS]
 
 
 def parse_table_heights(path: Path) -> tuple[tuple[int, ...], dict[str, list[Optional[float]]]]:
@@ -202,20 +172,9 @@ def optional_sum(values) -> Optional[float]:
 
 
 def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
-    """Return {device: {merkle path length: normalised run}}.
-
-    Accepts both result shapes: the node benchmark (``benchmarks/zk-proof.mjs``,
-    which nests its height under ``configuration``) and the browser proving page
-    (``e2e/scripts/proofs.js``, which reports it at the top level).
-    """
-    if path.is_dir():
-        files = sorted(
-            candidate
-            for pattern in ("*prove_results*.json", "*prove_results*.txt")
-            for candidate in path.glob(pattern)
-        )
-    else:
-        files = [path]
+    """Return {device: {merkle path length: normalised run}} from one result file of
+    e2e/scripts/proofs.js or a directory of them (*prove_results*.json)."""
+    files = sorted(path.glob("*prove_results*.json")) if path.is_dir() else [path]
 
     results: dict[str, dict[int, dict]] = {}
     for file in files:
@@ -231,9 +190,8 @@ def load_device_results(path: Path) -> dict[str, dict[int, dict]]:
 
 
 def normalise_run(data: dict, file: Path) -> dict:
-    """Flatten one run of either benchmark into a common record."""
-    configuration = data.get("configuration") or {}
-    height = data.get("merklePathLength", configuration.get("merklePathLength"))
+    """Flatten one run into a common record."""
+    height = data.get("merklePathLength")
     if height is None:
         raise ValueError(f"{file}: a run has no merklePathLength")
     height = int(height)
@@ -242,17 +200,14 @@ def normalise_run(data: dict, file: Path) -> dict:
     if data.get("prover") == "vega":
         device += VEGA_SUFFIX
     run = {"height": height, "device": device, "source": file.name}
-    for field, aliases in FIELD_ALIASES.items():
-        summary = next((data[alias] for alias in aliases if alias in data), None)
+    for field, name in RUN_FIELDS.items():
+        summary = data.get(name)
         run[field] = None if summary is None else float(summary["mean"])
-        if field in ("sig_proof_ms", "vega_proof_ms") and summary is not None:
-            run["samples"] = summary.get("samples") or []
-    run.setdefault("samples", [])
+    run["samples"] = (data.get(RUN_FIELDS["sig_proof_ms"]) or {}).get("samples") or []
     # Vega derives its proving keys from the circuits (transparent setup), once per page load.
     run["setup_ms"] = None if data.get("setupMs") is None else float(data["setupMs"])
     run["proof_bytes"] = data.get("proofBytes")
-    run["proof_kb"] = None if run["proof_bytes"] is None else run["proof_bytes"] / 1000
-    # Only the node benchmark verifies; the browser prover skips it.
+    # Only a Noir run on a laptop verifies in the browser.
     verification = data.get("verificationMs")
     run["verify_ms"] = None if verification is None else float(verification["mean"])
 
@@ -286,7 +241,7 @@ def device_of(data: dict) -> str:
         return "iphone"
     if "Android" in agent:
         return "android"
-    return "server" if "configuration" in data else "unknown"
+    return "unknown"
 
 
 def sample_drift(samples: list[float]) -> Optional[float]:
@@ -305,22 +260,8 @@ def sample_drift(samples: list[float]) -> Optional[float]:
 
 
 def parse_runs(file: Path) -> list[dict]:
-    """Parse one browser prover file into a list of runs.
-
-    Accepts a single JSON object, a JSON array of them, or the comma-separated
-    sequence (trailing comma and all) you get from appending runs to one file.
-    """
-    text = file.read_text(encoding="utf-8").strip()
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        try:
-            data = json.loads(f"[{text.rstrip().rstrip(',')}]")
-        except json.JSONDecodeError as error:
-            raise ValueError(
-                f"{file}: not valid browser prover JSON, and not a comma-separated "
-                f"sequence of runs either ({error})"
-            ) from error
+    """The runs in one result file: a JSON object or an array of them."""
+    data = json.loads(file.read_text(encoding="utf-8"))
     return data if isinstance(data, list) else [data]
 
 
@@ -334,7 +275,7 @@ def fmt(value: Optional[float]) -> str:
 
 
 def sigfig(value: Optional[float]) -> str:
-    """Two significant figures, matching full_protocol_to_latex.py's tables."""
+    """Two significant figures, as the tables report a value."""
     if value is None:
         return ""
     if value == 0:
@@ -367,21 +308,6 @@ def overhead_label(ratio: float) -> str:
     if ratio >= 100:
         return f"\\num{{{float(f'{ratio:.2g}'):.0f}}}$\\times$"
     return f"\\num{{{ratio:.2g}}}$\\times$"
-
-
-def unit_label(milliseconds: float) -> str:
-    """A duration carrying its own unit, for a figure whose two series sit
-    thousands of times apart.
-
-    The insertion axis is in seconds so the Zcash bars have readable ticks, but
-    our values are milliseconds; without an explicit unit on each label a "1.9"
-    beside a seconds axis reads as 1.9 seconds. A plain space, not \\,: the
-    thin-space macro contains a comma, which the CSV writer then quotes and
-    pgfplotstable reads back as part of the string.
-    """
-    if milliseconds >= 1_000:
-        return f"{milliseconds / 1_000:.3g} s"
-    return f"{sigfig(milliseconds)} ms"
 
 
 # (csv column, row label in zcash_pir_insertion.tex, unit scale to
@@ -507,7 +433,7 @@ def phone_breakdown(data: dict) -> dict[str, Optional[float]]:
             if isinstance(value, (int, float)):
                 steps.setdefault(column, []).append(float(value))
     return {column: statistics.median(steps[column]) if column in steps else None
-            for column in [c for c, _ in LATENCY_ROWS] + ["total"]}
+            for column in LATENCY_COLUMNS + ["total"]}
 
 
 def build_latency(out_dir: Path, series: dict[int, dict]) -> None:
@@ -519,37 +445,37 @@ def build_latency(out_dir: Path, series: dict[int, dict]) -> None:
         record: dict[str, object] = {"h": height, "label": tick_label(height), "credentials": 2**height,
                                      "device": series[height]["device"] if height in series else ""}
         steps = phone_breakdown(series[height]) if height in series else {}
-        for column in [c for c, _ in LATENCY_ROWS] + ["total"]:
+        for column in LATENCY_COLUMNS + ["total"]:
             value = steps.get(column)
             record[column] = fmt(None if value is None else value / 1000)
         records.append(record)
-    write_csv(out_dir / "system-latency.csv", ["h", "label", "credentials", "device"] + [c for c, _ in LATENCY_ROWS] + ["total"], records)
+    write_csv(out_dir / "system-latency.csv", ["h", "label", "credentials", "device"] + LATENCY_COLUMNS + ["total"], records)
     write_latency_table(out_dir, records)
 
 
-def build_server_pir(benchmarks: Path, out_dir: Path) -> None:
+def criterion_mean_s(criterion: Path, height: int, benchmark: str) -> Optional[float]:
+    """Mean time (s) of one step of the full_protocol benchmark at a height, from Criterion's
+    estimates (full_protocol_h_<height>_c_<cores>/<benchmark>); None without a run."""
+    runs = sorted(criterion.glob(f"full_protocol_h_{height}_c_*/{benchmark}/new/estimates.json"),
+                  key=lambda path: path.stat().st_mtime)
+    if not runs:
+        return None
+    return json.loads(runs[-1].read_text(encoding="utf-8"))["mean"]["point_estimate"] / 1e9
+
+
+def build_server_pir(criterion: Path, benchmarks: Path, out_dir: Path) -> None:
     """The server's own numbers for the cost of a request (server-pir.csv, the text's cost per
-    request): both PIR evaluations (s) and responses (MB), from the server benchmark alone."""
-    lat_path, net_path = benchmarks / "latency.tex", benchmarks / "network.tex"
-    lat = {column: list(require(parse_table(lat_path), label, lat_path)) for column, label in LATENCY_ROWS if column in ("kpir_eval", "treepir_eval")}
-    net = {column: list(require(parse_table(net_path), label, net_path)) for column, label in NETWORK_ROWS if column in ("kpir_response", "treepir_response")}
-    records = [{"h": height, **{c: fmt(None if v[i] is None else v[i] / 1000) for c, v in lat.items()},
+    request): both PIR evaluations (s), Criterion's means of the server benchmark at full
+    precision, and both responses (MB), the message sizes in network.tex."""
+    net_path = benchmarks / "network.tex"
+    sizes = parse_table(net_path)
+    net = {column: require(sizes, label, net_path)
+           for column, label in (("kpir_response", "KPIR Response (MB)"), ("treepir_response", "TreePIR Response (MB)"))}
+    records = [{"h": height,
+                "kpir_eval": fmt(criterion_mean_s(criterion, height, "kpir_server_evaluation")),
+                "treepir_eval": fmt(criterion_mean_s(criterion, height, "treepir_server_evaluation")),
                 **{c: fmt(v[i]) for c, v in net.items()}} for i, height in enumerate(HEIGHTS)]
     write_csv(out_dir / "server-pir.csv", ["h", "kpir_eval", "treepir_eval", "kpir_response", "treepir_response"], records)
-
-# (row label of the latency breakdown table, csv column of system-latency.csv).
-LATENCY_TABLE_ROWS = (
-    ("Public Params (ms)", "pubparams"),
-    ("KPIR Query (ms)", "kpir_query"),
-    ("KPIR Eval (ms)", "kpir_eval"),
-    ("KPIR Extract (ms)", "kpir_extract"),
-    ("TreePIR Query (ms)", "treepir_query"),
-    ("TreePIR Eval (ms)", "treepir_eval"),
-    ("TreePIR Extract (ms)", "treepir_extract"),
-    ("ZK Signature Proof (ms)", "sig_proof"),
-    ("ZK Accumulator Proof (ms)", "acc_proof"),
-    ("ZK Proof Verification (ms)", "verify"),
-)
 
 
 def write_latency_table(out_dir: Path, records: list[dict[str, object]]) -> None:
@@ -851,129 +777,49 @@ def build_zk_table_vega(
     body.write_text(
         "% GENERATED by plots/gen_plot_data.py -- do not edit, run `make plots`.\n"
         "% Table body only; the environment and caption live in plots/table-zk.tex.\n"
-        "% Vega only (--zk-table vega); --zk-table noir|both brings the Noir rows back.\n"
         + "\n".join(lines)
         + "\n",
         encoding="utf-8",
     )
-    print(f"Wrote {shown(body)} (Vega only)")
+    print(f"Wrote {shown(body)}")
 
 
-def build_zk_table(
-    benchmarks: Path,
-    out_dir: Path,
-    devices: dict[str, dict[int, dict]],
-    verify_ms: dict[int, float],
-    vega_native: dict[int, dict],
-    suffix: str = "",
-) -> None:
-    """Zero-knowledge costs per tree height, one block per client device.
-
-    ``suffix`` names a second table body (``zk-table<suffix>.tex``), used for the Noir table next
-    to the Vega one; only the table without a suffix also writes its values (``zk-results.csv``).
+def build_zk_table_noir(out_dir: Path, devices: dict[str, dict[int, dict]]) -> None:
+    """The appendix's Noir table (zk-table-noir.tex): one block per client device with its witness
+    and proof times, then the verification time and the proof size as a run measured them (the
+    paper's laptop first).
 
     Only measured values are emitted.  A height with no run on a given device
     leaves that cell blank rather than borrowing a neighbour's numbers, so the
     table shows exactly what has been run where.
     """
-    latency_path = benchmarks / "latency.tex"
-    network_path = benchmarks / "network.tex"
-    server_verify = require(parse_table(latency_path), "ZK Proof Verification (ms)", latency_path)
-    proof_mb = require(parse_table(network_path), "ZK Proof (MB)", network_path)
-    verification = [
-        verify_ms.get(height, server_verify[index]) for index, height in enumerate(HEIGHTS)
-    ]
-
     ordered = [name for name in DEVICE_LABELS if name in devices]
     ordered += [name for name in sorted(devices) if name not in DEVICE_LABELS]
-    vega = [name for name in ordered if name.endswith(VEGA_SUFFIX)]
-    ordered = [name for name in ordered if name not in vega]
 
-    def proof_kb(index: int) -> Optional[float]:
-        for name in ordered:
-            run = devices[name].get(HEIGHTS[index])
-            if run and run.get("proof_bytes"):
-                return float(run["proof_bytes"]) / 1000
-        value = proof_mb[index]
-        return None if value is None else value * 1000
-
-    records = []
-    for index, height in enumerate(HEIGHTS):
-        record: dict[str, object] = {"h": height, "credentials": 2**height}
-        for name in ordered:
-            run = devices[name].get(height)
-            for _, field in ZK_CLIENT_ROWS:
-                value = run and run.get(field)
-                record[f"{name}_{field}"] = "" if value is None else fmt(value)
-        record["verify_ms"] = fmt(verification[index])
-        record["proof_kb"] = fmt(proof_kb(index))
-        for name in vega:
-            run = devices[name].get(height)
-            for _, field in VEGA_CLIENT_ROWS:
-                value = run and run.get(field)
-                record[f"{name}_{field}"] = "" if value is None else fmt(value)
-        if vega:
-            native = vega_native.get(height, {})
-            for field in ("verify_ms", "proof_kb"):
-                value = native.get(field)
-                record[f"vega_native_{field}"] = "" if value is None else fmt(value)
-        records.append(record)
-
-    fieldnames = ["h", "credentials"]
-    for name in ordered:
-        fieldnames += [f"{name}_{field}" for _, field in ZK_CLIENT_ROWS]
-    fieldnames += ["verify_ms", "proof_kb"]
-    for name in vega:
-        fieldnames += [f"{name}_{field}" for _, field in VEGA_CLIENT_ROWS]
-    if vega:
-        fieldnames += ["vega_native_verify_ms", "vega_native_proof_kb"]
-    if not suffix:
-        write_csv(out_dir / "zk-results.csv", fieldnames, records)
+    def measured(height: int, field: str) -> Optional[float]:
+        return next((devices[name][height][field] for name in ordered
+                     if devices[name].get(height, {}).get(field) is not None), None)
 
     lines = []
     for name in ordered:
-        label = device_label(name)
         # A plain row, not \multicolumn: TeX rejects \multicolumn as the first
         # thing in an \input-ed file inside a tabular ("Misplaced \omit").
-        lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
-        for row_label, field in ZK_CLIENT_ROWS:
+        lines.append(rf"\emph{{{device_label(name)}}} " + "& " * len(HEIGHTS) + r"\\")
+        for row_label, field in NOIR_CLIENT_ROWS:
             cells = " & ".join(
                 table_value(devices[name].get(height, {}).get(field)) for height in HEIGHTS
             )
             lines.append(rf"\quad {row_label} & {cells} \\")
     lines.append(r"\hline")
-    lines.append(
-        "Verification (ms) & "
-        + " & ".join(table_value(value) for value in verification)
-        + r" \\"
-    )
-    lines.append(
-        "Proof size (KB) & "
-        + " & ".join(table_value(proof_kb(index)) for index in range(len(HEIGHTS)))
-        + r" \\"
-    )
-    if vega:
-        lines.append(r"\hline")
-    for name in vega:
-        label = device_label(name)
-        lines.append(rf"\emph{{{label}}} " + "& " * len(HEIGHTS) + r"\\")
-        for row_label, field in VEGA_CLIENT_ROWS:
-            values = [devices[name].get(height, {}).get(field) for height in HEIGHTS]
-            if all(value is None for value in values):
-                continue
-            cells = " & ".join(table_value(value) for value in values)
-            lines.append(rf"\quad {row_label} & {cells} \\")
-    if vega:
-        for row_label, field in (("Vega verification (ms)", "verify_ms"), ("Vega proof size (KB)", "proof_kb")):
-            cells = " & ".join(table_value(vega_native.get(height, {}).get(field)) for height in HEIGHTS)
-            lines.append(rf"{row_label} & {cells} \\")
+    lines.append("Verification (ms) & " + " & ".join(table_value(measured(height, "verify_ms")) for height in HEIGHTS) + r" \\")
+    proof_kb = [measured(height, "proof_bytes") for height in HEIGHTS]
     # The tabular's last row takes no trailing \\ (it would add an empty row).
-    lines[-1] = lines[-1].removesuffix(r" \\")
+    lines.append("Proof size (KB) & " + " & ".join(table_value(None if b is None else b / 1000) for b in proof_kb))
 
-    body = out_dir / f"zk-table{suffix}.tex"
+    body = out_dir / "zk-table-noir.tex"
     body.write_text(
         "% GENERATED by plots/gen_plot_data.py -- do not edit, run `make plots`.\n"
-        f"% Table body only; the environment and caption live in plots/table-zk{suffix}.tex.\n"
+        "% Table body only; the environment and caption live in plots/table-zk-noir.tex.\n"
         + "\n".join(lines)
         + "\n",
         encoding="utf-8",
@@ -988,7 +834,13 @@ def main() -> None:
         "--benchmarks",
         type=Path,
         default=DEFAULT_BENCHMARKS,
-        help=f"directory holding latency.tex and network.tex (default: {DEFAULT_BENCHMARKS})",
+        help=f"directory holding network.tex, the message sizes (default: {DEFAULT_BENCHMARKS})",
+    )
+    parser.add_argument(
+        "--criterion",
+        type=Path,
+        default=DEFAULT_CRITERION,
+        help=f"Criterion directory of the full_protocol benchmark (default: {DEFAULT_CRITERION})",
     )
     parser.add_argument(
         "--device-results",
@@ -996,39 +848,6 @@ def main() -> None:
         default=DEFAULT_DEVICE_RESULTS,
         help="browser prover result file, or a directory of them "
              f"(default: {DEFAULT_DEVICE_RESULTS})",
-    )
-    parser.add_argument(
-        "--plot-device",
-        default=None,
-        help="which client's proving times the computation-only latency figure uses "
-             "(default: laptop-chrome-vega, else m5-vega, else any Vega run; without -vega with --prover noir)",
-    )
-    parser.add_argument(
-        "--verify-from",
-        choices=("device", "server"),
-        default="device",
-        help="where verification times come from: a device run that measured "
-             "them (default), or the server benchmark table",
-    )
-    parser.add_argument(
-        "--device-fallback",
-        choices=("nearest", "server"),
-        default="nearest",
-        help="what to use for heights with no device run: the nearest measured "
-             "device height (default) or the server proving numbers",
-    )
-    parser.add_argument(
-        "--prover",
-        choices=("vega", "noir"),
-        default="vega",
-        help="proof system the paper reports (default: vega): picks the latency "
-             "figure's client runs and verification, and the ZK table",
-    )
-    parser.add_argument(
-        "--zk-table",
-        choices=("vega", "noir", "both"),
-        default=None,
-        help="override which prover the ZK table reports (default: --prover)",
     )
     parser.add_argument(
         "--vega-native",
@@ -1071,18 +890,18 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Only this checkout's own runs go in: an output whose inputs are not all there is skipped
-    # (scripts/plots/compare.py shows it as not run). The paper's runs are in results/paper/ and
-    # the plot data made from them in scripts/plots/data-paper/.
-    benchmarks = args.benchmarks.expanduser().resolve()
-    tables = (benchmarks / "latency.tex").is_file() and (benchmarks / "network.tex").is_file()
-    # A Noir run alone (make noir) fills its rows into a copy of the paper's tables, whose PIR
-    # rows are then still the paper's (scripts/run_all.sh marks that).
-    server = tables and not (benchmarks / ".paper-pir-rows").exists()
-    if not tables:
-        print(f"  no latency.tex and network.tex in {in_repo(benchmarks)}/ (make server writes them)")
-    elif not server:
-        print(f"  the PIR rows in {in_repo(benchmarks)}/ are the paper's (no make server yet)")
+    # Only the runs given go in: an output whose inputs are not all there is skipped
+    # (scripts/plots/compare.py shows it as not run).
+    def skip(output: str, needs: list[tuple[bool, str]]) -> bool:
+        missing = [what for ok, what in needs if not ok]
+        if missing:
+            print(f"  skipping {output}: no " + ", ".join(missing))
+        return bool(missing)
+
+    benchmarks, criterion = args.benchmarks.expanduser().resolve(), args.criterion.expanduser().resolve()
+    server = (benchmarks / "network.tex").is_file() and any(criterion.glob("full_protocol_h_*"))
+    if not skip("server-pir.csv", [(server, "server run (make server)")]):
+        build_server_pir(criterion, benchmarks, args.out)
 
     devices: dict[str, dict[int, dict]] = {}
     if args.device_results.exists():
@@ -1092,76 +911,8 @@ def main() -> None:
         print(f"  {name}: h={heights}")
     if not devices:
         print(f"  no device proving runs in {in_repo(args.device_results.expanduser())}/ (make laptop writes one)")
-
-    suffix = VEGA_SUFFIX if args.prover == "vega" else ""
-    candidates = [name for name in sorted(devices) if name.endswith(VEGA_SUFFIX) == (args.prover == "vega")]
-
-    def pick(preferred: list[str]) -> Optional[str]:
-        for name in preferred + candidates:
-            if name in devices and name in candidates:
-                return name
-        return None
-
-    if args.plot_device is None:
-        args.plot_device = pick([f"laptop-chrome{suffix}", f"m5{suffix}"])
-    if args.zk_table is None:
-        args.zk_table = args.prover
     vega_native = load_vega_native(args.vega_native.expanduser())
 
-    def device_runs(name: Optional[str], option: str, figure: str) -> dict[int, dict]:
-        if name is None:
-            return {}
-        runs = devices.get(name, {})
-        if not runs:
-            raise SystemExit(f"{option} {name!r} has no runs; available: " + (", ".join(sorted(devices)) or "none"))
-        print(f"  {figure} uses '{name}' proving times")
-        missing = [height for height in HEIGHTS if height not in runs]
-        if missing and args.device_fallback == "nearest":
-            print(
-                f"  warning: no {name} run for h="
-                + ", ".join(map(str, missing))
-                + "; reusing the nearest measured height (marked device-est)"
-            )
-        return runs
-
-    runs = device_runs(args.plot_device, "--plot-device", "latency figure (computation)")
-
-    # The committed server benchmark measured verification with
-    # UltraHonkBackend.verifyProof(), which re-derives the verification key from
-    # the circuit on every call -- two orders of magnitude more than the
-    # verification itself.  Prefer a run made with the fixed benchmark.
-    verify_ms: dict[int, float] = {}
-    if args.prover == "vega":
-        # The relying party verifies the Vega pair natively (bench_split).
-        verify_ms = {height: native["verify_ms"] for height, native in vega_native.items()}
-    elif args.verify_from == "device":
-        for name in [args.plot_device] + [n for n in sorted(devices) if not n.endswith(VEGA_SUFFIX)]:
-            measured = {
-                height: run["verify_ms"]
-                for height, run in devices.get(name, {}).items()
-                if run.get("verify_ms") is not None
-            }
-            if measured:
-                verify_ms = measured
-                print(f"  verification measured on '{name}'")
-                break
-        else:
-            print("  no device measured verification; using the server table")
-
-    proof_kb = {height: native["proof_kb"] for height, native in vega_native.items()} if args.prover == "vega" else None
-    # With Vega, verification and the proof size come from the native run (make laptop).
-    native_ok = args.prover != "vega" or bool(vega_native)
-
-    def skip(output: str, needs: list[tuple[bool, str]]) -> bool:
-        missing = [what for ok, what in needs if not ok]
-        if missing:
-            print(f"  skipping {output}: no " + ", ".join(missing))
-        return bool(missing)
-
-    server_need = (server, "server run (make server)")
-    native_need = (native_ok, "native Vega run (make laptop)")
-    if not skip("server-pir.csv", [server_need]):
-        build_server_pir(benchmarks, args.out)
     # The latency figure on the link, once per client, each from that client's end-to-end series
     # alone: the phone's (make phone, the paper's) and the laptop's headless Chrome against the
     # server (make server REMOTE=..., the appendix's).
@@ -1186,30 +937,14 @@ def main() -> None:
               + (f"Oblivious HTTP adds {ohttp_bytes:.0f} bytes per authentication" if ohttp_bytes is not None
                  else "no direct and relayed pair, so the Oblivious HTTP row shows --"))
         build_network(args.out, phone, ohttp_bytes)
-    if args.zk_table == "vega":
-        if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
-            build_zk_table_vega(args.out, devices, vega_native)
-        else:
-            print("  skipping zk-table.tex: no Vega run (make laptop)")
-        # The Noir proofs are reported next to it (appendix), in files of their own.
-        noir = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
-        if noir and not skip("zk-table-noir.tex", [(tables, "Noir run (make laptop)")]):
-            noir_verify: dict[int, float] = {}
-            for name in ["m5"] + sorted(noir):
-                measured = {
-                    height: run["verify_ms"]
-                    for height, run in noir.get(name, {}).items()
-                    if run.get("verify_ms") is not None
-                }
-                if measured:
-                    noir_verify = measured
-                    break
-            build_zk_table(benchmarks, args.out, noir, noir_verify, {}, suffix="-noir")
+    if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
+        build_zk_table_vega(args.out, devices, vega_native)
     else:
-        if args.zk_table == "noir":
-            devices = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
-        if not skip("zk-table.tex", [server_need]):
-            build_zk_table(benchmarks, args.out, devices, verify_ms, vega_native)
+        print("  skipping zk-table.tex: no Vega run (make laptop)")
+    # The Noir proofs are reported next to it (appendix), in a file of their own.
+    noir = {name: runs for name, runs in devices.items() if not name.endswith(VEGA_SUFFIX)}
+    if noir:
+        build_zk_table_noir(args.out, noir)
 
     zcash_tables = args.zcash_tables.expanduser()
     if (zcash_tables / "zcash_pir_insertion.tex").is_file():
