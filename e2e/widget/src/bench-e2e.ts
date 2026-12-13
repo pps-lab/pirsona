@@ -271,7 +271,8 @@ async function runOnce(n: number, opts: { promptMs: number; thinkMs: number; tim
     run.resources = (sent?.resources || []).map((r: any) => ({ path: r.path, type: r.type, start: since(r.startEpoch), duration: r.duration, transfer: r.transfer, body: r.body, opaque: r.opaque || undefined, newConnection: r.newConnection, protocol: r.protocol }));
     run.ok = Boolean(data.ok);
     if (!run.ok) run.error = String(data.meta?.error || data.meta?.stage || 'failed');
-    run.events = data.events || [];
+    // The rows of the flow, then the /done request, which ends after the result was reported.
+    run.events = [...(data.events || []), ...(sent?.events || [])];
     const at = (e: MetricEvent) => since(data.startEpoch + e.t);
     const find: Find = (name, where) => run.events.filter(e => e.event === name && (!where || where(e))).pop();
 
