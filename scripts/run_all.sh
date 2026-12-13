@@ -39,7 +39,7 @@
 # Options:
 #   --only a,b / --skip a,b   chosen parts / all of the mode's parts but these
 #   --heights "H ..."   tree heights for pir, database, zcash and vega (default: each benchmark's
-#                       own sweep, 20 to 28; "20 22" fits a machine with 32 GB)
+#                       own sweep, 20 to 28, and 19 to 26 for zcash; "20 22" fits a machine with 32 GB)
 #   --threads N         RAYON_NUM_THREADS for pir, database, zcash and vega, and --cores for the tables
 #   --runs N            presence checks per end-to-end series (default 10)
 #   --vega-runs N       timed runs per Vega operation, natively and in Chrome (default 10)
