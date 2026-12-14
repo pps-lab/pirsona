@@ -24,6 +24,14 @@ plots/data/zcash-insertion.csv
           |
           v  pgfplots
 plots/figure-zcash-insertion.tex
+
+target/criterion/database*             (the database benchmark's estimates)
+          |
+          v  database_to_csv.py
+plots/data/database-maintenance.csv
+          |
+          v  pgfplots
+plots/figure-db-maintenance.tex
 ```
 
 ## The Zcash baseline
@@ -184,6 +192,7 @@ present.
 | `data/e2e-constrained.csv` | Its data, in seconds |
 | `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
 | `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex` |
+| `figure-db-maintenance.tex` | `\label{fig:db-maintenence-benchmarks}`: insertion and removal of one credential, and rescaling, per tree height; data in `data/database-maintenance.csv` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
 | `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
 | `data/system-latency.csv` | Per-step authentication latency on the phone, seconds |
@@ -212,7 +221,7 @@ and tables, so the text and the figures agree by construction; it runs last in `
 line of the file ends in a comment with the unit, what the number is, and the file and columns it
 comes from. Maxima that the text states as bounds ("below", "under", "at most") are rounded up.
 
-A number whose data is missing (a step that was not run; rescaling at 2^26 and 2^28) is
+A number whose data is missing (a step that was not run) is
 `\evalmissing`, a red ??, so the paper builds with any subset of the runs. `\evalq{<number>}{<unit>}`,
 `\evalnumq{<number>}` and `\evalrange{<from>}{<to>}{<unit>}` are `\SI`, `\num` and `\SIrange`
 that accept a missing number; the file defines them.

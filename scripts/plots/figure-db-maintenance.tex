@@ -1,0 +1,71 @@
+% Cost of maintaining the database: inserting and removing one credential (left), and rescaling,
+% the rebuild at a tree one level higher once the current one is full (right).
+% Data: plots/data/database-maintenance.csv, written by scripts/database_to_csv.py from the
+% `database` benchmark (make server). One row per tree height; a cell without a measurement is
+% empty and has no bar. The row of 2^19, measured for the Zcash comparison, is not shown.
+\pgfplotstableread[col sep=comma]{plots/data/database-maintenance.csv}\dbmaintenance
+% Whether any height has a rescaling time (a run can leave rescaling out); without one the
+% right-hand axis is drawn empty.
+\def\dbmaintenancerescaled{0}
+\pgfplotstableforeachcolumnelement{rescaling_s}\of\dbmaintenance\as\dbmaintenancecell{%
+  \ifx\dbmaintenancecell\empty\else\gdef\dbmaintenancerescaled{1}\fi}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \pgfplotsset{
+      dbmaintenance/.style={
+        evalplot,
+        ybar=0pt,
+        width=0.6\linewidth,
+        % Every height keeps its slot, whether it was measured or not.
+        xmin=19, xmax=29, xtick={20,22,...,28}, enlarge x limits=false,
+        xticklabel={$2^{\pgfmathprintnumber{\tick}}$},
+        restrict x to domain=19.5:28.5,
+        unbounded coords=discard,
+        xlabel={Enrolled credentials},
+        ylabel style={yshift=4pt},
+        enlarge y limits={upper, value=0.12},
+        legend image code/.code={\draw[##1] (0cm,-0.07cm) rectangle (0.23cm,0.13cm);},
+        every axis plot/.append style={evalbar},
+      },
+    }
+    \begin{axis}[
+      dbmaintenance,
+      name=dbupdates,
+      bar width=5.5pt,
+      ylabel={Time (\si{\milli\second})},
+      legend columns=2,
+    ]
+      \addplot[fill=plotours] table[x=h, y=insertion_ms] {\dbmaintenance};
+      \addlegendentry{Insertion}
+      \addplot[fill=plotkpirlight] table[x=h, y=removal_ms] {\dbmaintenance};
+      \addlegendentry{Removal}
+    \end{axis}
+    \begin{axis}[
+      dbmaintenance,
+      at={(dbupdates.outer south east)}, anchor=outer south west, xshift=1pt,
+      bar width=9pt,
+      % Log scale: a rebuild takes time linear in the number of credentials, which grows 256-fold.
+      ymode=log,
+      % A log axis has no zero: the bars start at 10 ms, below the fastest rescaling.
+      ymin=0.01,
+      log origin=infty,
+      yminorgrids=false,
+      ylabel={Time (\si{\second})},
+      % The value above each bar, to two significant figures (the axis is logarithmic).
+      point meta=rawy,
+      nodes near coords={\pgfmathfloattofixed{\pgfplotspointmeta}\num[round-mode=figures, round-precision=2]{\pgfmathresult}},
+      every node near coord/.append style={evaltotal},
+    ]
+      \evallegend{plotsetup}{Rescaling}
+      \if\dbmaintenancerescaled1
+        \addplot[fill=plotsetup, forget plot] table[x=h, y=rescaling_s] {\dbmaintenance};
+      \else
+        \addplot[forget plot, draw=none, fill=none, nodes near coords={}] coordinates {(20,0.1) (28,10)};
+      \fi
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Compute cost of maintaining the database of \oursystem: inserting and removing a single credential, and rescaling to a database of the given size.}
+  \label{fig:db-maintenence-benchmarks}
+\end{figure}

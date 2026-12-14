@@ -49,6 +49,7 @@ TO_RUN = {
     "zk-table.tex": f"make laptop (the phone's rows: {PHONE})",
     "zk-table-noir.tex": f"make laptop (the phone's rows: {PHONE})",
     "zcash-insertion.csv": SERVER,
+    "database-maintenance.csv": SERVER,
     "system-latency.csv": PHONE,
     "latency-table.tex": PHONE,
     "system-network.csv": PHONE,
