@@ -167,7 +167,7 @@ The results behind the paper are in [results/paper](./results/paper/). `make pap
 | Credential insertion and removal | `server/c8i-96x-2026-12-10b/` | c8i.96xlarge, commit 49cb8b9 |
 | Rescaling, Zcash comparison | `server/c8i-96x-2026-12-14/` | c8i.96xlarge, commit 3d36900 |
 | Native Vega proofs | `native_vega_results.json` | M5 Pro, commit 49cb8b9 |
-| Vega and Noir proofs on the laptop | `m5_{vega,noir}_prove_results.json` | M5 Pro in headless Chrome, commit 49cb8b9 |
+| Vega and Noir proofs on the laptop | `m5_{vega,noir}_prove_results.json` | M5 Pro in headless Chrome, commit 49cb8b9 (Vega), c1a986b (Noir) |
 | Vega proofs on the phone | `iphone17pro-safari_vega_prove_results.json` | iPhone 17 Pro in Safari |
 | Noir proofs on the phone | `iphone17pro-safari_noir_prove_results.json` | iPhone 17 Pro in Safari, commit dea8b06 |
 | End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, commit 5e41edf |
