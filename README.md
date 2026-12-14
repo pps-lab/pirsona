@@ -200,21 +200,48 @@ Notes on these runs:
 
 | Tool | Version | Needed for |
 |---|---|---|
-| Rust | 1.99.1 with the `wasm32-unknown-unknown` target, pinned in `rust-toolchain.toml` (`rustup` installs it) | everything |
-| Node | 24 (22 or later works) | steps 0 to 3 on your laptop; steps 2 and 3 install it on the server |
-| wasm-pack | 0.15.0 | steps 0 and 1; steps 2 and 3 install it on the server |
-| Chrome | 158 was used | step 1 |
-| Python | 3.9 or later; matplotlib only for the Zcash figures | tables and plot data |
-| Caddy | 2 | steps 2 and 3, on the server (installed by `scripts/setup-ubuntu.sh`) |
+| [Rust](https://rustup.rs/) | 1.99.1; `wasm32-unknown-unknown` target | everything; pinned in `rust-toolchain.toml` |
+| Rust nightly | `nightly-2026-10-01`; `rust-src` and wasm target | multithreaded browser prover |
+| [Node](https://nodejs.org/en/download) | 24 with npm (22+ works) | local builds and browser runners |
+| [wasm-pack](https://github.com/wasm-bindgen/wasm-pack/releases/tag/v0.15.0) | 0.15.0 | WebAssembly builds, including `make laptop` |
+| [Chrome](https://www.google.com/chrome/) or Chromium | Chrome 158 was used | laptop proofs and remote end-to-end runs |
+| [Python](https://www.python.org/downloads/) | 3.9+ | preflight, tables and plot data |
+| Caddy | 2 | server HTTPS; installed by `setup-ubuntu.sh` |
 | TeX | `pdflatex`, `pdfcrop`, pgfplots, siunitx | `compare.pdf` |
 | poppler | `pdftocairo` | `compare.html` |
-| Noir | `nargo` 1.0.0-beta.5 | only to recompile the Noir circuits |
+| Noir | `nargo` 1.0.0-beta.5 | only [recompiling circuits](#recompiling-the-noir-circuits) |
 
-Before each step, a preflight check prints the machine and tool versions and saves them to `results/machine-info.json`. It warns about differences from this list, such as missing AVX512 or too little memory for the chosen heights, and stops if a tool is missing.
+`make local` and `make laptop` install project dependencies, **not host tools**. Install rustup, Node (with npm), Chrome and Python using the links above. Remote commands run `scripts/setup-ubuntu.sh` on the server only.
+
+Native build prerequisites:
+
+- **Ubuntu:** `sudo apt-get update`, then `sudo apt-get install build-essential pkg-config libssl-dev clang cmake curl git python3 python3-venv`.
+- **macOS:** `xcode-select --install`, then `brew install cmake pkgconf python` with [Homebrew](https://brew.sh/).
+- **Remote runs:** the laptop also needs `ssh` and `rsync` (`sudo apt-get install openssh-client rsync` on Ubuntu).
+
+After installing rustup, run from the repository root:
+
+```bash
+. "$HOME/.cargo/env"
+rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
+rustup toolchain install nightly-2026-10-01 --profile minimal --component rust-src --target wasm32-unknown-unknown
+cargo install wasm-pack --version 0.15.0 --locked
+```
+
+Keep `~/.cargo/bin` on `PATH`; set `CHROME_PATH` if the browser is outside its usual location. Preflight records versions in `results/machine-info.json` and stops when a required tool is missing. `make laptop` uses precompiled Noir circuits, so it does not need `nargo`.
+
+Optional figure tools on Ubuntu:
+
+```bash
+sudo apt-get install texlive-latex-extra texlive-extra-utils texlive-pictures \
+  texlive-science texlive-fonts-recommended poppler-utils
+```
+
+On macOS, install [MacTeX](https://tug.org/mactex/), run `brew install poppler`, and reopen the terminal. Benchmarks run without TeX; figures are skipped. The runner installs matplotlib when needed for Zcash figures.
 
 ### Container
 
-The container has all of the tools above except Caddy:
+With [Docker](https://docs.docker.com/get-started/get-docker/) installed, these targets provide the build, browser and figure tools. Caddy and remote SSH/rsync clients are separate:
 
 ```bash
 make docker           # docker build -t pirsona-artifact .
