@@ -12,6 +12,7 @@ __pycache__/
 !/scripts/export_to_paper.sh
 !/scripts/setup-ubuntu.sh
 !/scripts/remote_server.sh
+!/scripts/make_archive.sh
 *flamegraph*.svg
 *.svg
 *.out
@@ -45,3 +46,5 @@ profile.json.gz
 
 # Local measurements that are not part of the artifact.
 /results/user-study/
+# Built by scripts/make_archive.sh
+/pirsona-*.tar.gz

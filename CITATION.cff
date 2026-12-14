@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this artifact, please cite it as below."
+type: software
+title: "Pirsona: Privacy-Preserving User Presence Verification for the Web (Artifact)"
+abstract: >-
+  The artifact of the Pirsona paper. It contains the implementation, the
+  benchmarks behind the tables and figures of the evaluation, the results we
+  recorded, and the scripts that turn results into figures.
+authors:
+  - given-names: Hidde
+    family-names: Lycklama
+    affiliation: University of Toronto
+    orcid: "https://orcid.org/0009-0001-5123-5112"
+  - given-names: Boyan
+    family-names: Litchev
+    affiliation: University of Toronto
+    orcid: "https://orcid.org/0009-0009-2328-0950"
+  - given-names: Alexander
+    family-names: Viand
+    affiliation: University of Cambridge
+    orcid: "https://orcid.org/0000-0001-5452-1432"
+  - given-names: Anwar
+    family-names: Hithnawi
+    affiliation: University of Toronto
+    orcid: "https://orcid.org/0009-0000-5603-1031"
+license: MIT
+doi: 10.5281/zenodo.25212861
+repository-code: "https://github.com/pps-lab/pirsona"
+keywords:
+  - private information retrieval
+  - zero-knowledge proofs
+  - passkeys
+  - user presence
