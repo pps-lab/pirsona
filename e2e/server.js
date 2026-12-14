@@ -434,9 +434,13 @@ async function verifyInclusionProof({ proofType = 'zk-webauthn-v2', proof, expec
   if (split !== (circuitVersion === VEGA_SPLIT_CIRCUIT_VERSION)) return { ok: false, status: 400, error: 'proofType does not match x-pirsona-circuit' };
   if (proofType === 'zk-webauthn-v2' || split) {
     const { tree } = await buildCredentialMerkleTree();
+    // With the PIR service's fill (measurements against a full credential set) clients get paths in
+    // the filled tree, so its root is the one their proofs carry (pir-sync.js).
+    const sync = pirSync.status();
+    const root = sync.fill && sync.serviceRoot ? sync.serviceRoot : tree.root;
     let expected;
     try {
-      expected = vega.expectedPublicValues(expectedChallenge, tree.root);
+      expected = vega.expectedPublicValues(expectedChallenge, root);
     } catch (e) {
       return { ok: false, status: 400, error: 'Invalid challenge' };
     }

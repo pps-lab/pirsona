@@ -4,7 +4,7 @@
 //   node scripts/bench.js [--runs 10] [--transport direct|relay] [--profile NAME]
 //                         [--up MBIT --down MBIT --rtt MS]      a link of your own
 //                         [--prompt-ms 0] [--think-ms 0] [--warm]
-//                         [--height 20] [--prover-threads 8]
+//                         [--height 20] [--fill] [--prover-threads 8]
 //                         [--device laptop-chrome] [--external] [--public-host HOST]
 //                         [--authenticator mock|platform|cross-platform]
 //                         [--out results/<device>/h<height>-<profile>-<transport>.json]
@@ -135,7 +135,7 @@ async function main() {
       deployment = await start({
         quiet: !flag('verbose'), relayUrl: option(argv, 'relay-url', null), relayRtt, link,
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
-        height, publicHost: option(argv, 'public-host', null),
+        height, fill: flag('fill'), publicHost: option(argv, 'public-host', null),
         suitePort: suitePort ? Number(suitePort) : null,
       });
     }
@@ -188,8 +188,11 @@ async function main() {
       ({ result, browserName } = await runInChrome(base, query));
     }
 
+    // How many leaves the PIR service filled with generated credentials (--fill; 0: only the
+    // registered ones), as the deployment reports it.
+    const pir = await fetch(`${base}/v1/pir`).then((r) => r.json()).catch(() => null);
     const output = {
-      device, height, profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
+      device, height, filledLeaves: pir?.sync ? (pir.sync.fill || 0) : null, profile: profileName, link, transport, relayUrl: transport === 'relay' ? (deployment?.relayUrl || null) : null,
       // The hop between the relay and the gateway (round trip in ms, no throughput cap); null for
       // direct series, an external relay, or --relay-rtt 0. With --url it is the deployment's, as --relay-rtt names it.
       relayHop: transport === 'relay' && !option(argv, 'relay-url', null) && relayRtt > 0 ? { rtt: relayRtt } : null,

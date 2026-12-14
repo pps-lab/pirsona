@@ -36,8 +36,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 mimalloc = "0.1"
 bytes = "1"
 libc = "0.2"
+# The generated credentials of PIR_FILL (src/fill.rs), and the test credentials.
+p256 = { version = "0.13", features = ["ecdsa"] }
 http-body-util = "0.1"
 
 [dev-dependencies]
-p256 = { version = "0.13", features = ["ecdsa"] }
 tower = { version = "0.5", features = ["util"] }

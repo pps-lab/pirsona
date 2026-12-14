@@ -1,7 +1,9 @@
 use crate::cache::PubParamsCache;
+use crate::fill::{self, Registered};
 use parking_lot::{Mutex, RwLock};
 use pop_pir::config::PirConfig;
 use pop_pir::database::PirDatabase;
+use rayon::prelude::*;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -16,6 +18,9 @@ pub struct Settings {
   pub max_concurrent_queries: usize,
   pub queue_timeout: Duration,
   pub threads: usize,
+  /// `PIR_FILL`: fill the tree with generated credentials up to this many leaves (`full` =
+  /// 2^height), for measurements against a full credential set. Unset: only Node's credentials.
+  pub fill: Option<u64>,
 }
 
 fn env_or<T: std::str::FromStr>(name: &str, default: T) -> Result<T, String> {
@@ -41,6 +46,12 @@ impl Settings {
       max_concurrent_queries: env_or("PIR_MAX_CONCURRENT_QUERIES", cores)?,
       queue_timeout: Duration::from_millis(env_or("PIR_QUEUE_TIMEOUT_MS", 10_000u64)?),
       threads: env_or("PIR_THREADS", cores)?,
+      fill: match std::env::var("PIR_FILL") {
+        Ok(v) if v.trim().is_empty() || v == "0" => None,
+        Ok(v) if v == "full" => Some(u64::MAX),
+        Ok(v) => Some(v.parse().map_err(|_| format!("PIR_FILL={v:?} must be a leaf count or `full`"))?),
+        Err(_) => None,
+      },
     })
   }
 
@@ -55,6 +66,7 @@ impl Settings {
       max_concurrent_queries: 2,
       queue_timeout: Duration::from_secs(5),
       threads: 2,
+      fill: None,
     }
   }
 }
@@ -74,6 +86,9 @@ pub struct AppState {
   pub build_lock: Arc<tokio::sync::Mutex<()>>,
   /// Wall time and resident memory of the last full build.
   pub last_build: Arc<Mutex<Option<BuildStats>>>,
+  /// With `PIR_FILL`: Node's credentials on their own (see `fill`). Changed only while the
+  /// database's write lock or the build lock is held. `None` without a fill.
+  pub registered: Arc<Mutex<Option<Registered>>>,
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize)]
@@ -81,6 +96,8 @@ pub struct AppState {
 pub struct BuildStats {
   pub build_ms: u64,
   pub entries: usize,
+  /// Generated credentials among them (`PIR_FILL`).
+  pub generated: usize,
   pub rss_bytes: Option<u64>,
   pub peak_rss_bytes: Option<u64>,
 }
@@ -96,22 +113,43 @@ impl AppState {
       cache: Arc::new(Mutex::new(PubParamsCache::new(settings.cache_max, settings.cache_ttl))),
       queries: Arc::new(Semaphore::new(settings.max_concurrent_queries.max(1))),
       pool: Arc::new(pool),
-      settings: Arc::new(settings),
       started: Instant::now(),
       build_lock: Arc::new(tokio::sync::Mutex::new(())),
       last_build: Arc::new(Mutex::new(None)),
+      registered: Arc::new(Mutex::new(settings.fill.map(|_| Registered::new(cfg.height)))),
+      settings: Arc::new(settings),
     })
   }
 
-  /// Builds a database from credential entries on the rayon pool, logging time and
-  /// memory. Call from a blocking thread.
+  /// The number of leaves `PIR_FILL` fills up to, if set.
+  pub fn fill_target(&self) -> Option<u32> {
+    self.settings.fill.map(|t| t.min(self.cfg.leaves() as u64) as u32)
+  }
+
+  /// Root of Node's credentials alone and the fill target, with `PIR_FILL`.
+  pub fn credential_root(&self) -> Option<(String, u32)> {
+    let target = self.fill_target()?;
+    self.registered.lock().as_ref().map(|r| (crate::routes::hex_root(&r.root()), target))
+  }
+
+  /// Builds a database from credential entries (and the generated ones of `PIR_FILL` on the
+  /// leaves they leave free) on the rayon pool, logging time and memory. Call from a blocking
+  /// thread.
   pub fn build_db(&self, entries: Vec<pop_pir::database::Entry>) -> Result<PirDatabase, pop_pir::PirError> {
     let t0 = Instant::now();
     let cfg = self.cfg;
-    let db = self.pool.install(|| PirDatabase::from_entries(cfg, entries))?;
+    let given = entries.len();
+    let db = match self.fill_target() {
+      None => self.pool.install(|| PirDatabase::from_entries(cfg, entries))?,
+      Some(target) => {
+        let taken = entries.iter().map(|e| e.leaf_index).collect();
+        self.pool.install(|| PirDatabase::from_par_entries(cfg, entries.into_par_iter().chain(fill::entries(target, &taken))))?
+      }
+    };
     let stats = BuildStats {
       build_ms: t0.elapsed().as_millis() as u64,
       entries: db.leaf_count(),
+      generated: db.leaf_count().saturating_sub(given),
       rss_bytes: crate::mem::rss_bytes(),
       peak_rss_bytes: crate::mem::peak_rss_bytes(),
     };
@@ -119,6 +157,7 @@ impl AppState {
       height = cfg.height,
       n = cfg.n(),
       entries = stats.entries,
+      generated = stats.generated,
       build_ms = stats.build_ms,
       rss_gib = crate::mem::gib(stats.rss_bytes),
       peak_rss_gib = crate::mem::gib(stats.peak_rss_bytes),
@@ -128,6 +167,27 @@ impl AppState {
     );
     *self.last_build.lock() = Some(stats);
     Ok(db)
+  }
+
+  /// With `PIR_FILL`: builds the filled database at start, before Node sends a snapshot, which
+  /// then applies in place. The service reports ready once it is built.
+  pub fn spawn_initial_fill(&self) {
+    if self.settings.fill.is_none() {
+      return;
+    }
+    let st = self.clone();
+    tokio::spawn(async move {
+      let _guard = st.build_lock.clone().lock_owned().await;
+      if st.db.read().is_some() {
+        return;
+      }
+      let st2 = st.clone();
+      match tokio::task::spawn_blocking(move || st2.build_db(Vec::new())).await {
+        Ok(Ok(db)) => *st.db.write() = Some(db),
+        Ok(Err(e)) => tracing::error!("initial fill failed: {e}"),
+        Err(e) => tracing::error!("initial fill panicked: {e}"),
+      }
+    });
   }
 
   pub fn spawn_cache_sweeper(&self) {

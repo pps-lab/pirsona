@@ -25,6 +25,11 @@ pub struct Info {
   ready: bool,
   /// Root of the served tree, the one paths verify against.
   root: Option<String>,
+  /// With `PIR_FILL`: the root over Node's credentials alone, and the number of leaves filled to.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  credential_root: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  fill: Option<u32>,
   leaf_count: usize,
   epoch: u64,
   shape: Shape,
@@ -106,10 +111,13 @@ pub fn shape(cfg: &PirConfig) -> Shape {
 
 pub async fn info(State(st): State<AppState>) -> axum::Json<Info> {
   let db = st.db.read();
+  let filled = st.credential_root();
   axum::Json(Info {
     height: st.cfg.height,
     ready: db.is_some(),
     root: db.as_ref().map(|d| hex_root(&d.root())),
+    credential_root: filled.as_ref().map(|f| f.0.clone()),
+    fill: filled.as_ref().map(|f| f.1),
     leaf_count: db.as_ref().map_or(0, |d| d.leaf_count()),
     epoch: db.as_ref().map_or(0, |d| d.epoch()),
     shape: shape(st.cfg),

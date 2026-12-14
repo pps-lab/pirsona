@@ -269,3 +269,70 @@ async fn params_ahead_of_lookup() {
   let (s, _) = send(&app, Request::options("/v1/pir/params").header(header::ORIGIN, "https://site.example").header("access-control-request-method", "POST").header("access-control-request-headers", "content-type").body(Body::empty()).unwrap()).await;
   assert_eq!(s, StatusCode::OK);
 }
+
+/// `PIR_FILL`: the tree is full of generated credentials, Node's replace them on their leaves,
+/// and the service reports Node's root next to the served one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fill_keeps_nodes_root_apart() {
+  let leaves = 1u32 << TEST_HEIGHT;
+  let state = AppState::new(Settings { fill: Some(u64::MAX), ..Settings::for_tests(TEST_HEIGHT) }).unwrap();
+  let app = pir_server::app(state.clone());
+
+  // Node's credentials on their own: what it compares the service with.
+  let creds: Vec<Cred> = (0..3).map(cred).collect();
+  let at = [0u32, 1, 500];
+  let hashes: Vec<(u32, pop_pir::merkle::Hash)> = creds.iter().zip(at).map(|(c, i)| (i, leaf_hash(&c.x, &c.y).unwrap())).collect();
+  let node_root = format!("0x{}", hex::encode(DenseMerkleTree::from_leaves(TEST_HEIGHT, &hashes).root()));
+  let lines: Vec<String> = creds.iter().zip(at).map(|(c, i)| entry_line(i, c)).collect();
+
+  // A wrong root is refused before anything is built; the right one installs a full tree.
+  let body = format!("{{\"height\":{TEST_HEIGHT},\"count\":3,\"root\":\"0x{}\"}}\n{}\n", "00".repeat(32), lines.join("\n"));
+  let (s, _) = send(&app, internal("PUT", "/internal/snapshot", body)).await;
+  assert_eq!(s, StatusCode::CONFLICT);
+  let body = format!("{{\"height\":{TEST_HEIGHT},\"count\":3,\"root\":\"{node_root}\"}}\n{}\n", lines.join("\n"));
+  let (s, b) = send(&app, internal("PUT", "/internal/snapshot", body.clone())).await;
+  assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+  let m = json(&b);
+  assert_eq!(m["credentialRoot"], node_root);
+  assert_ne!(m["root"], node_root);
+  assert_eq!(m["fill"], leaves);
+  assert_eq!(m["leafCount"], leaves);
+  let served = m["root"].as_str().unwrap().to_string();
+
+  // The same snapshot again changes nothing, in place.
+  let (s, b) = send(&app, internal("PUT", "/internal/snapshot", body)).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(json(&b)["root"], served);
+  assert_eq!(json(&b)["epoch"], m["epoch"]);
+
+  // A presence check finds Node's credential, with a path in the served (filled) tree.
+  let mut client = Client::new(TEST_HEIGHT).unwrap();
+  let c = &creds[2];
+  let (s, b) = send(&app, public("/v1/pir/lookup", client.lookup_request(&c.id, true))).await;
+  assert_eq!(s, StatusCode::OK);
+  let cands = client.finish_lookup(&b).unwrap();
+  let msg = b"authData||clientDataHash";
+  let sig: Signature = c.sk.sign(msg);
+  assert_eq!(Client::select_candidate(&cands, msg, sig.to_der().as_bytes()).unwrap().leaf, 500);
+  let (s, b) = send(&app, public("/v1/pir/path", client.path_request(500, false).unwrap())).await;
+  assert_eq!(s, StatusCode::OK);
+  let path = client.finish_path(&b).unwrap();
+  assert_eq!(format!("0x{}", hex::encode(path.root)), served);
+  assert_eq!(DenseMerkleTree::root_from_path(TEST_HEIGHT, 500, &leaf_hash(&c.x, &c.y).unwrap(), &path.elements), path.root);
+
+  // A registration replaces the generated credential on its leaf; a removal frees the leaf.
+  let c9 = cred(9);
+  let (s, b) = send(&app, internal("POST", "/internal/credentials", entry_line(2, &c9))).await;
+  assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+  assert_eq!(json(&b)["leafCount"], leaves);
+  assert_ne!(json(&b)["credentialRoot"], node_root);
+  let (s, b) = send(&app, internal("DELETE", "/internal/credentials/2", Body::empty())).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(json(&b)["removed"], true);
+  assert_eq!(json(&b)["credentialRoot"], node_root);
+  assert_eq!(json(&b)["leafCount"], leaves - 1);
+  let (s, b) = send(&app, Request::get("/v1/pir/info").body(Body::empty()).unwrap()).await;
+  assert_eq!(s, StatusCode::OK);
+  assert_eq!(json(&b)["credentialRoot"], node_root);
+  assert_eq!(json(&b)["fill"], leaves);
+}

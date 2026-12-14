@@ -1,5 +1,6 @@
 //! Node → service: full snapshots, ordered deltas and status. Bearer-token protected.
 
+use crate::fill::Registered;
 use crate::routes::hex_root;
 use crate::state::AppState;
 use axum::body::Body;
@@ -80,14 +81,33 @@ struct SnapshotHeader {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mutation {
+  /// Root of the served tree.
   root: String,
+  /// With `PIR_FILL`: the root over Node's credentials alone (Node's root), and the number of
+  /// leaves filled to. Without it `root` is Node's root.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  credential_root: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  fill: Option<u32>,
   epoch: u64,
   leaf_count: usize,
 }
 
 impl Mutation {
   fn of(db: &PirDatabase) -> Self {
-    Mutation { root: hex_root(&db.root()), epoch: db.epoch(), leaf_count: db.leaf_count() }
+    Mutation { root: hex_root(&db.root()), credential_root: None, fill: None, epoch: db.epoch(), leaf_count: db.leaf_count() }
+  }
+
+  fn filled(db: &PirDatabase, registered: &Registered, target: u32) -> Self {
+    Mutation { credential_root: Some(hex_root(&registered.root())), fill: Some(target), ..Mutation::of(db) }
+  }
+
+  /// With `PIR_FILL`, after a change that `st.registered` has taken too.
+  fn of_state(st: &AppState, db: &PirDatabase) -> Self {
+    match (st.fill_target(), st.registered.lock().as_ref()) {
+      (Some(target), Some(registered)) => Mutation::filled(db, registered, target),
+      _ => Mutation::of(db),
+    }
   }
 }
 
@@ -138,6 +158,9 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
     return bad(StatusCode::BAD_REQUEST, format!("header says {count} entries, got {}", entries.len()));
   }
   let received = t0.elapsed();
+  if let Some(target) = st.fill_target() {
+    return snapshot_filled(st, entries, header.root.map(|r| r.to_lowercase()), target, t0, received).await;
+  }
   let pool = st.pool.clone();
   // One build or snapshot at a time; concurrent snapshots wait for it.
   let _build = st.build_lock.clone().lock_owned().await;
@@ -204,6 +227,60 @@ pub async fn snapshot(State(st): State<AppState>, body: Body) -> Response {
   Json(m).into_response()
 }
 
+/// A snapshot with `PIR_FILL`: its entries are Node's credentials, checked against the header's
+/// root on their own, before anything is built. They replace Node's earlier credentials in the
+/// filled database in place; a large change (or no database yet) rebuilds it, fill included.
+async fn snapshot_filled(st: AppState, entries: Vec<Entry>, expected_root: Option<String>, target: u32, t0: Instant, received: std::time::Duration) -> Response {
+  let _build = st.build_lock.clone().lock_owned().await;
+  let n = entries.len();
+  let height = st.cfg.height;
+  let (pool, st2) = (st.pool.clone(), st.clone());
+  let done = tokio::task::spawn_blocking(move || {
+    let registered = pool.install(|| Registered::from_entries(height, &entries))?;
+    let got = hex_root(&registered.root());
+    if let Some(expected) = expected_root
+      && expected != got
+    {
+      return Ok(Err((expected, got)));
+    }
+    let diff = st2.registered.lock().as_ref().map(|old| old.diff(&entries)).filter(|d| d.len() <= MAX_IN_PLACE_DIFF);
+    let in_place = diff.filter(|_| st2.db.read().is_some());
+    let changes = in_place.as_ref().map(|d| d.len());
+    match in_place {
+      Some(diff) => {
+        let mut guard = st2.db.write();
+        let db = guard.as_mut().expect("database present");
+        pool.install(|| db.apply_diff(diff))?;
+        *st2.registered.lock() = Some(registered);
+      }
+      None => {
+        *st2.db.write() = None;
+        let db = st2.build_db(entries)?;
+        *st2.registered.lock() = Some(registered);
+        *st2.db.write() = Some(db);
+      }
+    }
+    let guard = st2.db.read();
+    Ok::<_, PirError>(Ok((Mutation::of_state(&st2, guard.as_ref().expect("database present")), changes)))
+  })
+  .await;
+  match done {
+    Ok(Ok(Ok((m, changes)))) => {
+      info!(entries = n, changes, fill = target, receive_ms = received.as_millis(), apply_ms = (t0.elapsed() - received).as_millis(), root = m.root, credential_root = m.credential_root, "snapshot installed next to the fill");
+      Json(m).into_response()
+    }
+    Ok(Ok(Err((expected, got)))) => {
+      error!(expected, got, entries = n, "snapshot root mismatch: not installing");
+      (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "root mismatch", "expected": expected, "got": got, "leafCount": n }))).into_response()
+    }
+    Ok(Err(e)) => pir_error(e),
+    Err(e) => {
+      error!("snapshot with fill panicked: {e}");
+      bad(StatusCode::INTERNAL_SERVER_ERROR, "snapshot apply failed")
+    }
+  }
+}
+
 pub async fn upsert(State(st): State<AppState>, body: Result<Json<EntryJson>, JsonRejection>) -> Response {
   let entry = match body.map_err(|e| e.body_text()).and_then(|Json(e)| e.into_entry()) {
     Ok(e) => e,
@@ -211,6 +288,7 @@ pub async fn upsert(State(st): State<AppState>, body: Result<Json<EntryJson>, Js
   };
   let db = st.db.clone();
   let pool = st.pool.clone();
+  let st2 = st.clone();
   let leaf = entry.leaf_index;
   let t0 = Instant::now();
   let res = tokio::task::spawn_blocking(move || {
@@ -218,8 +296,11 @@ pub async fn upsert(State(st): State<AppState>, body: Result<Json<EntryJson>, Js
     let Some(db) = guard.as_mut() else {
       return Err(None);
     };
-    pool.install(|| db.upsert(entry)).map_err(Some)?;
-    Ok(Mutation::of(db))
+    pool.install(|| db.upsert(entry.clone())).map_err(Some)?;
+    if let Some(registered) = st2.registered.lock().as_mut() {
+      registered.upsert(entry);
+    }
+    Ok(Mutation::of_state(&st2, db))
   })
   .await;
   match res {
@@ -239,6 +320,7 @@ pub async fn upsert(State(st): State<AppState>, body: Result<Json<EntryJson>, Js
 pub async fn remove(State(st): State<AppState>, Path(leaf_index): Path<u32>) -> Response {
   let db = st.db.clone();
   let pool = st.pool.clone();
+  let st2 = st.clone();
   let t0 = Instant::now();
   let res = tokio::task::spawn_blocking(move || {
     let mut guard = db.write();
@@ -246,13 +328,18 @@ pub async fn remove(State(st): State<AppState>, Path(leaf_index): Path<u32>) -> 
       return Err(None);
     };
     let removed = pool.install(|| db.remove(leaf_index)).map_err(Some)?;
-    Ok((removed, Mutation::of(db)))
+    if let Some(registered) = st2.registered.lock().as_mut() {
+      registered.remove(leaf_index);
+    }
+    Ok((removed, Mutation::of_state(&st2, db)))
   })
   .await;
   match res {
     Ok(Ok((removed, m))) => {
       info!(leaf = leaf_index, removed, epoch = m.epoch, ms = t0.elapsed().as_millis(), "remove");
-      Json(serde_json::json!({ "removed": removed, "root": m.root, "epoch": m.epoch, "leafCount": m.leaf_count })).into_response()
+      let mut body = serde_json::to_value(&m).expect("mutation");
+      body["removed"] = removed.into();
+      Json(body).into_response()
     }
     Ok(Err(None)) => bad(StatusCode::SERVICE_UNAVAILABLE, "no snapshot installed yet"),
     Ok(Err(Some(e))) => pir_error(e),
@@ -263,10 +350,13 @@ pub async fn remove(State(st): State<AppState>, Path(leaf_index): Path<u32>) -> 
 pub async fn status(State(st): State<AppState>) -> Json<serde_json::Value> {
   let db = st.db.read();
   let cache = st.cache.lock();
+  let filled = st.credential_root();
   Json(serde_json::json!({
     "ready": db.is_some(),
     "height": st.cfg.height,
     "root": db.as_ref().map(|d| hex_root(&d.root())),
+    "credentialRoot": filled.as_ref().map(|f| f.0.clone()),
+    "fill": filled.as_ref().map(|f| f.1),
     "leafCount": db.as_ref().map_or(0, |d| d.leaf_count()),
     "stashLen": db.as_ref().map_or(0, |d| d.stash_len()),
     "epoch": db.as_ref().map_or(0, |d| d.epoch()),

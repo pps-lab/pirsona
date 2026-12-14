@@ -30,9 +30,10 @@ local:
 	cd e2e && node scripts/run-local.js --height $(HEIGHT)
 
 COMMA := ,
-# Options of scripts/run_all.sh as variables: HEIGHTS="20 22", THREADS=12, RUNS=2, SKIP=database,zcash.
+# Options of scripts/run_all.sh as variables: HEIGHTS="20 22", THREADS=12, RUNS=2, SKIP=database,zcash,
+# FILL=1 (the end-to-end series against a full credential set, as in the paper's runs).
 RUN_ARGS = $(if $(HEIGHTS),--heights "$(HEIGHTS)") $(if $(THREADS),--threads $(THREADS)) \
-           $(if $(RUNS),--runs $(RUNS) --vega-runs $(RUNS)) $(if $(SKIP),--skip $(SKIP))
+           $(if $(RUNS),--runs $(RUNS) --vega-runs $(RUNS)) $(if $(SKIP),--skip $(SKIP)) $(if $(FILL),--fill)
 
 laptop:
 	scripts/run_all.sh --laptop $(RUN_ARGS)
@@ -62,7 +63,7 @@ else
 	cd e2e && node scripts/suite.js --external --public-host $(HOST) --device $(DEVICE) $(SERIES)
 endif
 
-# Only the Noir proofs of the appendix, in headless Chrome (part of make laptop).
+# Only the Noir proofs of the appendix (full version), in headless Chrome (part of make laptop).
 noir:
 	scripts/run_all.sh --only noir,tables,figures
 
