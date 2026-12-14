@@ -23,8 +23,8 @@ step 2 does) or your phone (`make phone REMOTE=...`, step 3).
 The credential tree has height 20 (2^20 leaves) by default; `--height` runs the whole system at
 22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR service, app server and prover
 alike). The PIR service fills the tree: next to the registered credentials it adds generated ones
-on every other leaf, so a check runs against 2^height credentials, as in the paper's measurements;
-`--no-fill` keeps only the registered ones ([Credential population](#credential-population)).
+on every other leaf, so a check runs against 2^height credentials, as in the paper's measurements
+([Credential population](#credential-population)).
 
 The proof is split, as in the paper: the signature half starts as soon as the first PIR round has
 returned the key, while the second round fetches the Merkle path, and the accumulator half
@@ -248,27 +248,12 @@ The link latency figure of the paper is drawn from the phone's series
 `results/<device>/h<H>-constrained-relay.json` (`system-latency-link-phone.csv`), and the
 direct-against-relay figure from its direct and relayed series at 2^28 (`make phone`).
 
-Direct and relayed computation now agree (2^20, 10 Mbit/s and 100 ms, laptop: 1.87 against
-1.84 s; parameter generation after the PIR client's download 0.23 s on both). The earlier gap
-(parameter generation 1.03 against 0.80 s) was network time, not computation: all runs shared one
-tab, so connections and the CORS preflight cache carried over between runs, and on the direct path
-the widget's API calls took the open HTTP/1.1 connections at the tap, so the PIR code chunk waited
-for a new connection (one more round trip) and the PIR wasm then shared the downlink with the
-prover's. With a new browser context per run that is the same on both paths. What then remained,
-the direct path about 0.5 s slower than the relay, was the PIR service's own origin: a CORS
-preflight before each of its three requests, a second connection, and a reconnect for the proof
-after the app server had closed its idle connection. The browser now reaches the PIR service
-under the app's origin and the connection stays open (see
-[Where the browser finds the PIR service](#where-the-browser-finds-the-pir-service)), and the two
-paths agree: 9.22 s direct against 9.27 s through the relay at 2^20 on the constrained link
-(2.19 against 2.26 s unshaped), the relay adding 0.05 s and 2.0 KB.
-
 ### The proofs alone
 
 `/bench/proofs` times the Vega proofs on the device without the rest of the system: per tree
 height it loads the widget's prover, derives its keys, makes one untimed proof pair and then
 times `iterations` pairs (the signature proof and the accumulator proof). A software key signs
-the assertion and the Merkle path is synthetic, so nothing needs to be registered. The runner:
+the assertion and the Merkle path is generated, so nothing needs to be registered. The runner:
 
 ```bash
 node scripts/proofs.js                       # headless Chrome, 2^20 to 2^28, 10 proofs, 8 threads
@@ -290,7 +275,7 @@ npm run build:noir             # once; fetches the proving keys' reference strin
 ```
 
 The running system then serves it at `/bench/noir/` (the benchmark page links to it). It proves
-the signature circuit and the accumulator circuit on a synthetic credential and shows the times;
+the signature circuit and the accumulator circuit on a generated credential and shows the times;
 `?height=20&iterations=5` choose the tree height (20 to 28) and the number of proofs.
 `node scripts/proofs.js --prover noir` runs it at every height in headless Chrome (`make laptop`)
 or, with `--external`, on another device (the phone suite), and writes
@@ -389,20 +374,10 @@ are cached per client (6.75 to 8.3 MB each).
 
 ### Credential population
 
-On its own the PIR service holds only the entries of the application's credential store and
-reports one `root`, which must agree with the application's accumulator: tree height is
-capacity, not the number of credentials.
-
-`run-local.js` and `bench.js` run it with a full credential set, for the measurements, unless
-`--no-fill` is given. They set `PIR_FILL=full` (or a leaf count) for the PIR service, which then
+`run-local.js` and `bench.js` run the PIR service with a full credential set (`PIR_FILL=full`): it
 adds a generated P-256 credential on every leaf the application's credentials leave free, through
-the ordinary database path (`pir/server/src/fill.rs`), and builds that database at start.
-Registered credentials keep their leaves and replace the generated ones there. The service then
-reports two roots: `credentialRoot`, over the application's credentials alone, which the
-application compares with its accumulator, and `root`, of the served tree, which paths verify
-against and proofs carry; the application accepts that one while the fill is on. `fill` in
-`/v1/pir/info` is the number of leaves filled to, and a results file records it as `filledLeaves`
-(0 with `--no-fill`).
+the ordinary database path (`pir/server/src/fill.rs`). Registered credentials keep their leaves.
+A results file records the number of leaves as `filledLeaves`.
 
 ### Where the browser finds the PIR service
 
@@ -410,14 +385,10 @@ The widget gets the PIR service's address from the app server (`PIR_URL`, in `/w
 The local deployment (`scripts/run-local.js`, so `bench.js` and `suite.js` too) sets it to the
 app's own address and `PIR_PROXY=1`: the app server then forwards `GET /v1/pir/info` and
 `POST /v1/pir/params|lookup|path` to the service (`PIR_INTERNAL_URL`), streaming the bodies, as a
-deployment's reverse proxy would route that path. A browser that calls the service on an origin
-of its own instead (`PIR_URL=https://pir.example.org`, no `PIR_PROXY`; the service answers with
-CORS headers) sends a CORS preflight before each of the three requests, because binary uploads
-are not "simple" requests, and opens a second connection: a round trip each, about 0.4 s on the
-100 ms link of the figures. The app server also keeps idle connections for 65 s (Node's default
-is 5 s, shorter than the PIR rounds), so the proof is submitted on the connection that is open.
-Requests through the Oblivious HTTP relay never used the service's own origin: the gateway calls
-it at `PIR_INTERNAL_URL`.
+deployment's reverse proxy would route that path. The browser then needs no CORS preflight and
+no second connection for the PIR requests. The app server keeps idle connections for 65 s, so the
+proof is submitted on the connection that is open. Requests through the Oblivious HTTP relay reach
+the service through the gateway, at `PIR_INTERNAL_URL`.
 
 ### Running it alone
 

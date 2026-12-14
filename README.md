@@ -155,7 +155,7 @@ make compare    # scripts/plots/build/compare.pdf and compare.html
 | Proof costs, Noir (appendix) | 1, 3 | `results/*_noir_prove_results.json` | `table-zk-noir.tex` |
 | Numbers in the text (database maintenance, relay overhead, cost per request, ...) | all | the plot data above, and `target/criterion/database*` | `data/eval-numbers.tex`, from `scripts/numbers_to_tex.py` |
 
-`compare.pdf` also has a figure of the network costs that is not in the paper (`figure-system-network.tex`). The figure sources are in [scripts/plots](./scripts/plots/), whose [README](./scripts/plots/README.md) explains how each data file is derived.
+The figure sources are in [scripts/plots](./scripts/plots/), whose [README](./scripts/plots/README.md) explains how each data file is derived.
 
 ## Our recorded results
 
@@ -163,28 +163,20 @@ The results behind the paper are in [results/paper](./results/paper/). `make pap
 
 | Results | In `results/paper/` | Run |
 |---|---|---|
-| PIR protocol | [server](./results/paper/server/README.md)`/c8i-96x-2026-12-11/` | c8i.96xlarge, 2026-12-11, commit 6aedddf |
-| Credential insertion and removal | `server/c8i-96x-2026-12-10b/` | c8i.96xlarge, 2026-12-10, commit 49cb8b9 |
-| Rescaling, Zcash comparison | `server/c8i-96x-2026-12-14/` | c8i.96xlarge, 2026-12-14, commit 3d36900 |
-| Native Vega proofs | `native_vega_results.json` | M5 Pro, 2026-12-10, commit 49cb8b9 |
-| Vega and Noir proofs on the laptop | `m5_{vega,noir}_prove_results.json` | M5 Pro in headless Chrome, 2026-12-10, commit 49cb8b9 |
-| Vega proofs on the phone | `iphone17pro-safari_vega_prove_results.json` | iPhone 17 Pro in Safari, 2026-12-11 |
-| Noir proofs on the phone | `iphone17pro-safari_noir_prove_results.json` | iPhone 17 Pro in Safari, 2026-12-11, commit dea8b06 |
-| End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, 2026-12-14, commit 5e41edf |
-| End to end on the phone | `e2e/iphone17pro-safari/` | iPhone 17 Pro against a c8i.96xlarge, 2026-12-11, commit 9685a6b |
+| PIR protocol | [server](./results/paper/server/README.md)`/c8i-96x-2026-12-11/` | c8i.96xlarge, commit 6aedddf |
+| Credential insertion and removal | `server/c8i-96x-2026-12-10b/` | c8i.96xlarge, commit 49cb8b9 |
+| Rescaling, Zcash comparison | `server/c8i-96x-2026-12-14/` | c8i.96xlarge, commit 3d36900 |
+| Native Vega proofs | `native_vega_results.json` | M5 Pro, commit 49cb8b9 |
+| Vega and Noir proofs on the laptop | `m5_{vega,noir}_prove_results.json` | M5 Pro in headless Chrome, commit 49cb8b9 |
+| Vega proofs on the phone | `iphone17pro-safari_vega_prove_results.json` | iPhone 17 Pro in Safari |
+| Noir proofs on the phone | `iphone17pro-safari_noir_prove_results.json` | iPhone 17 Pro in Safari, commit dea8b06 |
+| End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, commit 5e41edf |
+| End to end on the phone | `e2e/iphone17pro-safari/` | iPhone 17 Pro against a c8i.96xlarge, commit 9685a6b |
 
 Notes on these runs:
 
-- **A full credential set.** Every stored run is against 2^height credentials. The PIR protocol, insertion and the phone's end-to-end series ran before dc5b4db, when the benchmark and the PIR service filled the tree with synthetic leaves next to the credential they retrieve. That commit made the benchmark generate 2^height P-256 keys instead and left the service with the registered credentials only, and the end-to-end runs now fill it with generated P-256 credentials on the free leaves, as the laptop's series did (each results file records `filledLeaves`). The PIR service then held 368 GiB at 2^28.
-- **PIR protocol.** The benchmark uses mimalloc, the same allocator as the PIR service, so both report the same server times.
+- **A full credential set.** Every stored run is against 2^height credentials. The PIR service then held 368 GiB at 2^28.
 - **Insertion** is measured into a full database with one free leaf.
-- **Rescaling and Zcash** ran on the same c8i.96xlarge as insertion and removal, four days later: rescaling at 2^20 to 2^28 with insertion and removal left out of the `database` benchmark, and the Zcash side of the Zcash comparison. Our insertion times in that figure are the ones of the maintenance table.
-- **Proofs.** All proofs use the pinned circuits. The laptop's results are stored with `"device": "m5"`. The phone's Noir proofs ran all heights on one barretenberg instance. The Vega signature proof is 84.4 KB.
-- **End to end.** In both sets the PIR service was built with `parallel-query` and `-C target-cpu=native`, as in the benchmark, and the app server verified the proofs natively. The relay reaches the gateway over a hop with a 20 ms round trip ([e2e/README.md](./e2e/README.md#oblivious-http)).
-  - *Laptop*: 2^20 direct and relayed, with and without link shaping, and 2^22 to 2^28 relayed on the link (step 2 with `SKIP=pir,database,zcash`). The laptop's residential connection to eu-central-1 added 60 to 120 ms per request on top of the shaped link.
-  - *Phone*: 2^20 to 2^28 through the relay and 2^28 direct, on the link. The phone's Wi-Fi added 120 to 190 ms per request.
-- **Commits.** The table names each commit by its current hash. The stored results and `machine-info.json` files record the hash the same commit had before the commit messages were cleaned up on 2026-12-14 (`75f7970` for `5e41edf`, `542f354` for `3d36900`, `4137367` for `6aedddf`, `235ccc6` for `49cb8b9`, `4e909c8` for `9685a6b`, `8b52d76` for `2ef4c6b`); the code is the same.
-- **Machines.** `m5-machine-info.json` describes the laptop, and `phone-machine-info.json` the server of the phone's Vega and end-to-end runs. The phone's Noir series has its own `phone-noir-machine-info.json` and `phone-noir-run.log`.
 
 ## Contents
 
@@ -258,7 +250,7 @@ On Apple silicon, Docker Desktop does not distinguish performance from efficienc
 
 ## Running parts by hand
 
-`scripts/run_all.sh --only <parts>` runs selected parts: `pir`, `database`, `zcash`, `vega`, `proofs`, `noir`, `test`, `e2e`, `tables`, `figures`. With `--only e2e` the system and Chrome both run on this machine (not used in the paper). `--dry-run` prints a step's commands without running them.
+`scripts/run_all.sh --only <parts>` runs selected parts: `pir`, `database`, `zcash`, `vega`, `proofs`, `noir`, `test`, `e2e`, `tables`, `figures`. `--dry-run` prints a step's commands without running them.
 
 The benchmarks themselves:
 

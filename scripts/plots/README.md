@@ -158,8 +158,8 @@ medians (a ~20 ms native verify is sensitive to single outliers), and both proof
 bytes.
 
 iPhone Vega numbers are runs in Safari (4 threads, split pair),
-in `results/paper/iphone17pro-safari_vega_prove_results.json` (the proving series of `make phone`,
-2026-12-10); its device name, `iphone17pro-safari`, is the paper's iPhone (`PAPER_DEVICE_NAMES`).
+in `results/paper/iphone17pro-safari_vega_prove_results.json` (the proving series of `make phone`);
+its device name, `iphone17pro-safari`, is the paper's iPhone (`PAPER_DEVICE_NAMES`).
 
 ## Two proof systems
 

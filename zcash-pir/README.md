@@ -86,42 +86,6 @@ partial sweep renders honestly and fills in as more heights are run. The
 comparison figure keeps a height as soon as *either* system has a value; the
 breakdown needs a complete set of stage measurements.
 
-## Depth 19, the deployed configuration
-
-At full 524,288-leaf occupancy, on two machines an earlier sweep was run on. The
-paper's figure uses neither column: its Zcash bars are a later run on the
-c8i.96xlarge that also measured our insertion (`results/paper/server/`), since
-the sweep to depth 26 needs more memory than a laptop has, and a figure must
-not mix hosts.
-
-| Insertion stage | M5 Pro, 15 threads | m8i.24xlarge, 96 threads |
-|---|---|---|
-| Punctured ranges | 4.2 ms | 27 ms |
-| Leaf commitment | 963 ms | 317 ms |
-| Tree rebuild | 718 ms | 236 ms |
-| Tier 0 export | 12 µs | 50 µs |
-| Tier 1 export | 830 µs | 860 µs |
-| Tier 1 encode | 63 ms | 158 ms |
-| **YPIR precomputation** | **4.98 s** | **6.74 s** |
-| **Full rebuild** | **≈ 6.7 s** | **≈ 7.5 s** |
-| *Pirsona `add_user`* | *1.26 ms* | *1.86 ms* |
-
-**The two columns are not a uniform speed multiple, and the ordering flips
-between rows.** The 96-thread Xeon is ~3x faster on the Poseidon-bound stages,
-which parallelise; it is *slower* on every memory-bound one — punctured ranges
-by 6x, Tier 1 encode by 2.5x, and the YPIR precomputation by 35%. At depth 19
-the whole leaf array fits in the M5's cache and streams from main memory on the
-Xeon. Quote a speedup between these machines and you will be wrong in one
-direction or the other depending on which stage you picked.
-
-The full sweep is archived under `AWS Benchmarks/m8i-24x-zcash-insertion/`.
-
-Retrieval is one round trip totalling ≈ 220 ms (Tier 0 search 15 ns, query
-generation 69 ms, server evaluation 144 ms, decode 3.8 ms, subtree rebuild
-4.7 ms) at 1.65 MB per query, measured on the M5 Pro — the latency sweep was
-run there for both systems, so those figures are internally consistent even
-though they do not share a host with the insertion sweep.
-
 ## What is excluded from the timings, and why
 
 - **Tier 0 search is excluded from the steady-state latency total.** The
