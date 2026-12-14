@@ -1,0 +1,107 @@
+   Compiling pirsona v0.1.0 (/home/ubuntu/pirsona)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 8.52s
+     Running benches/database.rs (target/release/deps/database-a4af8da77e8fb763)
+Gnuplot not found, using plotters backend
+Benchmarking hashing_h_20_c_384
+Benchmarking hashing_h_20_c_384: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 1.5s, or reduce sample count to 10.
+Benchmarking hashing_h_20_c_384: Collecting 20 samples in estimated 1.5208 s (20 iterations)
+Benchmarking hashing_h_20_c_384: Analyzing
+hashing_h_20_c_384      time:   [52.421 ms 56.068 ms 61.817 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+
+Benchmarking hashing_h_22_c_384
+Benchmarking hashing_h_22_c_384: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 3.2s, or reduce sample count to 10.
+Benchmarking hashing_h_22_c_384: Collecting 20 samples in estimated 3.2472 s (20 iterations)
+Benchmarking hashing_h_22_c_384: Analyzing
+hashing_h_22_c_384      time:   [157.79 ms 162.40 ms 170.20 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+
+Benchmarking hashing_h_24_c_384
+Benchmarking hashing_h_24_c_384: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 11.7s, or reduce sample count to 10.
+Benchmarking hashing_h_24_c_384: Collecting 20 samples in estimated 11.659 s (20 iterations)
+Benchmarking hashing_h_24_c_384: Analyzing
+hashing_h_24_c_384      time:   [579.28 ms 580.57 ms 581.86 ms]
+
+Benchmarking database rescaling height 20
+Benchmarking database rescaling height 20: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 18.1s, or reduce sample count to 10.
+Benchmarking database rescaling height 20: Collecting 20 samples in estimated 18.137 s (20 iterations)
+Benchmarking database rescaling height 20: Analyzing
+database rescaling height 20
+                        time:   [155.57 ms 159.31 ms 162.99 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Benchmarking database rescaling height 22
+Benchmarking database rescaling height 22: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 60.0s, or reduce sample count to 10.
+Benchmarking database rescaling height 22: Collecting 20 samples in estimated 60.049 s (20 iterations)
+Benchmarking database rescaling height 22: Analyzing
+database rescaling height 22
+                        time:   [569.74 ms 582.46 ms 594.30 ms]
+
+Benchmarking database rescaling height 24
+Benchmarking database rescaling height 24: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 225.2s, or reduce sample count to 10.
+Benchmarking database rescaling height 24: Collecting 20 samples in estimated 225.16 s (20 iterations)
+Benchmarking database rescaling height 24: Analyzing
+database rescaling height 24
+                        time:   [2.3126 s 2.3707 s 2.4240 s]
+
+    Finished `bench` profile [optimized + debuginfo] target(s) in 0.08s
+     Running benches/database.rs (target/release/deps/database-a4af8da77e8fb763)
+Gnuplot not found, using plotters backend
+Benchmarking hashing_h_26_c_384
+Benchmarking hashing_h_26_c_384: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 46.1s, or reduce sample count to 10.
+Benchmarking hashing_h_26_c_384: Collecting 20 samples in estimated 46.108 s (20 iterations)
+Benchmarking hashing_h_26_c_384: Analyzing
+hashing_h_26_c_384      time:   [2.2613 s 2.2826 s 2.3083 s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+
+Benchmarking hashing_h_28_c_384
+Benchmarking hashing_h_28_c_384: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 179.8s, or reduce sample count to 10.
+Benchmarking hashing_h_28_c_384: Collecting 20 samples in estimated 179.76 s (20 iterations)
+Benchmarking hashing_h_28_c_384: Analyzing
+hashing_h_28_c_384      time:   [8.8282 s 8.8759 s 8.9355 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+Benchmarking database rescaling height 26
+Benchmarking database rescaling height 26: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 842.0s, or reduce sample count to 10.
+Benchmarking database rescaling height 26: Collecting 20 samples in estimated 842.03 s (20 iterations)
+Benchmarking database rescaling height 26: Analyzing
+database rescaling height 26
+                        time:   [9.5797 s 9.7408 s 9.8892 s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+
+Benchmarking database rescaling height 28
+Benchmarking database rescaling height 28: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 3455.3s, or reduce sample count to 10.
+Benchmarking database rescaling height 28: Collecting 20 samples in estimated 3455.3 s (20 iterations)
+Benchmarking database rescaling height 28: Analyzing
+database rescaling height 28
+                        time:   [41.139 s 41.480 s 41.827 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+

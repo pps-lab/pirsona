@@ -1,0 +1,935 @@
+
+=== preflight ===
+machine: Intel(R) Xeon(R) 6975P-C, 384 cores, 744 GB, Linux 7.0.0-1021-aws x86_64, AVX512 yes
+tools:   rustc 1.99.1, cargo 1.99.1, node 24.15.0, wasm-pack 0.15.0, nargo missing, python 3.12.3, chrome missing, latexmk missing
+
+=== zcash: nullifier-PIR baseline ===
++ (/zcash-pir) RUSTFLAGS=-C target-cpu=native cargo bench --package zcash-pir
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded ahash v0.8.12
+  Downloaded allocator-api2 v0.2.21
+  Downloaded ark-bn254 v0.5.0
+  Downloaded ark-std v0.5.0
+  Downloaded ark-ff v0.5.0
+  Downloaded ark-ec v0.5.0
+  Downloaded ark-serialize-derive v0.5.0
+  Downloaded ark-ff-macros v0.5.0
+  Downloaded ark-ff-asm v0.5.0
+  Downloaded ark-serialize v0.5.0
+  Downloaded ark-poly v0.5.0
+  Downloaded cc v1.4.4
+  Downloaded chacha20 v0.10.1
+  Downloaded clap v4.6.6
+  Downloaded clap_builder v4.6.6
+  Downloaded cpufeatures v0.3.0
+  Downloaded enum-ordinalize v4.4.2
+  Downloaded enum-ordinalize-derive v4.4.2
+  Downloaded crossbeam-epoch v0.9.20
+  Downloaded educe v0.6.0
+  Downloaded crossbeam-deque v0.8.7
+  Downloaded crossbeam-utils v0.8.22
+  Downloaded find-msvc-tools v0.1.11
+  Downloaded hashbrown v0.15.5
+  Downloaded itertools v0.13.0
+  Downloaded light-poseidon v0.4.0
+  Downloaded rand v0.10.2
+  Downloaded rand_core v0.10.1
+  Downloaded regex v1.13.1
+  Downloaded sha1 v0.10.7
+  Downloaded syn v3.0.4
+  Downloaded valar-spiral-rs v0.5.2
+  Downloaded zeroize_derive v1.5.0
+  Downloaded zerocopy v0.8.56
+  Downloaded valar-ypir v0.2.0
+  Downloaded zerocopy-derive v0.8.56
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling cfg-if v1.0.4
+   Compiling autocfg v1.5.1
+   Compiling zerocopy v0.8.56
+   Compiling version_check v0.9.5
+   Compiling libc v0.2.189
+   Compiling typenum v1.20.1
+   Compiling either v1.18.0
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.22
+   Compiling paste v1.0.15
+   Compiling once_cell v1.21.4
+   Compiling arrayvec v0.7.8
+   Compiling serde_json v1.0.151
+   Compiling crossbeam-epoch v0.9.20
+   Compiling serde v1.0.229
+   Compiling memchr v2.8.3
+   Compiling crossbeam-deque v0.8.7
+   Compiling allocator-api2 v0.2.21
+   Compiling itoa v1.0.18
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.11
+   Compiling rayon-core v1.13.0
+   Compiling cpufeatures v0.2.17
+   Compiling getrandom v0.4.3
+   Compiling thiserror v1.0.69
+   Compiling rand_core v0.10.1
+   Compiling ciborium-io v0.2.2
+   Compiling subtle v2.6.1
+   Compiling clap_lex v1.1.0
+   Compiling anstyle v1.0.14
+   Compiling fastrand v2.5.0
+   Compiling regex-syntax v0.8.11
+   Compiling cpufeatures v0.3.0
+   Compiling plotters-backend v0.3.7
+   Compiling log v0.4.34
+   Compiling same-file v1.0.6
+   Compiling cast v0.3.0
+   Compiling anes v0.1.6
+   Compiling oorandom v11.1.5
+   Compiling chacha20 v0.10.1
+   Compiling walkdir v2.5.0
+   Compiling clap_builder v4.6.6
+   Compiling cc v1.4.4
+   Compiling itertools v0.13.0
+   Compiling itertools v0.10.5
+   Compiling plotters-svg v0.3.7
+   Compiling generic-array v0.14.7
+   Compiling ahash v0.8.12
+   Compiling hashbrown v0.15.5
+   Compiling num-traits v0.2.19
+   Compiling valar-ypir v0.2.0
+   Compiling regex-automata v0.4.18
+   Compiling num-integer v0.1.47
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling syn v2.0.119
+   Compiling syn v3.0.4
+   Compiling digest v0.10.7
+   Compiling criterion-plot v0.5.0
+   Compiling plotters v0.3.7
+   Compiling num-bigint v0.4.8
+   Compiling sha2 v0.10.9
+   Compiling sha1 v0.10.7
+   Compiling getrandom v0.2.17
+   Compiling is-terminal v0.4.17
+   Compiling rand_core v0.6.4
+   Compiling rand v0.10.2
+   Compiling clap v4.6.6
+   Compiling rayon v1.12.0
+   Compiling enum-ordinalize-derive v4.4.2
+   Compiling serde_derive v1.0.229
+   Compiling regex v1.13.1
+   Compiling enum-ordinalize v4.4.2
+   Compiling zerocopy-derive v0.8.56
+   Compiling ark-serialize-derive v0.5.0
+   Compiling zeroize_derive v1.5.0
+   Compiling educe v0.6.0
+   Compiling ark-ff-macros v0.5.0
+   Compiling ark-ff-asm v0.5.0
+   Compiling thiserror-impl v1.0.69
+   Compiling zeroize v1.9.0
+   Compiling tinytemplate v1.2.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling half v2.7.1
+   Compiling ciborium-ll v0.2.2
+   Compiling rand_chacha v0.3.1
+   Compiling ciborium v0.2.2
+   Compiling rand v0.8.8
+   Compiling criterion v0.5.1
+   Compiling ark-std v0.5.0
+   Compiling valar-spiral-rs v0.5.2
+   Compiling ark-serialize v0.5.0
+   Compiling ark-ff v0.5.0
+   Compiling ark-poly v0.5.0
+   Compiling ark-ec v0.5.0
+   Compiling ark-bn254 v0.5.0
+   Compiling light-poseidon v0.4.0
+   Compiling zcash-pir v0.1.0 (/home/ubuntu/pirsona/zcash-pir)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 22.95s
+     Running unittests src/lib.rs (target/release/deps/zcash_pir-18492818c8e2b94a)
+
+running 18 tests
+test comms::tests::deployed_configuration_costs ... ignored
+test comms::tests::deployed_split_is_near_optimal_at_its_own_depth ... ignored
+test comms::tests::find_zcash_pir_network_costs ... ignored
+test comms::tests::optimal_split_tracks_height ... ignored
+test comms::tests::reproduces_the_published_544_kib_tier1_upload ... ignored
+test export::tests::reconstructs_an_exclusion_path_to_the_published_root ... ignored
+test imt::tests::authentication_path_reproduces_the_root ... ignored
+test imt::tests::build_levels_shapes_and_root ... ignored
+test imt::tests::empty_hashes_chain ... ignored
+test imt::tests::every_non_member_is_covered_exactly_once ... ignored
+test imt::tests::members_are_not_covered ... ignored
+test imt::tests::ranges_overlap_at_endpoints ... ignored
+test snapshot::tests::ironwood_occupancy_is_a_small_fraction_of_capacity ... ignored
+test snapshot::tests::row_local_update_reproduces_the_root_when_nothing_changed ... ignored
+test tiers::tests::feasible_splits_respect_ypir_floors ... ignored
+test tiers::tests::matches_deployed_depth_19_configuration ... ignored
+test tiers::tests::tier1_total_is_split_invariant ... ignored
+test ypir::tests::deployed_split_reproduces_published_params ... ignored
+
+test result: ok. 0 passed; 0 failed; 18 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running benches/insertion.rs (target/release/deps/insertion-5f047d7c76c0f351)
+Gnuplot not found, using plotters backend
+Benchmarking zcash pir rebuild height 19/ranges_rebuild
+Benchmarking zcash pir rebuild height 19/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 1.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19/ranges_rebuild: Collecting 20 samples in estimated 1.2313 s (20 iterations)
+Benchmarking zcash pir rebuild height 19/ranges_rebuild: Analyzing
+zcash pir rebuild height 19/ranges_rebuild
+                        time:   [55.944 ms 59.917 ms 65.243 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking zcash pir rebuild height 19/ranges_commit
+Benchmarking zcash pir rebuild height 19/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.0s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19/ranges_commit: Collecting 20 samples in estimated 2.0422 s (20 iterations)
+Benchmarking zcash pir rebuild height 19/ranges_commit: Analyzing
+zcash pir rebuild height 19/ranges_commit
+                        time:   [92.342 ms 93.443 ms 94.849 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 19/tree_rebuild
+Benchmarking zcash pir rebuild height 19/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.7s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19/tree_rebuild: Collecting 20 samples in estimated 2.7379 s (20 iterations)
+Benchmarking zcash pir rebuild height 19/tree_rebuild: Analyzing
+zcash pir rebuild height 19/tree_rebuild
+                        time:   [120.21 ms 121.78 ms 123.40 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking zcash pir rebuild height 19/tier0_export
+Benchmarking zcash pir rebuild height 19/tier0_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 1.7ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19/tier0_export: Collecting 20 samples in estimated 1.6674 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19/tier0_export: Analyzing
+zcash pir rebuild height 19/tier0_export
+                        time:   [38.020 µs 40.130 µs 42.608 µs]
+Found 4 outliers among 20 measurements (20.00%)
+  3 (15.00%) low severe
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 19/tier1_export
+Benchmarking zcash pir rebuild height 19/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 286.8ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19/tier1_export: Collecting 20 samples in estimated 286.84 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19/tier1_export: Analyzing
+zcash pir rebuild height 19/tier1_export
+                        time:   [6.9550 ms 8.0159 ms 9.2186 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+Benchmarking zcash pir rebuild height 20/ranges_rebuild
+Benchmarking zcash pir rebuild height 20/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 20/ranges_rebuild: Collecting 20 samples in estimated 2.2198 s (20 iterations)
+Benchmarking zcash pir rebuild height 20/ranges_rebuild: Analyzing
+zcash pir rebuild height 20/ranges_rebuild
+                        time:   [92.968 ms 97.627 ms 104.30 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 20/ranges_commit
+Benchmarking zcash pir rebuild height 20/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 3.6s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 20/ranges_commit: Collecting 20 samples in estimated 3.6370 s (20 iterations)
+Benchmarking zcash pir rebuild height 20/ranges_commit: Analyzing
+zcash pir rebuild height 20/ranges_commit
+                        time:   [185.19 ms 187.03 ms 188.98 ms]
+Benchmarking zcash pir rebuild height 20/tree_rebuild
+Benchmarking zcash pir rebuild height 20/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 4.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 20/tree_rebuild: Collecting 20 samples in estimated 4.2349 s (20 iterations)
+Benchmarking zcash pir rebuild height 20/tree_rebuild: Analyzing
+zcash pir rebuild height 20/tree_rebuild
+                        time:   [187.80 ms 189.51 ms 191.29 ms]
+Benchmarking zcash pir rebuild height 20/tier0_export
+Benchmarking zcash pir rebuild height 20/tier0_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 3.7ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 20/tier0_export: Collecting 20 samples in estimated 3.7227 ms (20 iterations)
+Benchmarking zcash pir rebuild height 20/tier0_export: Analyzing
+zcash pir rebuild height 20/tier0_export
+                        time:   [90.883 µs 102.96 µs 116.47 µs]
+Benchmarking zcash pir rebuild height 20/tier1_export
+Benchmarking zcash pir rebuild height 20/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 433.8ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 20/tier1_export: Collecting 20 samples in estimated 433.81 ms (20 iterations)
+Benchmarking zcash pir rebuild height 20/tier1_export: Analyzing
+zcash pir rebuild height 20/tier1_export
+                        time:   [15.909 ms 17.176 ms 18.376 ms]
+
+Benchmarking zcash pir rebuild height 22/ranges_rebuild
+Benchmarking zcash pir rebuild height 22/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.7s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 22/ranges_rebuild: Collecting 20 samples in estimated 6.7429 s (20 iterations)
+Benchmarking zcash pir rebuild height 22/ranges_rebuild: Analyzing
+zcash pir rebuild height 22/ranges_rebuild
+                        time:   [336.24 ms 346.25 ms 363.42 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 22/ranges_commit
+Benchmarking zcash pir rebuild height 22/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 12.9s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 22/ranges_commit: Collecting 20 samples in estimated 12.878 s (20 iterations)
+Benchmarking zcash pir rebuild height 22/ranges_commit: Analyzing
+zcash pir rebuild height 22/ranges_commit
+                        time:   [669.03 ms 671.17 ms 673.29 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+Benchmarking zcash pir rebuild height 22/tree_rebuild
+Benchmarking zcash pir rebuild height 22/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 14.1s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 22/tree_rebuild: Collecting 20 samples in estimated 14.149 s (20 iterations)
+Benchmarking zcash pir rebuild height 22/tree_rebuild: Analyzing
+zcash pir rebuild height 22/tree_rebuild
+                        time:   [548.80 ms 550.78 ms 552.79 ms]
+Benchmarking zcash pir rebuild height 22/tier0_export
+Benchmarking zcash pir rebuild height 22/tier0_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 32.2ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 22/tier0_export: Collecting 20 samples in estimated 32.230 ms (20 iterations)
+Benchmarking zcash pir rebuild height 22/tier0_export: Analyzing
+zcash pir rebuild height 22/tier0_export
+                        time:   [244.75 µs 251.52 µs 259.44 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking zcash pir rebuild height 22/tier1_export
+Benchmarking zcash pir rebuild height 22/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 5.3s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 22/tier1_export: Collecting 20 samples in estimated 5.2563 s (20 iterations)
+Benchmarking zcash pir rebuild height 22/tier1_export: Analyzing
+zcash pir rebuild height 22/tier1_export
+                        time:   [20.429 ms 22.178 ms 24.046 ms]
+
+Benchmarking zcash pir rebuild height 24/ranges_rebuild
+Benchmarking zcash pir rebuild height 24/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 27.0s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 24/ranges_rebuild: Collecting 20 samples in estimated 27.035 s (20 iterations)
+Benchmarking zcash pir rebuild height 24/ranges_rebuild: Analyzing
+zcash pir rebuild height 24/ranges_rebuild
+                        time:   [1.4745 s 1.5281 s 1.5849 s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+Benchmarking zcash pir rebuild height 24/ranges_commit
+Benchmarking zcash pir rebuild height 24/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 48.9s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 24/ranges_commit: Collecting 20 samples in estimated 48.865 s (20 iterations)
+Benchmarking zcash pir rebuild height 24/ranges_commit: Analyzing
+zcash pir rebuild height 24/ranges_commit
+                        time:   [2.5125 s 2.5183 s 2.5241 s]
+Benchmarking zcash pir rebuild height 24/tree_rebuild
+Benchmarking zcash pir rebuild height 24/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 51.6s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 24/tree_rebuild: Collecting 20 samples in estimated 51.567 s (20 iterations)
+Benchmarking zcash pir rebuild height 24/tree_rebuild: Analyzing
+zcash pir rebuild height 24/tree_rebuild
+                        time:   [1.8832 s 1.8874 s 1.8922 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking zcash pir rebuild height 24/tier0_export
+Benchmarking zcash pir rebuild height 24/tier0_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 74.0ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 24/tier0_export: Collecting 20 samples in estimated 73.968 ms (20 iterations)
+Benchmarking zcash pir rebuild height 24/tier0_export: Analyzing
+zcash pir rebuild height 24/tier0_export
+                        time:   [595.13 µs 618.21 µs 658.14 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 24/tier1_export
+Benchmarking zcash pir rebuild height 24/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 4.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 24/tier1_export: Collecting 20 samples in estimated 4.1686 s (20 iterations)
+Benchmarking zcash pir rebuild height 24/tier1_export: Analyzing
+zcash pir rebuild height 24/tier1_export
+                        time:   [19.471 ms 20.419 ms 21.593 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Benchmarking zcash pir rebuild height 26/ranges_rebuild
+Benchmarking zcash pir rebuild height 26/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 101.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 26/ranges_rebuild: Collecting 20 samples in estimated 101.24 s (20 iterations)
+Benchmarking zcash pir rebuild height 26/ranges_rebuild: Analyzing
+zcash pir rebuild height 26/ranges_rebuild
+                        time:   [5.1043 s 5.3102 s 5.5777 s]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking zcash pir rebuild height 26/ranges_commit
+Benchmarking zcash pir rebuild height 26/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 194.2s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 26/ranges_commit: Collecting 20 samples in estimated 194.23 s (20 iterations)
+Benchmarking zcash pir rebuild height 26/ranges_commit: Analyzing
+zcash pir rebuild height 26/ranges_commit
+                        time:   [9.8648 s 9.9981 s 10.169 s]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking zcash pir rebuild height 26/tree_rebuild
+Benchmarking zcash pir rebuild height 26/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 193.4s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 26/tree_rebuild: Collecting 20 samples in estimated 193.40 s (20 iterations)
+Benchmarking zcash pir rebuild height 26/tree_rebuild: Analyzing
+zcash pir rebuild height 26/tree_rebuild
+                        time:   [7.0049 s 7.0254 s 7.0565 s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking zcash pir rebuild height 26/tier0_export
+Benchmarking zcash pir rebuild height 26/tier0_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 152.6ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 26/tier0_export: Collecting 20 samples in estimated 152.60 ms (20 iterations)
+Benchmarking zcash pir rebuild height 26/tier0_export: Analyzing
+zcash pir rebuild height 26/tier0_export
+                        time:   [1.7716 ms 1.9330 ms 2.1400 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 26/tier1_export
+Benchmarking zcash pir rebuild height 26/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 12.0s, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 26/tier1_export: Collecting 20 samples in estimated 12.040 s (20 iterations)
+Benchmarking zcash pir rebuild height 26/tier1_export: Analyzing
+zcash pir rebuild height 26/tier1_export
+                        time:   [37.111 ms 38.368 ms 40.142 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_rebuild
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 177.2ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_rebuild: Collecting 20 samples in estimated 177.22 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_rebuild: Analyzing
+zcash pir rebuild height 19 ironwood/ranges_rebuild
+                        time:   [15.016 ms 16.979 ms 18.703 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low mild
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_commit
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_commit: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 233.1ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_commit: Collecting 20 samples in estimated 233.12 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19 ironwood/ranges_commit: Analyzing
+zcash pir rebuild height 19 ironwood/ranges_commit
+                        time:   [7.1926 ms 7.5819 ms 8.0067 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low mild
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 19 ironwood/tree_rebuild
+Benchmarking zcash pir rebuild height 19 ironwood/tree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 613.8ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19 ironwood/tree_rebuild: Collecting 20 samples in estimated 613.83 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19 ironwood/tree_rebuild: Analyzing
+zcash pir rebuild height 19 ironwood/tree_rebuild
+                        time:   [37.192 ms 38.418 ms 39.603 ms]
+Benchmarking zcash pir rebuild height 19 ironwood/tier0_export
+Benchmarking zcash pir rebuild height 19 ironwood/tier0_export: Warming up for 1.0000 ms
+Benchmarking zcash pir rebuild height 19 ironwood/tier0_export: Collecting 20 samples in estimated 1.2815 ms (80 iterations)
+Benchmarking zcash pir rebuild height 19 ironwood/tier0_export: Analyzing
+zcash pir rebuild height 19 ironwood/tier0_export
+                        time:   [8.3109 µs 8.4033 µs 8.5378 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir rebuild height 19 ironwood/tier1_export
+Benchmarking zcash pir rebuild height 19 ironwood/tier1_export: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 181.8ms, or reduce sample count to 10.
+Benchmarking zcash pir rebuild height 19 ironwood/tier1_export: Collecting 20 samples in estimated 181.83 ms (20 iterations)
+Benchmarking zcash pir rebuild height 19 ironwood/tier1_export: Analyzing
+zcash pir rebuild height 19 ironwood/tier1_export
+                        time:   [6.8471 ms 7.2566 ms 7.6814 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Benchmarking zcash pir row_local_update height 19
+Benchmarking zcash pir row_local_update height 19: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 24.6ms, or reduce sample count to 10.
+Benchmarking zcash pir row_local_update height 19: Collecting 20 samples in estimated 24.622 ms (20 iterations)
+Benchmarking zcash pir row_local_update height 19: Analyzing
+zcash pir row_local_update height 19
+                        time:   [486.02 µs 526.17 µs 602.50 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+Benchmarking zcash pir row_local_update height 20
+Benchmarking zcash pir row_local_update height 20: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 30.5ms, or reduce sample count to 10.
+Benchmarking zcash pir row_local_update height 20: Collecting 20 samples in estimated 30.527 ms (20 iterations)
+Benchmarking zcash pir row_local_update height 20: Analyzing
+zcash pir row_local_update height 20
+                        time:   [515.63 µs 604.30 µs 724.78 µs]
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+
+Benchmarking zcash pir row_local_update height 22
+Benchmarking zcash pir row_local_update height 22: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 25.4ms, or reduce sample count to 10.
+Benchmarking zcash pir row_local_update height 22: Collecting 20 samples in estimated 25.409 ms (20 iterations)
+Benchmarking zcash pir row_local_update height 22: Analyzing
+zcash pir row_local_update height 22
+                        time:   [561.00 µs 637.13 µs 735.16 µs]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+
+Benchmarking zcash pir row_local_update height 24
+Benchmarking zcash pir row_local_update height 24: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 34.4ms, or reduce sample count to 10.
+Benchmarking zcash pir row_local_update height 24: Collecting 20 samples in estimated 34.431 ms (20 iterations)
+Benchmarking zcash pir row_local_update height 24: Analyzing
+zcash pir row_local_update height 24
+                        time:   [613.20 µs 641.47 µs 694.86 µs]
+Found 4 outliers among 20 measurements (20.00%)
+  1 (5.00%) low mild
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+
+Benchmarking zcash pir row_local_update height 26
+Benchmarking zcash pir row_local_update height 26: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 31.6ms, or reduce sample count to 10.
+Benchmarking zcash pir row_local_update height 26: Collecting 20 samples in estimated 31.640 ms (20 iterations)
+Benchmarking zcash pir row_local_update height 26: Analyzing
+zcash pir row_local_update height 26
+                        time:   [671.14 µs 726.18 µs 810.90 µs]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+
+Benchmarking zcash pir ypir height 19/tier1_encode
+Benchmarking zcash pir ypir height 19/tier1_encode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 3.4s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 19/tier1_encode: Collecting 20 samples in estimated 3.3997 s (20 iterations)
+Benchmarking zcash pir ypir height 19/tier1_encode: Analyzing
+zcash pir ypir height 19/tier1_encode
+                        time:   [154.19 ms 154.85 ms 155.79 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash pir ypir height 19/setup
+Benchmarking zcash pir ypir height 19/setup: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 142.6s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 19/setup: Collecting 20 samples in estimated 142.63 s (20 iterations)
+Benchmarking zcash pir ypir height 19/setup: Analyzing
+zcash pir ypir height 19/setup
+                        time:   [7.1245 s 7.1622 s 7.1952 s]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) low mild
+  1 (5.00%) high mild
+
+Benchmarking zcash pir ypir height 20/tier1_encode
+Benchmarking zcash pir ypir height 20/tier1_encode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 6.7s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 20/tier1_encode: Collecting 20 samples in estimated 6.7242 s (20 iterations)
+Benchmarking zcash pir ypir height 20/tier1_encode: Analyzing
+zcash pir ypir height 20/tier1_encode
+                        time:   [322.17 ms 322.58 ms 323.10 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir ypir height 20/setup
+Benchmarking zcash pir ypir height 20/setup: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 150.5s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 20/setup: Collecting 20 samples in estimated 150.52 s (20 iterations)
+Benchmarking zcash pir ypir height 20/setup: Analyzing
+zcash pir ypir height 20/setup
+                        time:   [7.5247 s 7.5422 s 7.5619 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Benchmarking zcash pir ypir height 22/tier1_encode
+Benchmarking zcash pir ypir height 22/tier1_encode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 26.6s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 22/tier1_encode: Collecting 20 samples in estimated 26.561 s (20 iterations)
+Benchmarking zcash pir ypir height 22/tier1_encode: Analyzing
+zcash pir ypir height 22/tier1_encode
+                        time:   [1.3027 s 1.3041 s 1.3060 s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash pir ypir height 22/setup
+Benchmarking zcash pir ypir height 22/setup: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 323.9s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 22/setup: Collecting 20 samples in estimated 323.92 s (20 iterations)
+Benchmarking zcash pir ypir height 22/setup: Analyzing
+zcash pir ypir height 22/setup
+                        time:   [16.164 s 16.215 s 16.290 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+Benchmarking zcash pir ypir height 24/tier1_encode
+Benchmarking zcash pir ypir height 24/tier1_encode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 104.4s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 24/tier1_encode: Collecting 20 samples in estimated 104.39 s (20 iterations)
+Benchmarking zcash pir ypir height 24/tier1_encode: Analyzing
+zcash pir ypir height 24/tier1_encode
+                        time:   [5.1954 s 5.1966 s 5.1982 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+Benchmarking zcash pir ypir height 24/setup
+Benchmarking zcash pir ypir height 24/setup: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 668.3s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 24/setup: Collecting 20 samples in estimated 668.26 s (20 iterations)
+Benchmarking zcash pir ypir height 24/setup: Analyzing
+zcash pir ypir height 24/setup
+                        time:   [33.144 s 33.187 s 33.238 s]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+Benchmarking zcash pir ypir height 26/tier1_encode
+Benchmarking zcash pir ypir height 26/tier1_encode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 421.8s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 26/tier1_encode: Collecting 20 samples in estimated 421.77 s (20 iterations)
+Benchmarking zcash pir ypir height 26/tier1_encode: Analyzing
+zcash pir ypir height 26/tier1_encode
+                        time:   [21.007 s 21.014 s 21.020 s]
+Found 4 outliers among 20 measurements (20.00%)
+  3 (15.00%) low severe
+  1 (5.00%) high mild
+Benchmarking zcash pir ypir height 26/setup
+Benchmarking zcash pir ypir height 26/setup: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 1736.1s, or reduce sample count to 10.
+Benchmarking zcash pir ypir height 26/setup: Collecting 20 samples in estimated 1736.1 s (20 iterations)
+Benchmarking zcash pir ypir height 26/setup: Analyzing
+zcash pir ypir height 26/setup
+                        time:   [86.642 s 86.803 s 86.949 s]
+Found 4 outliers among 20 measurements (20.00%)
+  1 (5.00%) low severe
+  3 (15.00%) low mild
+
+     Running benches/nullifier_pir.rs (target/release/deps/nullifier_pir-b1ef8d5a8e46dca6)
+Gnuplot not found, using plotters backend
+Benchmarking zcash_pir_h_19_c_384/tier0_search
+Benchmarking zcash_pir_h_19_c_384/tier0_search: Warming up for 1.0000 ms
+Benchmarking zcash_pir_h_19_c_384/tier0_search: Collecting 20 samples in estimated 1.0081 ms (20k iterations)
+Benchmarking zcash_pir_h_19_c_384/tier0_search: Analyzing
+zcash_pir_h_19_c_384/tier0_search
+                        time:   [47.952 ns 49.089 ns 50.279 ns]
+Found 4 outliers among 20 measurements (20.00%)
+  4 (20.00%) high severe
+Benchmarking zcash_pir_h_19_c_384/ypir_query_gen
+Benchmarking zcash_pir_h_19_c_384/ypir_query_gen: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.3s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_19_c_384/ypir_query_gen: Collecting 20 samples in estimated 2.3223 s (20 iterations)
+Benchmarking zcash_pir_h_19_c_384/ypir_query_gen: Analyzing
+zcash_pir_h_19_c_384/ypir_query_gen
+                        time:   [114.75 ms 115.24 ms 115.81 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash_pir_h_19_c_384/ypir_server_eval
+Benchmarking zcash_pir_h_19_c_384/ypir_server_eval: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 7.7s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_19_c_384/ypir_server_eval: Collecting 20 samples in estimated 7.6855 s (20 iterations)
+Benchmarking zcash_pir_h_19_c_384/ypir_server_eval: Analyzing
+zcash_pir_h_19_c_384/ypir_server_eval
+                        time:   [349.99 ms 366.67 ms 385.68 ms]
+Benchmarking zcash_pir_h_19_c_384/ypir_decode
+Benchmarking zcash_pir_h_19_c_384/ypir_decode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 124.6ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_19_c_384/ypir_decode: Collecting 20 samples in estimated 124.59 ms (20 iterations)
+Benchmarking zcash_pir_h_19_c_384/ypir_decode: Analyzing
+zcash_pir_h_19_c_384/ypir_decode
+                        time:   [6.0416 ms 6.0696 ms 6.1135 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_19_c_384/subtree_rebuild
+Benchmarking zcash_pir_h_19_c_384/subtree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 148.0ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_19_c_384/subtree_rebuild: Collecting 20 samples in estimated 148.00 ms (20 iterations)
+Benchmarking zcash_pir_h_19_c_384/subtree_rebuild: Analyzing
+zcash_pir_h_19_c_384/subtree_rebuild
+                        time:   [7.3011 ms 7.4488 ms 7.6593 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+
+height 19 split 12+7: tier0 393184 B, query 1605632 B, response 49152 B, steady 1654784 B
+Benchmarking zcash_pir_h_20_c_384/tier0_search
+Benchmarking zcash_pir_h_20_c_384/tier0_search: Warming up for 1.0000 ms
+Benchmarking zcash_pir_h_20_c_384/tier0_search: Collecting 20 samples in estimated 1.0072 ms (18k iterations)
+Benchmarking zcash_pir_h_20_c_384/tier0_search: Analyzing
+zcash_pir_h_20_c_384/tier0_search
+                        time:   [53.522 ns 54.021 ns 55.095 ns]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_20_c_384/ypir_query_gen
+Benchmarking zcash_pir_h_20_c_384/ypir_query_gen: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.3s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_20_c_384/ypir_query_gen: Collecting 20 samples in estimated 2.3294 s (20 iterations)
+Benchmarking zcash_pir_h_20_c_384/ypir_query_gen: Analyzing
+zcash_pir_h_20_c_384/ypir_query_gen
+                        time:   [115.12 ms 115.60 ms 116.11 ms]
+Benchmarking zcash_pir_h_20_c_384/ypir_server_eval
+Benchmarking zcash_pir_h_20_c_384/ypir_server_eval: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 12.3s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_20_c_384/ypir_server_eval: Collecting 20 samples in estimated 12.250 s (20 iterations)
+Benchmarking zcash_pir_h_20_c_384/ypir_server_eval: Analyzing
+zcash_pir_h_20_c_384/ypir_server_eval
+                        time:   [335.78 ms 347.20 ms 364.40 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+Benchmarking zcash_pir_h_20_c_384/ypir_decode
+Benchmarking zcash_pir_h_20_c_384/ypir_decode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 122.1ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_20_c_384/ypir_decode: Collecting 20 samples in estimated 122.14 ms (20 iterations)
+Benchmarking zcash_pir_h_20_c_384/ypir_decode: Analyzing
+zcash_pir_h_20_c_384/ypir_decode
+                        time:   [5.9834 ms 5.9956 ms 6.0084 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking zcash_pir_h_20_c_384/subtree_rebuild
+Benchmarking zcash_pir_h_20_c_384/subtree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 147.8ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_20_c_384/subtree_rebuild: Collecting 20 samples in estimated 147.81 ms (20 iterations)
+Benchmarking zcash_pir_h_20_c_384/subtree_rebuild: Analyzing
+zcash_pir_h_20_c_384/subtree_rebuild
+                        time:   [7.2884 ms 7.2975 ms 7.3064 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) low mild
+
+height 20 split 13+7: tier0 786400 B, query 1638400 B, response 49152 B, steady 1687552 B
+Benchmarking zcash_pir_h_22_c_384/tier0_search
+Benchmarking zcash_pir_h_22_c_384/tier0_search: Warming up for 1.0000 ms
+Benchmarking zcash_pir_h_22_c_384/tier0_search: Collecting 20 samples in estimated 1.0066 ms (17k iterations)
+Benchmarking zcash_pir_h_22_c_384/tier0_search: Analyzing
+zcash_pir_h_22_c_384/tier0_search
+                        time:   [58.386 ns 58.788 ns 59.571 ns]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_22_c_384/ypir_query_gen
+Benchmarking zcash_pir_h_22_c_384/ypir_query_gen: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.3s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_22_c_384/ypir_query_gen: Collecting 20 samples in estimated 2.3356 s (20 iterations)
+Benchmarking zcash_pir_h_22_c_384/ypir_query_gen: Analyzing
+zcash_pir_h_22_c_384/ypir_query_gen
+                        time:   [116.52 ms 116.97 ms 117.42 ms]
+Found 5 outliers among 20 measurements (25.00%)
+  4 (20.00%) low mild
+  1 (5.00%) high severe
+Benchmarking zcash_pir_h_22_c_384/ypir_server_eval
+Benchmarking zcash_pir_h_22_c_384/ypir_server_eval: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 24.0s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_22_c_384/ypir_server_eval: Collecting 20 samples in estimated 24.047 s (20 iterations)
+Benchmarking zcash_pir_h_22_c_384/ypir_server_eval: Analyzing
+zcash_pir_h_22_c_384/ypir_server_eval
+                        time:   [765.92 ms 791.40 ms 819.22 ms]
+Benchmarking zcash_pir_h_22_c_384/ypir_decode
+Benchmarking zcash_pir_h_22_c_384/ypir_decode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 147.3ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_22_c_384/ypir_decode: Collecting 20 samples in estimated 147.28 ms (20 iterations)
+Benchmarking zcash_pir_h_22_c_384/ypir_decode: Analyzing
+zcash_pir_h_22_c_384/ypir_decode
+                        time:   [7.0986 ms 7.1363 ms 7.1852 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+Benchmarking zcash_pir_h_22_c_384/subtree_rebuild
+Benchmarking zcash_pir_h_22_c_384/subtree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 292.2ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_22_c_384/subtree_rebuild: Collecting 20 samples in estimated 292.20 ms (20 iterations)
+Benchmarking zcash_pir_h_22_c_384/subtree_rebuild: Analyzing
+zcash_pir_h_22_c_384/subtree_rebuild
+                        time:   [14.520 ms 14.643 ms 14.811 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) high mild
+  2 (10.00%) high severe
+
+height 22 split 14+8: tier0 1572832 B, query 1703936 B, response 98304 B, steady 1802240 B
+Benchmarking zcash_pir_h_24_c_384/tier0_search
+Benchmarking zcash_pir_h_24_c_384/tier0_search: Warming up for 1.0000 ms
+Benchmarking zcash_pir_h_24_c_384/tier0_search: Collecting 20 samples in estimated 1.0126 ms (16k iterations)
+Benchmarking zcash_pir_h_24_c_384/tier0_search: Analyzing
+zcash_pir_h_24_c_384/tier0_search
+                        time:   [62.789 ns 64.821 ns 67.542 ns]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_24_c_384/ypir_query_gen
+Benchmarking zcash_pir_h_24_c_384/ypir_query_gen: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.4s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_24_c_384/ypir_query_gen: Collecting 20 samples in estimated 2.4292 s (20 iterations)
+Benchmarking zcash_pir_h_24_c_384/ypir_query_gen: Analyzing
+zcash_pir_h_24_c_384/ypir_query_gen
+                        time:   [118.92 ms 118.97 ms 119.04 ms]
+Benchmarking zcash_pir_h_24_c_384/ypir_server_eval
+Benchmarking zcash_pir_h_24_c_384/ypir_server_eval: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 27.7s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_24_c_384/ypir_server_eval: Collecting 20 samples in estimated 27.702 s (20 iterations)
+Benchmarking zcash_pir_h_24_c_384/ypir_server_eval: Analyzing
+zcash_pir_h_24_c_384/ypir_server_eval
+                        time:   [1.3478 s 1.3504 s 1.3535 s]
+Found 2 outliers among 20 measurements (10.00%)
+  1 (5.00%) high mild
+  1 (5.00%) high severe
+Benchmarking zcash_pir_h_24_c_384/ypir_decode
+Benchmarking zcash_pir_h_24_c_384/ypir_decode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 181.2ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_24_c_384/ypir_decode: Collecting 20 samples in estimated 181.18 ms (20 iterations)
+Benchmarking zcash_pir_h_24_c_384/ypir_decode: Analyzing
+zcash_pir_h_24_c_384/ypir_decode
+                        time:   [8.8058 ms 8.8250 ms 8.8528 ms]
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low mild
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_24_c_384/subtree_rebuild
+Benchmarking zcash_pir_h_24_c_384/subtree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 583.8ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_24_c_384/subtree_rebuild: Collecting 20 samples in estimated 583.76 ms (20 iterations)
+Benchmarking zcash_pir_h_24_c_384/subtree_rebuild: Analyzing
+zcash_pir_h_24_c_384/subtree_rebuild
+                        time:   [29.019 ms 29.047 ms 29.078 ms]
+
+height 24 split 15+9: tier0 3145696 B, query 1835008 B, response 172032 B, steady 2007040 B
+Benchmarking zcash_pir_h_26_c_384/tier0_search
+Benchmarking zcash_pir_h_26_c_384/tier0_search: Warming up for 1.0000 ms
+Benchmarking zcash_pir_h_26_c_384/tier0_search: Collecting 20 samples in estimated 1.0055 ms (15k iterations)
+Benchmarking zcash_pir_h_26_c_384/tier0_search: Analyzing
+zcash_pir_h_26_c_384/tier0_search
+                        time:   [67.195 ns 68.614 ns 70.885 ns]
+Found 3 outliers among 20 measurements (15.00%)
+  3 (15.00%) high severe
+Benchmarking zcash_pir_h_26_c_384/ypir_query_gen
+Benchmarking zcash_pir_h_26_c_384/ypir_query_gen: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 2.5s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_26_c_384/ypir_query_gen: Collecting 20 samples in estimated 2.4703 s (20 iterations)
+Benchmarking zcash_pir_h_26_c_384/ypir_query_gen: Analyzing
+zcash_pir_h_26_c_384/ypir_query_gen
+                        time:   [121.26 ms 121.33 ms 121.41 ms]
+Benchmarking zcash_pir_h_26_c_384/ypir_server_eval
+Benchmarking zcash_pir_h_26_c_384/ypir_server_eval: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 63.8s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_26_c_384/ypir_server_eval: Collecting 20 samples in estimated 63.788 s (20 iterations)
+Benchmarking zcash_pir_h_26_c_384/ypir_server_eval: Analyzing
+zcash_pir_h_26_c_384/ypir_server_eval
+                        time:   [3.2116 s 3.2125 s 3.2135 s]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+Benchmarking zcash_pir_h_26_c_384/ypir_decode
+Benchmarking zcash_pir_h_26_c_384/ypir_decode: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 256.1ms, or reduce sample count to 10.
+Benchmarking zcash_pir_h_26_c_384/ypir_decode: Collecting 20 samples in estimated 256.14 ms (20 iterations)
+Benchmarking zcash_pir_h_26_c_384/ypir_decode: Analyzing
+zcash_pir_h_26_c_384/ypir_decode
+                        time:   [12.743 ms 12.772 ms 12.817 ms]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+Benchmarking zcash_pir_h_26_c_384/subtree_rebuild
+Benchmarking zcash_pir_h_26_c_384/subtree_rebuild: Warming up for 1.0000 ms
+
+Warning: Unable to complete 20 samples in 1.0ms. You may wish to increase target time to 1.2s, or reduce sample count to 10.
+Benchmarking zcash_pir_h_26_c_384/subtree_rebuild: Collecting 20 samples in estimated 1.1669 s (20 iterations)
+Benchmarking zcash_pir_h_26_c_384/subtree_rebuild: Analyzing
+zcash_pir_h_26_c_384/subtree_rebuild
+                        time:   [57.983 ms 58.040 ms 58.109 ms]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+height 26 split 16+10: tier0 6291424 B, query 2097152 B, response 344064 B, steady 2441216 B
+
+=== tables: LaTeX tables and plot data ===
++ (/) python3 zcash-pir/scripts/zcash_pir_to_latex.py
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_insertion.tex
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_latency.tex
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_network.tex
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_insertion_breakdown.pdf
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_insertion_comparison.pdf
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_latency_comparison.pdf
+Wrote /home/ubuntu/pirsona/zcash-pir/scripts/zcash_pir_latency_breakdown.pdf
++ (/) rm -rf scripts/plots/data
++ (/) mkdir -p scripts/plots/data
++ (/) python3 scripts/plots/gen_plot_data.py
+Wrote plots/data/server-pir.csv
+  iphone: h=20, 22, 24, 26, 28
+  iphone-vega: h=20, 22, 24, 26, 28
+  no native Vega results at results/native_vega_results.json (make laptop writes them)
+  link figure (phone): measured end to end at 2^20, 2^22, 2^24, 2^26, 2^28
+Wrote plots/data/system-latency-link-phone.csv
+  skipping system-latency-link-laptop.csv: no end-to-end series on the constrained link (make server REMOTE=...)
+  latency table (phone): 2^20, 2^22, 2^24, 2^26, 2^28; -- at the other heights
+Wrote plots/data/system-latency.csv
+Wrote plots/data/latency-table.tex
+  network table (phone): 2^20, 2^22, 2^24, 2^26, 2^28; Oblivious HTTP adds 1286 bytes per authentication
+Wrote plots/data/system-network.csv
+Wrote plots/data/network-table.tex
+Wrote plots/data/zk-results.csv
+Wrote plots/data/zk-table.tex
+Wrote plots/data/zk-table-noir.tex
+Wrote plots/data/zcash-insertion.csv
++ (/) python3 scripts/database_to_csv.py
+wrote scripts/plots/data/database-maintenance.csv (6 rows)
++ (/) python3 scripts/e2e_to_csv.py
+warning: iphone17pro-safari 2^20 constrained relay: its requests took 46% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1584 against 1085 ms; +165 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^22 constrained relay: its requests took 54% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1729 against 1124 ms; +194 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^24 constrained relay: its requests took 45% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (1683 against 1162 ms; +167 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^26 constrained relay: its requests took 33% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (2094 against 1580 ms; +171 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^28 constrained direct: its requests took 35% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (2134 against 1578 ms; +178 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+warning: iphone17pro-safari 2^28 constrained relay: its requests took 27% longer on the link than the shaped 10 Mbit/s, 100 ms link predicts (2078 against 1639 ms; +116 ms per request, median). The device's own connection to the server added to the shaped link, so this series measures a slower link than 10 Mbit/s and 100 ms (a slow or distant network, or a phone on mobile data).
+wrote scripts/plots/data/e2e-latency.csv (6 rows)
+e2e-constrained.csv: iphone17pro-safari, height 28, constrained
+wrote scripts/plots/data/e2e-constrained.csv (2 rows)
+wrote scripts/plots/data/e2e-numbers.tex (61 macros)
++ (/) python3 scripts/numbers_to_tex.py
+wrote scripts/plots/data/eval-numbers.tex (137 of 152 numbers have data)
+
+=== figures ===
+pdflatex not found: skipping (the plot data is in scripts/plots/data/)
+
+Done: zcash tables

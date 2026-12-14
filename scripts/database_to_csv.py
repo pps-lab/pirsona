@@ -8,11 +8,11 @@ no measurement is left empty.
 By default it reads this checkout's own run (`cargo bench --bench database`, part of make server)
 in target/criterion/, and writes nothing if there is none. The paper's runs are stored in
 results/paper/server/: insertion and removal from the c8i.96xlarge run of 2026-12-10 and
-rescaling from the earlier c8i.96xlarge run (make paper-data does this):
+rescaling from the c8i.96xlarge run of 2026-12-14 (make paper-data does this):
 
     python3 scripts/database_to_csv.py \
-      --criterion-dir results/paper/server/c8i-96x-2026-12-10/criterion \
-      --rescaling-dir results/paper/server/c8i-96x-database/criterion --out /tmp/database.csv
+      --criterion-dir results/paper/server/c8i-96x-2026-12-10b/criterion \
+      --rescaling-dir results/paper/server/c8i-96x-2026-12-14/criterion --out /tmp/database.csv
 """
 
 from __future__ import annotations

@@ -88,9 +88,11 @@ breakdown needs a complete set of stage measurements.
 
 ## Depth 19, the deployed configuration
 
-At full 524,288-leaf occupancy, on both machines the sweep was run on. The
-paper's figures use the **m8i** column: the insertion sweep to depth 26 needs
-more memory than a laptop has, and a figure must not mix hosts.
+At full 524,288-leaf occupancy, on two machines an earlier sweep was run on. The
+paper's figure uses neither column: its Zcash bars are a later run on the
+c8i.96xlarge that also measured our insertion (`results/paper/server/`), since
+the sweep to depth 26 needs more memory than a laptop has, and a figure must
+not mix hosts.
 
 | Insertion stage | M5 Pro, 15 threads | m8i.24xlarge, 96 threads |
 |---|---|---|
