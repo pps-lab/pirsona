@@ -15,13 +15,13 @@
 //                             [--relay-url URL]   an external relay in front of this gateway
 //                             [--relay-rtt 20]    round trip (ms) between the local relay and the gateway; 0: none
 //                             [--height 20]       credential tree height (20, 22, 24, 26, 28)
-//                             [--fill]            a full credential set: 2^height, not only the registered ones
+//                             [--no-fill]         only the registered credentials, not 2^height
 //                             [--public-host HOST]  serve over HTTPS at HOST for another device
 //
 // --height sets capacity for the app server, PIR service and prover.
-// Only registered credentials populate the database, unless --fill is given: the PIR service then
-// adds generated credentials on every other leaf (PIR_FILL), so a check runs against a full
-// credential set, as in the paper's measurements; the registered ones keep their leaves.
+// The PIR service adds generated credentials on every leaf the registered ones leave free
+// (PIR_FILL), so a check runs against a full credential set of 2^height, as in the paper's
+// measurements; the registered ones keep their leaves. --no-fill keeps only the registered ones.
 //
 // --public-host HOST (e.g. 203-0-113-7.sslip.io) is for a phone: the services listen on 127.0.0.1
 // and Caddy (writes Caddyfile.local; run "caddy run --config Caddyfile.local") terminates HTTPS for
@@ -75,7 +75,7 @@ function writeCaddyfile({ publicHost, port = 3400, pirPort = 8480, relayPort = 3
 
 // Starts the three processes and resolves once a presence check can run:
 // { url, relayUrl, stop() }. `quiet` keeps the children's output off the terminal.
-async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, relayRtt = RELAY_RTT_MS, link = null, quiet = false, height = 20, fill = false, publicHost = null, suitePort = null } = {}) {
+async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl = null, relayRtt = RELAY_RTT_MS, link = null, quiet = false, height = 20, fill = true, publicHost = null, suitePort = null } = {}) {
   // The ports the browser uses, and the ones the services listen on behind the link.
   const pub = { port, pirPort, relayPort };
   // Where the local relay sends its requests: the gateway behind the relay's own hop, if any.
@@ -161,7 +161,7 @@ async function start({ port = 3400, pirPort = 8480, relayPort = 3401, relayUrl =
       const info = await (await fetch(`http://127.0.0.1:${pirPort}/v1/pir/info`)).json();
       return info.ready === true;
     }, 6 * 3600_000, () => dead); // allow time to build a large credential snapshot
-    // With --fill the service is ready once the fill is built; wait until it has our credentials too.
+    // With the fill the service is ready once the fill is built; wait until it has our credentials too.
     if (fill) {
       await waitFor('PIR sync', async () => {
         const { sync } = await (await fetch(`http://127.0.0.1:${port}/v1/pir`)).json();
@@ -195,7 +195,7 @@ if (require.main === module) {
     relayUrl: option(argv, 'relay-url', null),
     relayRtt: Number(option(argv, 'relay-rtt', RELAY_RTT_MS)),
     height: Number(option(argv, 'height', 20)),
-    fill: argv.includes('--fill'),
+    fill: !argv.includes('--no-fill'),
     publicHost: option(argv, 'public-host', null),
   }).then(({ url, stop, height, fill, relayHop }) => {
     console.log(`\nLink: ${describe(link)}; relay to gateway: ${relayHop ? `${relayHop.rtt} ms round trip` : 'no added delay'}; tree height ${height}${fill ? `, filled with 2^${height} credentials` : ''}`);

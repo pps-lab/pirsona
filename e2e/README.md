@@ -22,8 +22,9 @@ step 2 does) or your phone (`make phone REMOTE=...`, step 3).
 
 The credential tree has height 20 (2^20 leaves) by default; `--height` runs the whole system at
 22, 24, 26 or 28 with the parameters of the paper's benchmarks (PIR service, app server and prover
-alike). Only registered credentials populate the tree. Height determines capacity and
-path depth; it does not imply a full database.
+alike). The PIR service fills the tree: next to the registered credentials it adds generated ones
+on every other leaf, so a check runs against 2^height credentials, as in the paper's measurements;
+`--no-fill` keeps only the registered ones ([Credential population](#credential-population)).
 
 The proof is split, as in the paper: the signature half starts as soon as the first PIR round has
 returned the key, while the second round fetches the Merkle path, and the accumulator half
@@ -388,9 +389,20 @@ are cached per client (6.75 to 8.3 MB each).
 
 ### Credential population
 
-Only entries in the application's credential store populate the PIR database. The service
-reports one `root`, which must agree with the application's accumulator. Tree height specifies
-capacity, not occupied credential count. No filler credentials are added at startup.
+On its own the PIR service holds only the entries of the application's credential store and
+reports one `root`, which must agree with the application's accumulator: tree height is
+capacity, not the number of credentials.
+
+`run-local.js` and `bench.js` run it with a full credential set, for the measurements, unless
+`--no-fill` is given. They set `PIR_FILL=full` (or a leaf count) for the PIR service, which then
+adds a generated P-256 credential on every leaf the application's credentials leave free, through
+the ordinary database path (`pir/server/src/fill.rs`), and builds that database at start.
+Registered credentials keep their leaves and replace the generated ones there. The service then
+reports two roots: `credentialRoot`, over the application's credentials alone, which the
+application compares with its accumulator, and `root`, of the served tree, which paths verify
+against and proofs carry; the application accepts that one while the fill is on. `fill` in
+`/v1/pir/info` is the number of leaves filled to, and a results file records it as `filledLeaves`
+(0 with `--no-fill`).
 
 ### Where the browser finds the PIR service
 
@@ -416,7 +428,7 @@ PIR_ADMIN_TOKEN=<16+ chars> PIR_HEIGHT=20 pir/target/release/pir-server
 
 Environment: `PIR_HEIGHT` (20), `PIR_BIND` (`0.0.0.0:8080`), `PIR_ADMIN_TOKEN` (required),
 `PIR_THREADS` and `PIR_MAX_CONCURRENT_QUERIES` (cores), `PIR_QUEUE_TIMEOUT_MS` (10000),
-`PIR_PUBPARAMS_CACHE_MAX` (32), `PIR_PUBPARAMS_TTL_SECS` (600), `RUST_LOG`. `pir/.cargo/config.toml` turns on AVX2 and FMA for x86-64
+`PIR_PUBPARAMS_CACHE_MAX` (32), `PIR_PUBPARAMS_TTL_SECS` (600), `PIR_FILL` (unset), `RUST_LOG`. `pir/.cargo/config.toml` turns on AVX2 and FMA for x86-64
 builds, which spiral-rs needs for its fast NTT. `../tests/heights.rs` (ignored by default)
 times a build, an insertion, a removal and both rounds in process at one height, from the
 repository root:

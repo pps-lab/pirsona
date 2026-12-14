@@ -65,7 +65,7 @@ async function main() {
     if (!given) {
       console.error('Starting the local deployment…');
       deployment = await start({
-        quiet: !flag('verbose'), height: 20,
+        quiet: !flag('verbose'), height: 20, fill: false, // the proofs alone need no credential set
         port: Number(option(argv, 'port', 3400)), pirPort: Number(option(argv, 'pir-port', 8480)), relayPort: Number(option(argv, 'relay-port', 3401)),
         publicHost: option(argv, 'public-host', null), suitePort: suitePort ? Number(suitePort) : null,
       });

@@ -30,10 +30,9 @@ local:
 	cd e2e && node scripts/run-local.js --height $(HEIGHT)
 
 COMMA := ,
-# Options of scripts/run_all.sh as variables: HEIGHTS="20 22", THREADS=12, RUNS=2, SKIP=database,zcash,
-# FILL=1 (the end-to-end series against a full credential set, as in the paper's runs).
+# Options of scripts/run_all.sh as variables: HEIGHTS="20 22", THREADS=12, RUNS=2, SKIP=database,zcash.
 RUN_ARGS = $(if $(HEIGHTS),--heights "$(HEIGHTS)") $(if $(THREADS),--threads $(THREADS)) \
-           $(if $(RUNS),--runs $(RUNS) --vega-runs $(RUNS)) $(if $(SKIP),--skip $(SKIP)) $(if $(FILL),--fill)
+           $(if $(RUNS),--runs $(RUNS) --vega-runs $(RUNS)) $(if $(SKIP),--skip $(SKIP))
 
 laptop:
 	scripts/run_all.sh --laptop $(RUN_ARGS)

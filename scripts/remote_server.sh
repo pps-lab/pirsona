@@ -53,14 +53,12 @@ done
 skipped=" "
 runs=10
 e2e_heights="20 22 24 26 28" # the end-to-end series' heights: those of --heights, else all
-e2e_fill=""                  # --fill: the end-to-end series against a full credential set
 for ((i = 0; i < ${#args[@]}; i++)); do
   case "${args[$i]}" in
     --skip) skipped+="${args[$((i + 1))]//,/ } " ;;
     --skip=*) v="${args[$i]#--skip=}"; skipped+="${v//,/ } " ;;
     --runs) runs="${args[$((i + 1))]}" ;;
     --heights) e2e_heights="${args[$((i + 1))]}" ;;
-    --fill) e2e_fill=" --fill" ;;
   esac
 done
 benchmarks=0
@@ -160,7 +158,7 @@ e2e() {
         if [ "$height" != 20 ] && [ "$transport-$profile" != relay-constrained ]; then continue; fi
         say "2^$height, $transport, $profile: starting the deployment on $host"
         remote "mkdir -p $e2e_job && : > $e2e_job/deploy.log
-          tmux new-session -d -s $e2e_session 'cd \$HOME/$dir/e2e && exec node scripts/run-local.js --height $height$e2e_fill --profile $profile --public-host $public_host > \$HOME/.pirsona-e2e/deploy.log 2>&1'"
+          tmux new-session -d -s $e2e_session 'cd \$HOME/$dir/e2e && exec node scripts/run-local.js --height $height --profile $profile --public-host $public_host > \$HOME/.pirsona-e2e/deploy.log 2>&1'"
         # Ready once the services are up and the PIR service has the credential set (minutes at 2^24).
         until remote "grep -q '^Ready[.]' $e2e_job/deploy.log"; do
           if ! remote "tmux has-session -t $e2e_session 2>/dev/null"; then

@@ -43,9 +43,6 @@
 #   --threads N         RAYON_NUM_THREADS for pir, database, zcash and vega, and --cores for the tables
 #   --runs N            presence checks per end-to-end series (default 10)
 #   --vega-runs N       timed runs per Vega operation, natively and in Chrome (default 10)
-#   --fill              e2e: a full credential set at every height (the PIR service adds generated
-#                       credentials on the free leaves), as in the paper's runs; default: only
-#                       the registered credential
 #   --no-build          e2e and test: skip npm install and the wasm/widget build
 #   --fresh             tables: rebuild the PIR and Zcash tables from this checkout's Criterion
 #                       output even if those parts did not run in this invocation
@@ -76,7 +73,6 @@ fresh=0
 build=1
 dry=0
 remote=""
-fill=0
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -94,7 +90,6 @@ while [ $# -gt 0 ]; do
     --no-build) build=0 ;;
     --dry-run) dry=1 ;;
     --remote) remote="$2"; shift ;;
-    --fill) fill=1 ;;
     --remote=*) remote="${1#--remote=}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -111,7 +106,6 @@ if [ -n "$remote" ]; then
   [ -n "$heights" ] && forward+=(--heights "$heights")
   [ -n "$threads" ] && forward+=(--threads "$threads")
   forward+=(--runs "$runs")
-  [ "$fill" = 1 ] && forward+=(--fill)
   if [ "$dry" = 1 ]; then echo "+ scripts/remote_server.sh $remote ${forward[*]}"; exit 0; fi
   exec "$(dirname "$0")/remote_server.sh" "$remote" ${forward[@]+"${forward[@]}"}
 fi
@@ -280,12 +274,10 @@ if wanted e2e; then
   section "e2e: end to end, constrained link, Oblivious HTTP (all on this machine)"
   build_e2e
   # E2E_HEIGHTS="20 22 24" adds larger credential trees (2^24 needs about 20 GB of memory).
-  e2e_fill=()
-  [ "$fill" = 1 ] && e2e_fill=(--fill)
   for height in ${E2E_HEIGHTS:-20}; do
     for transport in direct relay; do
       for profile in unshaped constrained; do
-        run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --height "$height" --transport "$transport" --profile "$profile" ${e2e_fill[@]+"${e2e_fill[@]}"}
+        run -C "$ROOT/e2e" node scripts/bench.js --runs "$runs" --height "$height" --transport "$transport" --profile "$profile"
       done
     done
   done
