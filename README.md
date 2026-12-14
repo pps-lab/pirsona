@@ -151,7 +151,7 @@ make compare    # scripts/plots/build/compare.pdf and compare.html
 | Network costs, with the relay's overhead | 3 | as for the phone above | `table-network.tex` |
 | Latency breakdown (appendix) | 3 | as for the phone above | `table-latency.tex` |
 | Zcash insertion | 2 | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
-| Database maintenance: insertion, removal, rescaling | 2 | `target/criterion/database*` | `figure-db-maintenance.tex` |
+| Database maintenance: insertion, removal, rescaling | 2 | `target/criterion/database*` | `table-db-maintenance.tex` |
 | Proof costs, Vega | 1, 3 | `results/*_vega_prove_results.json`, `results/native_vega_results.json` | `table-zk.tex` |
 | Proof costs, Noir (appendix) | 1, 3 | `results/*_noir_prove_results.json` | `table-zk-noir.tex` |
 | Numbers in the text (database maintenance, relay overhead, cost per request, ...) | all | the plot data above, and `target/criterion/database*` | `data/eval-numbers.tex`, from `scripts/numbers_to_tex.py` |
@@ -178,7 +178,7 @@ Notes on these runs:
 
 - **PIR protocol.** The benchmark uses mimalloc, the same allocator as the PIR service, so both report the same server times.
 - **Insertion** is measured into a full database with one free leaf.
-- **Rescaling and Zcash** ran on the same c8i.96xlarge as insertion and removal, four days later: rescaling at 2^20 to 2^28 with insertion and removal left out of the `database` benchmark, and the Zcash side of the Zcash comparison. Our insertion times in that figure are the ones of the maintenance figure.
+- **Rescaling and Zcash** ran on the same c8i.96xlarge as insertion and removal, four days later: rescaling at 2^20 to 2^28 with insertion and removal left out of the `database` benchmark, and the Zcash side of the Zcash comparison. Our insertion times in that figure are the ones of the maintenance table.
 - **Proofs.** All proofs use the pinned circuits. The laptop's results are stored with `"device": "m5"`. The phone's Noir proofs ran all heights on one barretenberg instance. The Vega signature proof is 84.4 KB.
 - **End to end.** In both sets the PIR service was built with `parallel-query` and `-C target-cpu=native`, as in the benchmark, and the app server verified the proofs natively. The relay reaches the gateway over a hop with a 20 ms round trip ([e2e/README.md](./e2e/README.md#oblivious-http)).
   - *Laptop*: 2^20 direct and relayed, with and without link shaping, and 2^22 to 2^28 relayed on the link (step 2 with `SKIP=pir,database,zcash`). The laptop's residential connection to eu-central-1 added 60 to 120 ms per request on top of the shaped link. The four series at 2^20 are of a second pass, after headless Chrome stopped answering during the first.

@@ -30,8 +30,11 @@ target/criterion/database*             (the database benchmark's estimates)
           v  database_to_csv.py
 plots/data/database-maintenance.csv
           |
-          v  pgfplots
-plots/figure-db-maintenance.tex
+          v  numbers_to_tex.py
+plots/data/eval-numbers.tex            (the cells, as macros)
+          |
+          v
+plots/table-db-maintenance.tex
 ```
 
 ## The Zcash baseline
@@ -192,7 +195,7 @@ present.
 | `data/e2e-constrained.csv` | Its data, in seconds |
 | `data/e2e-numbers.tex` | Macros for the end-to-end numbers used in the text, including the unshaped runs |
 | `table-zk-noir.tex` | `\label{tab:zk:noir}`: the Noir proofs, for the appendix; body in `data/zk-table-noir.tex` |
-| `figure-db-maintenance.tex` | `\label{fig:db-maintenence-benchmarks}`: insertion and removal of one credential, and rescaling, per tree height; data in `data/database-maintenance.csv` |
+| `table-db-maintenance.tex` | `\label{fig:db-maintenence-benchmarks}`: insertion and removal of one credential, and rescaling, per tree height; cells are the macros of `data/eval-numbers.tex`, from `data/database-maintenance.csv` |
 | `data/database-maintenance.csv` | Insertion, removal and rescaling per tree height |
 | `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
 | `data/system-latency.csv` | Per-step authentication latency on the phone, seconds |

@@ -1,0 +1,18 @@
+% Cost of maintaining the database: inserting and removing one credential, and rescaling, the
+% rebuild at a tree one level higher once the current one is full, per tree height.
+% Cells: the number macros of eval-numbers.tex (scripts/numbers_to_tex.py), which rounds
+% plots/data/database-maintenance.csv, written by scripts/database_to_csv.py from the `database`
+% benchmark (make server). A cell without a measurement is a red ??.
+\begin{table}
+  \centering
+  \begin{tabular}{l | c c c c c}
+      $h$ & 20 & 22 & 24 & 26 & 28 \\
+      \hline
+      Credential Insertion (ms) & \evalInsertMsTwenty & \evalInsertMsTwentyTwo & \evalInsertMsTwentyFour & \evalInsertMsTwentySix & \evalInsertMsTwentyEight \\
+      Credential Removal (ms) & \evalRemovalMsTwenty & \evalRemovalMsTwentyTwo & \evalRemovalMsTwentyFour & \evalRemovalMsTwentySix & \evalRemovalMsTwentyEight \\
+      \hline
+      Rescaling (s) & \evalRescaleSecondsTwenty & \evalRescaleSecondsTwentyTwo & \evalRescaleSecondsTwentyFour & \evalRescaleSecondsTwentySix & \evalRescaleSecondsTwentyEight \\
+  \end{tabular}
+  \caption{Compute costs of maintaining the database of \oursystem.}
+  \label{fig:db-maintenence-benchmarks}
+\end{table}

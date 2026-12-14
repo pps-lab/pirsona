@@ -627,7 +627,7 @@ def build_network(out_dir: Path, series: dict[int, dict], ohttp_bytes: Optional[
 def build_zcash_insertion(tables: Path, out_dir: Path, pirsona_insertion: Optional[Path] = None) -> None:
     """Cost of admitting one credential: the Zcash baseline against ours. ``pirsona_insertion``,
     a Criterion directory of the ``database`` benchmark, replaces the table's own rounded
-    insertion row, so the figure shows insertion as the maintenance figure reports it."""
+    insertion row, so the figure shows insertion as the maintenance table reports it."""
     _build_zcash_comparison(
         tables / "zcash_pir_insertion.tex",
         ZCASH_INSERTION_ROWS,
@@ -867,7 +867,7 @@ def main() -> None:
         type=Path,
         default=None,
         help="Criterion directory of the database benchmark whose insertion times the Zcash figure "
-             "shows for our system, the times of the maintenance figure (default: --criterion if the "
+             "shows for our system, the times of the maintenance table (default: --criterion if the "
              "database benchmark ran there, else the rounded insertion row of zcash_pir_insertion.tex)",
     )
     parser.add_argument(
@@ -949,7 +949,7 @@ def main() -> None:
 
     zcash_tables = args.zcash_tables.expanduser()
     if (zcash_tables / "zcash_pir_insertion.tex").is_file():
-        # Our bars are the insertion times of the maintenance figure, at full precision.
+        # Our bars are the insertion times of the maintenance table, at full precision.
         pirsona_insertion = args.pirsona_insertion and args.pirsona_insertion.expanduser().resolve()
         if pirsona_insertion is None and any(criterion.glob("database insertion height *")):
             pirsona_insertion = criterion
