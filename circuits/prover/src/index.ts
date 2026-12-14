@@ -6,6 +6,15 @@ import { derToRawSignature, normalizeLowS, padArray } from './utils.js';
 const MAX_AUTH_DATA_LEN = 128;
 const MAX_CLIENT_DATA_LEN = 256;
 
+const BN254_FIELD_MODULUS =
+  21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+
+/** A fresh 31-byte field element, as a hex string. */
+function randomFieldElement(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(31));
+  return '0x' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export interface WebAuthnData {
   // Raw P-256 public key coordinates (32 bytes each)
   pubKeyX: Uint8Array;
@@ -42,7 +51,7 @@ export class PirsonaProver {
   }
 
   /**
-   * Compute the Poseidon2 key commitment for a P-256 public key.
+   * Compute the Poseidon2 key commitment for a P-256 public key: its leaf in the tree.
    * Matches the circuit's sponge construction in utils.nr.
    */
   async computeKeyCommitment(pubKeyX: Uint8Array, pubKeyY: Uint8Array): Promise<string> {
@@ -65,18 +74,35 @@ export class PirsonaProver {
   }
 
   /**
+   * Compute the blinded link H_link(leaf, blind) that the signature and accumulator
+   * proofs both publish. Matches compute_link in utils.nr (domain tag 1 in the capacity).
+   */
+  async computeLink(leaf: string, blind: string): Promise<string> {
+    if (!this.api) throw new Error('Prover not initialized. Call init() first.');
+
+    let state = [new Fr(0n), new Fr(0n), new Fr(0n), new Fr(1n)];
+    for (const input of [leaf, blind]) {
+      state[0] = new Fr((BigInt(state[0].toString()) + BigInt(input)) % BN254_FIELD_MODULUS);
+      state = await this.api.poseidon2Permutation(state);
+    }
+    return state[0].toString();
+  }
+
+  /**
    * Generate a ZK proof from WebAuthn authentication data.
    *
-   * The proof demonstrates knowledge of the private key corresponding to
-   * a public key commitment, without revealing the key or signature.
+   * The proof demonstrates a valid signature, made with user presence and verification,
+   * under the key inside the blinded link, without revealing the key or signature.
+   * `linkBlind` is the blinding shared with the accumulator proof (fresh by default).
    */
-  async prove(data: WebAuthnData): Promise<ProofResult> {
+  async prove(data: WebAuthnData, linkBlind: string = randomFieldElement()): Promise<ProofResult> {
     if (!this.noir || !this.backend) {
       throw new Error('Prover not initialized. Call init() first.');
     }
 
-    // Compute key commitment
-    const pubKeyCommitment = await this.computeKeyCommitment(data.pubKeyX, data.pubKeyY);
+    // Compute the key's leaf and its blinded link
+    const leaf = await this.computeKeyCommitment(data.pubKeyX, data.pubKeyY);
+    const link = await this.computeLink(leaf, linkBlind);
 
     // Prepare signature: DER decode if needed, then low-S normalize
     let rawSig: Uint8Array;
@@ -103,8 +129,9 @@ export class PirsonaProver {
       auth_data_len: data.authenticatorData.length,
       client_data_json: padArray(data.clientDataJSON, MAX_CLIENT_DATA_LEN),
       client_data_json_len: data.clientDataJSON.length,
+      link_blind: linkBlind,
       challenge: Array.from(data.challenge),
-      pub_key_commitment: pubKeyCommitment,
+      link,
     };
 
     // Execute circuit to compute witness

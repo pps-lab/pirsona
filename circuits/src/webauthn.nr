@@ -6,6 +6,13 @@ pub global MAX_AUTH_DATA_LEN: u32 = 128;
 pub global MAX_SIGNED_DATA_LEN: u32 = 160; // MAX_AUTH_DATA_LEN + 32 (sha256 hash)
 pub global CHALLENGE_B64_LEN: u32 = 43; // 32 bytes = 43 base64url chars (no padding)
 
+/// authenticatorData is at least rpIdHash (32) + flags (1) + signCount (4).
+pub global MIN_AUTH_DATA_LEN: u32 = 37;
+/// The flags byte of authenticatorData and its user-present and user-verified bits.
+pub global FLAGS_BYTE: u32 = 32;
+pub global FLAG_UP: u8 = 0x01;
+pub global FLAG_UV: u8 = 0x04;
+
 /// How every WebAuthn assertion's clientDataJSON begins. The serialization is fixed by the
 /// spec (WebAuthn L2, 5.8.1.1), so the challenge value always starts at byte 36:
 ///   {"type":"webauthn.get","challenge":"
@@ -93,14 +100,24 @@ fn verify_challenge_in_client_data(
     );
 }
 
+/// Verify that authenticatorData has the user-present (UP) and user-verified (UV) flags set.
+/// The flags byte must lie within `auth_data_len`, so it is among the signed bytes.
+fn verify_flags(authenticator_data: [u8; MAX_AUTH_DATA_LEN], auth_data_len: u32) {
+    assert(auth_data_len >= MIN_AUTH_DATA_LEN, "authenticatorData too short");
+    let flags = authenticator_data[FLAGS_BYTE];
+    assert(flags & FLAG_UP == FLAG_UP, "User-present flag is not set");
+    assert(flags & FLAG_UV == FLAG_UV, "User-verified flag is not set");
+}
+
 /// Verify a WebAuthn authentication signature.
 ///
 /// This implements the WebAuthn signature verification algorithm:
 /// 1. Verify clientDataJSON starts with the webauthn.get prefix and the challenge
-/// 2. Hash clientDataJSON with SHA-256
-/// 3. Concatenate authenticatorData || hash(clientDataJSON)
-/// 4. Hash the concatenation with SHA-256 to get the signed message
-/// 5. Verify the ECDSA P-256 signature over the message hash
+/// 2. Verify authenticatorData has the UP and UV flags set
+/// 3. Hash clientDataJSON with SHA-256
+/// 4. Concatenate authenticatorData || hash(clientDataJSON)
+/// 5. Hash the concatenation with SHA-256 to get the signed message
+/// 6. Verify the ECDSA P-256 signature over the message hash
 pub fn verify_webauthn_signature(
     pub_key_x: [u8; 32],
     pub_key_y: [u8; 32],
@@ -114,10 +131,13 @@ pub fn verify_webauthn_signature(
     // Step 1: Verify the prefix and the challenge at its fixed position in clientDataJSON
     verify_challenge_in_client_data(client_data_json, client_data_json_len, challenge);
 
-    // Step 2: Hash clientDataJSON (only the actual bytes, not padding)
+    // Step 2: Verify the UP and UV flags of authenticatorData
+    verify_flags(authenticator_data, auth_data_len);
+
+    // Step 3: Hash clientDataJSON (only the actual bytes, not padding)
     let client_data_hash: [u8; 32] = sha256_var(client_data_json, client_data_json_len);
 
-    // Step 3: Construct signed data = authenticatorData || hash(clientDataJSON)
+    // Step 4: Construct signed data = authenticatorData || hash(clientDataJSON)
     let mut signed_data: [u8; MAX_SIGNED_DATA_LEN] = [0; MAX_SIGNED_DATA_LEN];
     for i in 0..MAX_AUTH_DATA_LEN {
         if i < auth_data_len {
@@ -129,10 +149,10 @@ pub fn verify_webauthn_signature(
     }
     let signed_data_len = auth_data_len + 32;
 
-    // Step 4: Hash the signed data
+    // Step 5: Hash the signed data
     let msg_hash: [u8; 32] = sha256_var(signed_data, signed_data_len);
 
-    // Step 5: Verify ECDSA P-256 signature
+    // Step 6: Verify ECDSA P-256 signature
     let valid = std::ecdsa_secp256r1::verify_signature(pub_key_x, pub_key_y, signature, msg_hash);
     assert(valid, "WebAuthn ECDSA signature verification failed");
 }
@@ -202,4 +222,33 @@ fn test_challenge_past_hashed_length_fails() {
     // The challenge sits in bytes the hash does not cover, so the signature does not bind it.
     let (cdj, _) = test_client_data();
     verify_challenge_in_client_data(cdj, MIN_CLIENT_DATA_LEN - 1, [42; 32]);
+}
+
+// authenticatorData of 37 bytes with the given flags byte.
+fn test_auth_data(flags: u8) -> [u8; MAX_AUTH_DATA_LEN] {
+    let mut auth_data: [u8; MAX_AUTH_DATA_LEN] = [0; MAX_AUTH_DATA_LEN];
+    auth_data[FLAGS_BYTE] = flags;
+    auth_data
+}
+
+#[test]
+fn test_flags_up_and_uv() {
+    verify_flags(test_auth_data(0x05), MIN_AUTH_DATA_LEN);
+    verify_flags(test_auth_data(0x1d), MIN_AUTH_DATA_LEN); // with backup flags, as synced passkeys set
+}
+
+#[test(should_fail_with = "User-verified flag is not set")]
+fn test_flags_without_uv_fail() {
+    verify_flags(test_auth_data(0x01), MIN_AUTH_DATA_LEN);
+}
+
+#[test(should_fail_with = "User-present flag is not set")]
+fn test_flags_without_up_fail() {
+    verify_flags(test_auth_data(0x04), MIN_AUTH_DATA_LEN);
+}
+
+#[test(should_fail_with = "authenticatorData too short")]
+fn test_flags_past_signed_length_fail() {
+    // The flags byte sits in bytes the signature does not cover.
+    verify_flags(test_auth_data(0x05), FLAGS_BYTE);
 }

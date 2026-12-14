@@ -63,7 +63,7 @@ export async function registerPasskey(username = 'pirsona-demo') {
       rp: { name: 'Pirsona browser prover', id: location.hostname },
       user: { id: crypto.getRandomValues(new Uint8Array(16)), name: username, displayName: username },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }], // ES256 only; the circuit is P-256
-      authenticatorSelection: { userVerification: 'preferred', residentKey: 'discouraged' },
+      authenticatorSelection: { userVerification: 'required', residentKey: 'discouraged' },
       timeout: 60_000,
     },
   });
@@ -87,7 +87,7 @@ export async function assertWithPasskey({ credentialId, pubKeyX, pubKeyY }) {
       challenge,
       rpId: location.hostname,
       allowCredentials: [{ type: 'public-key', id: credentialId }],
-      userVerification: 'preferred',
+      userVerification: 'required',
       timeout: 60_000,
     },
   });
@@ -102,20 +102,21 @@ export async function assertWithPasskey({ credentialId, pubKeyX, pubKeyY }) {
   };
 }
 
-/** Fresh blinding for the key commitment that links the two proofs. */
+/** Fresh blinding for the link that joins the two proofs. */
 export function randomFieldElement() {
   return new Fr(BigInt('0x' + hex(crypto.getRandomValues(new Uint8Array(31)))));
 }
 
 /**
  * Turn a WebAuthn assertion into the witness both circuits consume, including
- * the Poseidon2 key commitment that links them and a synthetic Merkle path.
+ * the key's leaf (its Poseidon2 commitment), the blinded link H_link(leaf, blind)
+ * that both proofs publish, and a synthetic Merkle path.
  *
- * The randomness can be supplied so that several tree heights share one
- * commitment: the signature circuit does not take the Merkle path at all, so
- * with a fixed commitment its proof is identical across every height.
+ * The blind can be supplied so that several tree heights share one link: the
+ * signature circuit does not take the Merkle path at all, so with a fixed
+ * link its proof is identical across every height.
  */
-export async function buildCircuitInputs(api, assertion, merklePathLength, commitmentRandomness = randomFieldElement()) {
+export async function buildCircuitInputs(api, assertion, merklePathLength, linkBlind = randomFieldElement()) {
   const { pubKeyX, pubKeyY, authenticatorData, clientDataJSON, challenge } = assertion;
   const signature = normalizeLowS(assertion.signature);
 
@@ -126,17 +127,21 @@ export async function buildCircuitInputs(api, assertion, merklePathLength, commi
     throw new Error(`clientDataJSON is ${clientDataJSON.length} bytes; circuit allows ${MAX_CLIENT_DATA_LENGTH}`);
   }
 
+  if (authenticatorData.length < 37 || (authenticatorData[32] & 0x05) !== 0x05) {
+    throw new Error('authenticatorData does not have the user-present and user-verified flags set');
+  }
+
   const clientDataString = new TextDecoder().decode(clientDataJSON);
-  const challengeOffset = clientDataString.indexOf(base64url(challenge));
   if (!clientDataString.startsWith(`{"type":"webauthn.get","challenge":"${base64url(challenge)}"`)) {
     throw new Error('clientDataJSON does not start with {"type":"webauthn.get","challenge":"<challenge>"');
   }
 
-  const commitment = await keyCommitment(api, pubKeyX, pubKeyY, commitmentRandomness);
+  const leaf = await keyCommitment(api, pubKeyX, pubKeyY);
+  const link = await linkOf(api, leaf, linkBlind);
 
   const merklePath = Array.from({ length: merklePathLength }, (_, i) => new Fr(BigInt(i + 1)));
   const merklePathIndices = Array.from({ length: merklePathLength }, (_, i) => i % 2);
-  let merkleRoot = commitment;
+  let merkleRoot = leaf;
   for (let i = 0; i < merklePathLength; i++) {
     merkleRoot = merklePathIndices[i] === 0
       ? await hashTwo(api, merkleRoot, merklePath[i])
@@ -151,14 +156,12 @@ export async function buildCircuitInputs(api, assertion, merklePathLength, commi
     auth_data_len: authenticatorData.length,
     client_data_json: pad(clientDataJSON, MAX_CLIENT_DATA_LENGTH),
     client_data_json_len: clientDataJSON.length,
-    // Only read by circuit artifacts compiled before the fixed-prefix check (the circuit
-    // now reads the challenge at byte 36); inputsFor drops it for newer artifacts.
-    challenge_offset: challengeOffset,
-    commitment_randomness: commitmentRandomness.toString(),
+    leaf: leaf.toString(),
+    link_blind: linkBlind.toString(),
     merkle_path: merklePath.map(String),
     merkle_path_indices: merklePathIndices,
     challenge: Array.from(challenge),
-    pub_key_commitment: commitment.toString(),
+    link: link.toString(),
     merkle_root: merkleRoot.toString(),
   };
 }
@@ -171,23 +174,30 @@ export function inputsFor(circuit, generatedInputs) {
   );
 }
 
-async function keyCommitment(api, x, y, randomness) {
-  const [xHi, xLo] = fieldLimbs(x);
-  const [yHi, yLo] = fieldLimbs(y);
-  let state = [new Fr(0n), new Fr(0n), new Fr(0n), new Fr(0n)];
-  for (const input of [xHi, xLo, yHi, yLo, randomness]) {
+const TAG_LINK = 1n; // domain tag of the link; commitments and tree nodes use 0
+
+/** The circuits' Poseidon2 sponge, with a domain tag in the capacity. */
+async function sponge(api, tag, inputs) {
+  let state = [new Fr(0n), new Fr(0n), new Fr(0n), new Fr(tag)];
+  for (const input of inputs) {
     state[0] = fieldAdd(state[0], input);
     state = await api.poseidon2Permutation(state);
   }
   return state[0];
 }
 
-async function hashTwo(api, left, right) {
-  let state = [left, new Fr(0n), new Fr(0n), new Fr(0n)];
-  state = await api.poseidon2Permutation(state);
-  state[0] = fieldAdd(state[0], right);
-  state = await api.poseidon2Permutation(state);
-  return state[0];
+/** The key's leaf in the tree. */
+function keyCommitment(api, x, y) {
+  return sponge(api, 0n, [...fieldLimbs(x), ...fieldLimbs(y)]);
+}
+
+/** The blinded link H_link(leaf, blind). */
+function linkOf(api, leaf, blind) {
+  return sponge(api, TAG_LINK, [leaf, blind]);
+}
+
+function hashTwo(api, left, right) {
+  return sponge(api, 0n, [left, right]);
 }
 
 function fieldAdd(left, right) {

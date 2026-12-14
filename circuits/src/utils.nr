@@ -14,27 +14,32 @@ pub fn bytes32_to_field_limbs(bytes: [u8; 32]) -> (Field, Field) {
     (hi, lo)
 }
 
-/// Poseidon2 hash using the low-level permutation (sponge construction).
+/// Poseidon2 sponge over the low-level permutation, with a domain tag in the capacity.
 /// Poseidon2::hash is pub(crate) in beta.19, so we build it manually.
-pub fn poseidon2_hash(input: [Field; 5]) -> Field {
-    let mut state: [Field; 4] = [0; 4];
-    for i in 0..5 {
+fn poseidon2_hash<let N: u32>(tag: Field, input: [Field; N]) -> Field {
+    let mut state: [Field; 4] = [0, 0, 0, tag];
+    for i in 0..N {
         state[0] += input[i];
         state = std::hash::poseidon2_permutation(state, 4);
     }
     state[0]
 }
 
-/// Compute a Poseidon2 commitment to a P-256 public key.
+/// Domain tag of the blinded link (commitments and tree nodes use 0).
+global TAG_LINK: Field = 1;
+
+/// The key's leaf in the tree: a Poseidon2 commitment to the P-256 public key.
 /// Splits each coordinate into 128-bit limbs and hashes 4 Field elements.
-pub fn compute_key_commitment(
-    pub_key_x: [u8; 32],
-    pub_key_y: [u8; 32],
-    commitment_randomness: Field,
-) -> Field {
+pub fn compute_key_commitment(pub_key_x: [u8; 32], pub_key_y: [u8; 32]) -> Field {
     let (x_hi, x_lo) = bytes32_to_field_limbs(pub_key_x);
     let (y_hi, y_lo) = bytes32_to_field_limbs(pub_key_y);
-    poseidon2_hash([x_hi, x_lo, y_hi, y_lo, commitment_randomness])
+    poseidon2_hash(0, [x_hi, x_lo, y_hi, y_lo])
+}
+
+/// The blinded link `H_link(leaf, blind)` that both proofs publish. With a fresh blind per
+/// authentication it hides the leaf, and two authentications with one key are unlinkable.
+pub fn compute_link(leaf: Field, blind: Field) -> Field {
+    poseidon2_hash(TAG_LINK, [leaf, blind])
 }
 
 pub global TREE_DEPTH: u32 = 20;

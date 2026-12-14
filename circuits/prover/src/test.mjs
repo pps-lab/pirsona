@@ -73,8 +73,19 @@ for (const input of inputFields) {
   state[0] = new Fr(sum);
   state = await api.poseidon2Permutation(state);
 }
-const commitmentHex = state[0].toString();
-console.log('Commitment:', commitmentHex);
+const leaf = state[0];
+console.log('Leaf:', leaf.toString());
+
+// --- Blinded link H_link(leaf, blind): the same sponge with tag 1 in the capacity ---
+const linkBlind = new Fr(BigInt('0x' + crypto.randomBytes(31).toString('hex')));
+state = [new Fr(0n), new Fr(0n), new Fr(0n), new Fr(1n)];
+for (const input of [leaf, linkBlind]) {
+  const sum = (BigInt(state[0].toString()) + BigInt(input.toString())) % Fr.MODULUS;
+  state[0] = new Fr(sum);
+  state = await api.poseidon2Permutation(state);
+}
+const linkHex = state[0].toString();
+console.log('Link:', linkHex);
 await api.destroy();
 
 // --- Pad arrays ---
@@ -93,8 +104,9 @@ const inputs = {
   auth_data_len: authenticatorData.length,
   client_data_json: padArray(clientDataBytes, 256),
   client_data_json_len: clientDataBytes.length,
+  link_blind: linkBlind.toString(),
   challenge: Array.from(challenge),
-  pub_key_commitment: commitmentHex,
+  link: linkHex,
 };
 
 // --- Execute, prove, verify ---

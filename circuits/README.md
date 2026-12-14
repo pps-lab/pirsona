@@ -27,7 +27,7 @@ Everything else (public key coordinates, signature, authenticator data, clientDa
 | Input | Type | Purpose |
 |-------|------|---------|
 | `challenge` | `[u8; 32]` | Binds proof to a specific session |
-| `pub_key_commitment` | `Field` | Randomized Poseidon2 commitment linking both proofs |
+| `link` | `Field` | Blinded link `H_link(leaf, link_blind)` that joins both proofs |
 
 ### Private inputs (witness)
 | Input | Type | Source |
@@ -39,18 +39,19 @@ Everything else (public key coordinates, signature, authenticator data, clientDa
 | `auth_data_len` | `u32` | Actual length (typically 37) |
 | `client_data_json` | `[u8; 256]` | Zero-padded clientDataJSON |
 | `client_data_json_len` | `u32` | Actual length (typically 106-140) |
-| `commitment_randomness` | `Field` | Blinding shared with the accumulator proof |
+| `link_blind` | `Field` | Fresh blinding of the link, shared with the accumulator proof |
 
 The protocol uses two circuits. This package proves WebAuthn signature validity;
-`../accumulator-circuit` separately proves Merkle inclusion. Both circuits open
-the same randomized public-key commitment, allowing signature proving to overlap
+`../accumulator-circuit` separately proves Merkle inclusion. Both circuits publish
+the same blinded link to the key's leaf, which stays private, allowing signature proving to overlap
 the TreePIR round.
 
 ### Circuit logic
-1. **Key commitment** - Splits each P-256 coordinate into 128-bit limbs (avoids BN254 field overflow), computes Poseidon2 hash, asserts it matches the public `pub_key_commitment`.
-2. **Challenge binding** - Asserts that `client_data_json` begins with the 36-byte literal `{"type":"webauthn.get","challenge":"`, followed by the in-circuit base64url encoding of the challenge at byte 36 and a closing `"`, and that `client_data_json_len` covers all of it (at least 80), so the challenge lies inside the hashed bytes. The position is fixed; there is no prover-supplied offset. No authenticatorData flags and no rpIdHash are checked.
-3. **WebAuthn hash chain** - `msg_hash = SHA-256(authenticator_data || SHA-256(client_data_json))`
-4. **ECDSA P-256 verification** - Verifies the signature over `msg_hash` using `std::ecdsa_secp256r1::verify_signature`.
+1. **Link** - Splits each P-256 coordinate into 128-bit limbs (avoids BN254 field overflow), computes their Poseidon2 hash (the key's leaf in the tree), and asserts that `H_link(leaf, link_blind)` is the public `link`. The accumulator circuit takes the leaf and the blind privately and publishes the same `link`.
+2. **Challenge binding** - Asserts that `client_data_json` begins with the 36-byte literal `{"type":"webauthn.get","challenge":"`, followed by the in-circuit base64url encoding of the challenge at byte 36 and a closing `"`, and that `client_data_json_len` covers all of it (at least 80), so the challenge lies inside the hashed bytes. The position is fixed; there is no prover-supplied offset.
+3. **Flags** - Asserts that `auth_data_len` is at least 37 and that the flags byte `authenticator_data[32]` has the user-present (0x01) and user-verified (0x04) bits set. The byte is among the signed bytes. No rpIdHash is checked.
+4. **WebAuthn hash chain** - `msg_hash = SHA-256(authenticator_data || SHA-256(client_data_json))`
+5. **ECDSA P-256 verification** - Verifies the signature over `msg_hash` using `std::ecdsa_secp256r1::verify_signature`.
 
 ### Stats
 - ~5,200 ACIR opcodes / ~119K finalized gates
@@ -76,10 +77,10 @@ bb verify -k target/vk/vk -p target/proof/proof -i target/proof/public_inputs
 ```bash
 node generate_test_vector.mjs
 ```
-This outputs Prover.toml values with a fresh P-256 key pair and WebAuthn signature. The `pub_key_commitment` will be a placeholder (`0x000...`). To get the correct value:
+This outputs Prover.toml values with a fresh P-256 key pair and WebAuthn signature. The `link` will be a placeholder (`0x000...`). To get the correct value:
 1. Paste the output into `Prover.toml`
-2. Temporarily add `println(computed_commitment);` before the assert in `main.nr`
-3. Run `nargo execute` - the printed hex value is the correct commitment
+2. Temporarily add `println(compute_link(leaf, link_blind));` before the assert in `main.nr`
+3. Run `nargo execute` - the printed hex value is the correct link
 4. Update `Prover.toml` and remove the println
 
 ## Important: signature normalization
@@ -108,7 +109,7 @@ import circuit from './target/pop_circuit.json';
 const prover = new PirsonaProver(circuit);
 await prover.init();
 
-// Compute key commitment (for registry lookup)
+// Compute the key's leaf (for registry lookup)
 const commitment = await prover.computeKeyCommitment(pubKeyX, pubKeyY);
 
 // Generate proof from WebAuthn authentication response
@@ -128,7 +129,7 @@ const valid = await prover.verify(proof);
 await prover.destroy();
 ```
 
-The prover handles DER decoding, low-S normalization, array padding, challenge offset detection, and Poseidon2 commitment computation automatically.
+The prover handles DER decoding, low-S normalization, array padding, and the Poseidon2 leaf and link computation automatically.
 
 ### Test
 ```bash

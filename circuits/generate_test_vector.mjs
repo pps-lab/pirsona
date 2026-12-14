@@ -94,7 +94,7 @@ console.log(`Signature verified (low-S: ${sBigInt <= HALF_ORDER})`);
 // The circuit itself computes the commitment, so we need the expected value.
 // We'll compute it with a helper Noir program or just use the limbs.
 
-// Actually, the main.nr asserts computed == pub_key_commitment. So we need the correct value.
+// Actually, the main.nr asserts the computed link == link. So we need the correct value.
 // Let's compute the Poseidon2 hash in JS. Since we don't have a JS Poseidon2 lib handy,
 // we'll first run with a dummy value, then extract the correct one from the circuit execution.
 
@@ -126,10 +126,12 @@ console.log(`auth_data_len = ${authenticatorData.length}`);
 console.log(`client_data_json = ${toNoirArray(clientDataBytes, 256)}`);
 console.log(`client_data_json_len = ${clientDataBytes.length}`);
 
+console.log(`link_blind = "0"`);
+
 console.log(`\n# Public inputs`);
 console.log(`challenge = ${toNoirHexArray(challenge)}`);
 // Placeholder - we need to compute this via the circuit first
-console.log(`pub_key_commitment = "0x0000000000000000000000000000000000000000000000000000000000000000"`);
+console.log(`link = "0x0000000000000000000000000000000000000000000000000000000000000000"`);
 
 console.log(`\n# Metadata`);
 console.log(`# clientDataJSON: ${clientDataJSON}`);
