@@ -248,9 +248,11 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
             n.put(f"{name}{w}", None if value is None else value * 1000, lambda v: sig(v, 2).split(".")[0], "KB",
                   f"{column.replace('_', ' ')}, 2^{h}", f"{net_src}: {column}")
     n.put("NetParamsMax", agg(max, (num(net.get(h), "pubparams") for h in HEIGHTS)), dec(1), "MB", "largest client parameters", f"{net_src}: max pubparams")
-    n.put("NetOnlineBound", agg(max, (num(net.get(h), "total") - num(net.get(h), "pubparams")
-                                      if known(num(net.get(h), "total"), num(net.get(h), "pubparams")) else None for h in HEIGHTS)),
-          up(1), "MB", "PIR exchanges and proofs stay below this", f"{net_src}: max (total - pubparams), rounded up")
+    # One bound per Spiral plaintext size: a polynomial up to 2^24, four above (src/config.rs).
+    for name, heights, which in (("NetOnlineBound", (20, 22, 24), "up to 2^24"), ("NetOnlineBoundLarge", (26, 28), "at 2^26 and 2^28")):
+        n.put(name, agg(max, (num(net.get(h), "total") - num(net.get(h), "pubparams")
+                              if known(num(net.get(h), "total"), num(net.get(h), "pubparams")) else None for h in heights)),
+              up(1), "MB", f"PIR exchanges and proofs stay below this {which}", f"{net_src}: max (total - pubparams) {which}, rounded up")
 
     # --- the Oblivious HTTP relay ----------------------------------------------------------
     src = "e2e-latency.csv"

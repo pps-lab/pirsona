@@ -111,7 +111,8 @@
 \newcommand{\evalNetKpirResponseKBTwentyEight}{230}  % KB | kpir response, 2^28 | system-network.csv: kpir_response
 \newcommand{\evalNetTreepirResponseKBTwentyEight}{570}  % KB | treepir response, 2^28 | system-network.csv: treepir_response
 \newcommand{\evalNetParamsMax}{8.3}  % MB | largest client parameters | system-network.csv: max pubparams
-\newcommand{\evalNetOnlineBound}{1.6}  % MB | PIR exchanges and proofs stay below this | system-network.csv: max (total - pubparams), rounded up
+\newcommand{\evalNetOnlineBound}{1.1}  % MB | PIR exchanges and proofs stay below this up to 2^24 | system-network.csv: max (total - pubparams) up to 2^24, rounded up
+\newcommand{\evalNetOnlineBoundLarge}{1.6}  % MB | PIR exchanges and proofs stay below this at 2^26 and 2^28 | system-network.csv: max (total - pubparams) at 2^26 and 2^28, rounded up
 
 % --- Oblivious HTTP relay against a direct connection, measured end to end (fig:e2e:constrained)
 \newcommand{\evalOhttpSeconds}{0.21}  % s | time the relay adds to one authentication on the 10 Mbit/s, 100 ms link (negative: faster) | e2e-latency.csv: constrained, iphone17pro-safari at 2^28, relay - direct tapToVerified_ms
