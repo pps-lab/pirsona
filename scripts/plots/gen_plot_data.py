@@ -626,8 +626,8 @@ def build_network(out_dir: Path, series: dict[int, dict], ohttp_bytes: Optional[
 
 def build_zcash_insertion(tables: Path, out_dir: Path, pirsona_insertion: Optional[Path] = None) -> None:
     """Cost of admitting one credential: the Zcash baseline against ours. ``pirsona_insertion``,
-    a Criterion directory of the ``database`` benchmark, replaces the table's own insertion row
-    (the paper's: insertion as its maintenance table reports it, from the c8i.96xlarge run)."""
+    a Criterion directory of the ``database`` benchmark, replaces the table's own rounded
+    insertion row, so the figure shows insertion as the maintenance figure reports it."""
     _build_zcash_comparison(
         tables / "zcash_pir_insertion.tex",
         ZCASH_INSERTION_ROWS,
@@ -867,7 +867,8 @@ def main() -> None:
         type=Path,
         default=None,
         help="Criterion directory of the database benchmark whose insertion times the Zcash figure "
-             "shows for our system (default: the insertion row of zcash_pir_insertion.tex)",
+             "shows for our system, the times of the maintenance figure (default: --criterion if the "
+             "database benchmark ran there, else the rounded insertion row of zcash_pir_insertion.tex)",
     )
     parser.add_argument(
         "--e2e-device",
@@ -948,7 +949,11 @@ def main() -> None:
 
     zcash_tables = args.zcash_tables.expanduser()
     if (zcash_tables / "zcash_pir_insertion.tex").is_file():
-        build_zcash_insertion(zcash_tables.resolve(), args.out, args.pirsona_insertion and args.pirsona_insertion.expanduser().resolve())
+        # Our bars are the insertion times of the maintenance figure, at full precision.
+        pirsona_insertion = args.pirsona_insertion and args.pirsona_insertion.expanduser().resolve()
+        if pirsona_insertion is None and any(criterion.glob("database insertion height *")):
+            pirsona_insertion = criterion
+        build_zcash_insertion(zcash_tables.resolve(), args.out, pirsona_insertion)
     else:
         print(f"  skipping zcash-insertion.csv: no zcash_pir_insertion.tex in {in_repo(zcash_tables)}/ (make server writes it)")
 
