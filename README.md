@@ -25,7 +25,7 @@ There is one command per machine. Each step stands on its own. Its results appea
 
 | Step | Runs on | Command | Time | Measures |
 |---|---|---|---|---|
-| [0. Local](#0-local) | your laptop | `make local` | a few minutes to build | Nothing. Starts the system on localhost to try a presence check. |
+| [0. Local](#0-local) | your laptop | `make local` | a few minutes to build | - |
 | [1. Laptop](#1-laptop) | your laptop | `make laptop` | about 20 minutes once built | Vega and Noir proofs in headless Chrome, Vega proofs natively, tests |
 | [2. Server](#2-server) | an x86-64 Ubuntu server with AVX512, driven over SSH | `make server REMOTE=ubuntu@<address>` | hours at all heights, under an hour at 2^20 and 2^22 | PIR protocol, database maintenance, Zcash comparison, end to end from the laptop |
 | [3. Phone](#3-phone) | an Ubuntu server with a public address, and your phone | `make phone REMOTE=ubuntu@<address>` | about 1.5 hours | Vega and Noir proofs on the phone, presence checks end to end on the phone |
