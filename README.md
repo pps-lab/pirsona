@@ -1,6 +1,6 @@
 # Pirsona: Privacy-Preserving User Presence Verification for the Web
 
-This is the artifact of the Pirsona paper. It contains the implementation, the benchmarks behind every table and figure of the evaluation, the results we recorded, and the scripts that turn results into figures.
+This is the artifact of the Pirsona paper, whose full version is [paper/pirsona-full.pdf](./paper/pirsona-full.pdf). It contains the implementation, the benchmarks behind every table and figure of the evaluation, the results we recorded, and the scripts that turn results into figures.
 
 The evaluation measures three things:
 
@@ -18,6 +18,8 @@ cd pirsona
 ```
 
 If `vega/` is empty, run `git submodule update --init --recursive`. The steps below also fetch it when it is missing.
+
+The archive on Zenodo ([10.5281/zenodo.25212861](https://doi.org/10.5281/zenodo.25212861)) holds the same files with `vega/` in it. It is not a git checkout: extract it and run the steps below in the extracted directory.
 
 ## Reproducing the results
 
@@ -238,6 +240,14 @@ make docker-laptop    # step 1 inside the container, on this checkout
 docker run --rm -v "$PWD":/artifact pirsona-artifact scripts/run_all.sh --server --heights "20 22"
 docker run --rm -it -v "$PWD":/artifact pirsona-artifact bash
 ```
+
+The record on Zenodo holds the built image for x86-64 and arm64, next to the archive of this repository. Load it instead of building it:
+
+```bash
+docker load -i pirsona-artifact-amd64.tar.gz    # or pirsona-artifact-arm64.tar.gz
+```
+
+The image holds the tools. The first run still downloads the Rust crates, the npm packages and the Vega prover.
 
 Mount a clone that has not been built on the host: `node_modules`, `target/` and `vega/pkg/native/` contain binaries for the platform that built them. The first run compiles the WebAssembly packages, which takes about 20 minutes.
 

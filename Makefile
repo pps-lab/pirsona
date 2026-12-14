@@ -3,7 +3,7 @@
 
 HEIGHT ?= 20
 
-.PHONY: help local laptop server phone noir data compare paper paper-data docker docker-laptop clean
+.PHONY: help local laptop server phone noir data compare paper paper-data docker docker-save docker-laptop clean
 
 help:
 	@echo "Try it:"
@@ -107,6 +107,12 @@ paper-data:
 
 docker:
 	docker build -t pirsona-artifact .
+
+# The image as a file, to upload next to the archive (scripts/make_archive.sh): docker load reads it.
+DOCKER_ARCH ?= amd64
+docker-save:
+	docker build --platform linux/$(DOCKER_ARCH) -t pirsona-artifact .
+	docker save pirsona-artifact | gzip > pirsona-artifact-$(DOCKER_ARCH).tar.gz
 
 # Docker Desktop on Apple silicon presents performance and efficiency cores alike, and threads
 # that land on efficiency cores slow the proofs down 2-4x: use the performance cores only.
