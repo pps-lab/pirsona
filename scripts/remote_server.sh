@@ -249,22 +249,33 @@ fi
 # The server runs the commit checked out here. It goes there over SSH as a git bundle, so the
 # commit need not be pushed and the server needs no access to the repository; the vega submodule
 # is fetched from its public repository.
-commit=$(git rev-parse HEAD)
-git diff --quiet HEAD || echo "note: uncommitted changes here are not part of the run on $host"
+if [ -e "$ROOT/.git" ]; then
+  commit=$(git rev-parse HEAD)
+  git diff --quiet HEAD || echo "note: uncommitted changes here are not part of the run on $host"
 
-say "setting up $host at $(git rev-parse --short HEAD)"
-git bundle create -q "$ROOT/.git/pirsona-commit.bundle" HEAD
-remote "cat > .pirsona-commit.bundle" < "$ROOT/.git/pirsona-commit.bundle"
-rm -f "$ROOT/.git/pirsona-commit.bundle"
-# -t: setup-ubuntu.sh uses sudo, which may ask for a password.
-"${ssh_cmd[@]}" -t "$host" "set -e
-  command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
+  say "setting up $host at $(git rev-parse --short HEAD)"
+  git bundle create -q "$ROOT/.git/pirsona-commit.bundle" HEAD
+  remote "cat > .pirsona-commit.bundle" < "$ROOT/.git/pirsona-commit.bundle"
+  rm -f "$ROOT/.git/pirsona-commit.bundle"
+  get_code="command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
   [ -d $dir/.git ] || git init -q $dir
   cd $dir
   git fetch -q \$HOME/.pirsona-commit.bundle HEAD
   # Fails, and with it the run, if files changed on the server stand in the way.
   git checkout -q --detach $commit
-  git submodule update --init --recursive
+  git submodule update --init --recursive"
+else
+  # Without a checkout (the archive from Zenodo) there is no commit: the files here go as they
+  # are, vega/ included, without what was built or installed here.
+  say "setting up $host from the files here"
+  COPYFILE_DISABLE=1 tar -czf - --exclude ./target --exclude ./vega/target --exclude ./vega/third_party \
+      --exclude node_modules --exclude ./venv . \
+    | remote "mkdir -p $dir && tar -xzf - -C $dir"
+  get_code="cd $dir"
+fi
+# -t: setup-ubuntu.sh uses sudo, which may ask for a password.
+"${ssh_cmd[@]}" -t "$host" "set -e
+  $get_code
   scripts/setup-ubuntu.sh"
 
 if [ "$benchmarks" = 1 ]; then

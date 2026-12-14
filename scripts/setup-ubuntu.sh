@@ -48,7 +48,8 @@ rustup show active-toolchain || rustup toolchain install
 rustup toolchain install nightly-2026-10-01 --profile minimal --component rust-src --target wasm32-unknown-unknown
 command -v wasm-pack >/dev/null 2>&1 || cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
 
-git submodule update --init --recursive
+# The archive from Zenodo is no checkout, and has vega/ in it.
+[ ! -e .git ] || git submodule update --init --recursive
 
 echo
 echo "Done. Run: source ~/.cargo/env   then   make server   or   make phone HOST=<ip-with-dashes>.sslip.io"
