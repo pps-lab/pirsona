@@ -47,7 +47,7 @@ const challengeB64 = challenge.toString('base64url');
 const clientDataJSON = JSON.stringify({
   type: 'webauthn.get',
   challenge: challengeB64,
-  origin: 'https://verena.id',
+  origin: 'https://site.test',
   crossOrigin: false,
 });
 const clientDataBytes = Buffer.from(clientDataJSON, 'utf-8');
@@ -57,7 +57,7 @@ const challengeOffset = clientDataJSON.indexOf(challengeB64);
 if (challengeOffset !== 36) throw new Error('challenge must start at byte 36');
 
 // Construct authenticatorData (minimal: rpIdHash(32) + flags(1) + counter(4) = 37 bytes)
-const rpIdHash = crypto.createHash('sha256').update('verena.id').digest();
+const rpIdHash = crypto.createHash('sha256').update('site.test').digest();
 const flags = Buffer.from([0x05]); // UP=1, UV=1
 const counter = Buffer.alloc(4);
 counter.writeUInt32BE(1);

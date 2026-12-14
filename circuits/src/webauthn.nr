@@ -139,7 +139,7 @@ pub fn verify_webauthn_signature(
 
 // clientDataJSON for challenge [42; 32], as a browser serializes it.
 fn test_client_data() -> ([u8; MAX_CLIENT_DATA_LEN], u32) {
-    let json = "{\"type\":\"webauthn.get\",\"challenge\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\",\"origin\":\"https://verena.se\",\"crossOrigin\":false}"
+    let json = "{\"type\":\"webauthn.get\",\"challenge\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\",\"origin\":\"https://site.test\",\"crossOrigin\":false}"
         .as_bytes();
     let mut padded: [u8; MAX_CLIENT_DATA_LEN] = [0; MAX_CLIENT_DATA_LEN];
     for i in 0..json.len() {

@@ -5,7 +5,7 @@ paper. Each run keeps Criterion's `new/estimates.json` and `new/benchmark.json` 
 (mean, median and confidence intervals in nanoseconds); the HTML reports and raw samples are
 left out.
 
-All runs are on an AWS c8i.96xlarge (384 vCPU, 744 GB, Intel Xeon 6975P-C, Ubuntu, rustc 1.99.1);
+All runs are on an AWS c8i.96xlarge (384 vCPU, 768 GB, Intel Xeon 6975P-C, Ubuntu, rustc 1.99.1);
 each folder's `machine-info.json` has the details.
 
 | Folder | Benchmark | Used for |

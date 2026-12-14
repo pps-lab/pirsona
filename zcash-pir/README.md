@@ -12,11 +12,10 @@ architectures:
 
 | | Pirsona | Zcash nullifier PIR |
 |---|---|---|
-| Locate the leaf | keyword PIR, 11 Spiral sub-queries + stash | binary search over a **plaintext** Tier 0 — no PIR |
+| Locate the leaf | keyword PIR, 11 Spiral sub-queries | binary search over a **plaintext** Tier 0 — no PIR |
 | Retrieve the path | one Spiral query **per level** | **one** query returning a whole subtree block |
 | Round trips | 2, strictly sequential | 1 |
 | Client compute | decode only | + rehash the retrieved subtree |
-| Reusable client state | Spiral public params, amortized over many logins | none; the packing key is re-sent every query |
 | Insertion | incremental | full snapshot rebuild |
 
 The sharpest architectural point: **sorting the tree by the lookup key and

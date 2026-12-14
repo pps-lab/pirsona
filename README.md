@@ -50,7 +50,7 @@ make laptop            # RUNS=2 for a shorter run
 
 Any laptop works; AVX512 is not needed. The step runs:
 
-1. **Native Vega proofs**: setup, proving and verification at each tree height. Output: `results/native_vega_results.json` (verification time and proof size in the proof table).
+1. **Native Vega proofs**: setup, proving and verification at each tree height. Output: `results/native_vega_results.json` (proof size in the proof table).
 2. **Vega proofs in headless Chrome**, at 2^20 to 2^28 with 8 prover threads. Output: `results/laptop-chrome_vega_prove_results.json`.
 3. **Noir proofs in headless Chrome** (appendix), from the precompiled circuits in `e2e/noir/public/circuits/`, so `nargo` is not needed. Output: `results/laptop-chrome_noir_prove_results.json`. `make noir` runs only this part.
 4. **Tests** of the PIR crate and of the end-to-end system.
@@ -78,7 +78,7 @@ We used an AWS c8i.96xlarge (384 vCPU, 768 GB, Ubuntu 24.04) with 100 GB of disk
    | PIR protocol | `cargo bench --bench full_protocol`, 20 runs per operation | `pir` |
    | Database maintenance | `cargo bench --bench database`: insertion, removal, rescaling | `database` |
    | Zcash comparison | `zcash-pir/` | `zcash` |
-   | End to end from the laptop | the system on the server and your laptop's headless Chrome as the client, through the relay on the 10 Mbit/s, 100 ms link at each height; at 2^20 also direct and without link shaping (appendix figure). | `e2e` |
+   | End to end from the laptop | the system on the server and your laptop's headless Chrome as the client, through the relay on the 10 Mbit/s, 100 ms link at each height (appendix figure). | `e2e` |
 
 3. **The results are copied back** to your checkout when the run ends: the tables in `scripts/` and `zcash-pir/scripts/`, the Criterion data in `target/criterion/`, the log in `results/server-run.log` and the machine description in `results/server-machine-info.json`. `compare.pdf` is rebuilt.
 
@@ -151,7 +151,7 @@ make compare    # scripts/plots/build/compare.pdf and compare.html
 | Latency breakdown (appendix) | 3 | as for the phone above | `table-latency.tex` |
 | Zcash insertion | 2 | `zcash-pir/scripts/zcash_pir_insertion.tex` | `figure-zcash-insertion.tex` |
 | Database maintenance: insertion, removal, rescaling | 2 | `target/criterion/database*` | `table-db-maintenance.tex` |
-| Proof costs, Vega | 1, 3 | `results/*_vega_prove_results.json`, `results/native_vega_results.json` | `table-zk.tex` |
+| Proof costs, Vega | 1, 3 | `results/*_vega_prove_results.json`, `results/native_vega_results.json`; verification from the phone's series above | `table-zk.tex` |
 | Proof costs, Noir (appendix) | 1, 3 | `results/*_noir_prove_results.json` | `table-zk-noir.tex` |
 | Numbers in the text (database maintenance, relay overhead, cost per request, ...) | all | the plot data above, and `target/criterion/database*` | `data/eval-numbers.tex`, from `scripts/numbers_to_tex.py` |
 

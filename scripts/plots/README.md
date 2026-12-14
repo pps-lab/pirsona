@@ -91,8 +91,8 @@ evaluations of the `full_protocol` benchmark at full precision (`--criterion`, d
 ## Client-side proving
 
 Proof *generation* is a client cost, so `sig_proof` and `acc_proof` come from
-client-device runs rather than from the server table. Proof *verification* stays
-with the server numbers, because the relying party verifies.
+client-device runs rather than from the server table. Proof *verification* is
+measured on the server, because the relying party verifies.
 
 `--device-results` points at a result file of `e2e/scripts/proofs.js` (the `/bench/proofs` page)
 or at a directory of them (default: the repository's `results/` directory, where
@@ -108,7 +108,7 @@ generation (the round on the phone less its request), the server's evaluation (t
 Server-Timing `answer`) and the extraction (`pir_decode`), the two proofs, the verification (the
 proof request's Server-Timing `verify`), and the total from tap to verified. The messages are the
 requests' bytes as sent and received through the relay; the Oblivious HTTP row is what the relay
-adds to them (the phone's direct and relayed series at 2^28), contained in the messages.
+adds to one authentication over all its requests (the phone's direct and relayed series at 2^28).
 
 Add a device by giving its runs a `device` field (node) or a recognisable
 `userAgent` (browser), and a display name in `DEVICE_LABELS`.
@@ -137,7 +137,7 @@ shape you get from appending runs. Each run is keyed by its own
 
 ## Vega
 
-`vega/` is the pps-lab/vega-passkeys submodule, the same prover verena.se runs.
+`vega/` is the pps-lab/vega-passkeys submodule.
 The recorded device runs prove the **split**
 pair, a signature proof and an accumulator proof linked by a blinded commitment,
 mirroring the Noir circuits. A run with `"prover": "vega"` is keyed `<device>-vega` (e.g. `m5-vega`),
@@ -146,16 +146,16 @@ on a Mac aren't recognised from the user agent, so the result file carries
 `"device": "m5"` explicitly (`results/paper/m5_vega_prove_results.json`, 8 threads).
 
 Per device, the block shows `Sig. proof` and `Accum. proof` (from
-`signatureProofMs` / `accumulatorProofMs`). Verification and proof size are shared rows, taken
-from the **native** Rust benchmark, because the relying party verifies natively:
+`signatureProofMs` / `accumulatorProofMs`). Verification and proof size are shared rows. Verification is the time the server measured for
+both proofs in the phone's end-to-end series (the proof request's Server-Timing `verify`, the
+median over the series; the latency table's row), -- at a height without a phone series. The
+proof size comes from the native Rust benchmark:
 
 ```sh
 (cd vega/core && cargo run --release --example bench_split -- 10 > ../../results/native_vega_results.json)
 ```
 
-They report the split pair: the sum of the signature and accumulator verification
-medians (a ~20 ms native verify is sensitive to single outliers), and both proofs'
-bytes.
+The size is that of the split pair: both proofs' bytes.
 
 iPhone Vega numbers are runs in Safari (4 threads, split pair),
 in `results/paper/iphone17pro-safari_vega_prove_results.json` (the proving series of `make phone`);
@@ -206,7 +206,7 @@ present.
 | `figure-system-latency-link-laptop.tex` | `\label{fig:system:latency:link:laptop}` (appendix): the same figure with the laptop as the client, measured end to end from its headless Chrome against the server (`make server REMOTE=...`); data in `data/system-latency-link-laptop.csv` |
 | `figure-system-latency-link.tex` | the body both input, after setting `\linklatencydata`, `\linklatencycaption` and `\linklatencylabel`; not a figure of its own |
 | `figure-system-network.tex` | `\label{fig:system:network}` |
-| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the phone's messages (`system-network.csv`) and the bytes the Oblivious HTTP relay adds to them (relay minus direct, the phone's at 2^28; a constant per request, contained in the messages), -- without the phone's series |
+| `table-network.tex` | `\label{fig:network-costs}`; body `data/network-table.tex`: the phone's messages (`system-network.csv`) and the bytes the Oblivious HTTP relay adds to one authentication over all its requests (relay minus direct, the phone's at 2^28), -- without the phone's series |
 | `data/zk-results.csv` | Per-height zero-knowledge costs |
 | `data/zk-table.tex` | **Generated** tabular body for the ZK table |
 | `table-zk.tex` | `\label{tab:zk}`; hand-written environment and caption |

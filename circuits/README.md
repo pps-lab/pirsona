@@ -102,10 +102,10 @@ Dependencies: `@noir-lang/noir_js@1.0.0-beta.5`, `@aztec/bb.js@0.72.1`
 ### API
 
 ```typescript
-import { VerenaProver } from './prover/src/index.js';
+import { PirsonaProver } from './prover/src/index.js';
 import circuit from './target/pop_circuit.json';
 
-const prover = new VerenaProver(circuit);
+const prover = new PirsonaProver(circuit);
 await prover.init();
 
 // Compute key commitment (for registry lookup)
@@ -156,7 +156,7 @@ circuits/
   prover/
     package.json            # npm package (@noir-lang/noir_js + @aztec/bb.js)
     src/
-      index.ts              # VerenaProver class - main API
+      index.ts              # PirsonaProver class - main API
       utils.ts              # DER decoding, low-S normalization, padding
       test.mjs              # End-to-end test
 ```

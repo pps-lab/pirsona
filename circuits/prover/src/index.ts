@@ -25,7 +25,7 @@ export interface ProofResult {
   publicInputs: string[];
 }
 
-export class VerenaProver {
+export class PirsonaProver {
   private noir: Noir | null = null;
   private backend: UltraHonkBackend | null = null;
   private api: Barretenberg | null = null;

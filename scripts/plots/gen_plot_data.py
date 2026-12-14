@@ -84,8 +84,6 @@ DEFAULT_E2E_RESULTS = ZK_PASSKEYS / "e2e" / "results"
 # The device name of the end-to-end series from the laptop's Chrome (make server REMOTE=...); any other is a phone's.
 # The paper's end-to-end numbers are the phone's alone.
 E2E_LAPTOP = "laptop-chrome"
-# The requests of a presence check, by their e2e path: what the relay adds to them is the network table's Oblivious HTTP row.
-E2E_PIR_REQUESTS = ("/v1/pir/params", "/v1/pir/lookup", "/v1/pir/path", "/widget/:id/verify/proof")
 
 # The steps of one authentication: (row label of the latency breakdown table, csv column of
 # system-latency.csv).
@@ -531,13 +529,13 @@ def build_latency_measured(out_dir: Path, measured: dict[int, dict[str, float]],
 
 
 def ohttp_overhead_bytes(e2e_results: Path, profile: str = "constrained") -> Optional[float]:
-    """Bytes the Oblivious HTTP relay adds to one authentication's messages (parameters, both PIR
-    requests, proof; up and down), from the end-to-end runs through the relay and direct: its
-    encapsulation, a constant per request. None if those runs are missing."""
+    """Bytes the Oblivious HTTP relay adds to one authentication, over all its requests (up and
+    down), from the end-to-end runs through the relay and direct: the number the text reports
+    (numbers_to_tex.py, OhttpKB). None if those runs are missing."""
     pair = relay_pair_requests(e2e_results, profile)
     if pair is None:
         return None
-    sums = {t: sum(req[r]["bytesUp"] + req[r]["bytesDown"] for r in E2E_PIR_REQUESTS if r in req) for t, req in pair.items()}
+    sums = {t: sum(r["bytesUp"] + r["bytesDown"] for r in req.values()) for t, req in pair.items()}
     return sums["relay"] - sums["direct"]
 
 
@@ -588,9 +586,9 @@ def build_network(out_dir: Path, series: dict[int, dict], ohttp_bytes: Optional[
     """Per-message communication of one authentication, in megabytes (system-network.csv), and the
     network table: the messages as the phone sent and received them through the relay (median
     bytes per request, ``phone_series``; the proof row is the proof submission), -- at a height
-    without a series. ``ohttp_bytes``, what the relay's encapsulation adds to these messages
-    (``ohttp_overhead_bytes``, the phone's direct and relayed pair), is a row of its own, already
-    contained in the messages and so not added to the total; -- without the pair."""
+    without a series. ``ohttp_bytes``, what the relay adds to one authentication over all its
+    requests (``ohttp_overhead_bytes``, the phone's direct and relayed pair), is a row of its own
+    and not added to the total; -- without the pair."""
     values: dict[str, list[Optional[float]]] = {column: [] for column, _, _ in E2E_MESSAGES}
     for height in HEIGHTS:
         requests = series[height]["summary"]["requests"] if height in series else {}
@@ -706,16 +704,13 @@ def _build_zcash_comparison(path: Path, row_spec, out_path: Path, pirsona_insert
 
 
 def load_vega_native(path: Path) -> dict[int, dict]:
-    """{depth: native split-pair verification (ms) and proof size (KB)}."""
+    """{depth: size of the proof pair (KB)}, from the native benchmark."""
     if not path.is_file():
         print(f"  no native Vega results at {in_repo(path)} (make laptop writes them)")
         return {}
     native = {}
     for run in parse_runs(path):
         native[int(run["merklePathLength"])] = {
-            # Medians: a ~20 ms native verify is sensitive to a single scheduler hiccup.
-            "verify_ms": float(run["signatureVerificationMs"]["median"])
-            + float(run["accumulatorVerificationMs"]["median"]),
             "proof_kb": (run["signatureProofBytes"] + run["accumulatorProofBytes"]) / 1000,
         }
     return native
@@ -725,13 +720,17 @@ def build_zk_table_vega(
     out_dir: Path,
     devices: dict[str, dict[int, dict]],
     vega_native: dict[int, dict],
+    phone: dict[int, dict],
 ) -> None:
     """The ZK table with Vega numbers only, in the Noir table's layout.
 
     One block per client device with the signature and accumulator proof times
     (Vega has no separate witness step: synthesis is part of proving), then the
-    relying party's verification (native Rust) and the size of the proof pair.
+    verification of both proofs as the server measured it in the phone's end-to-end series
+    (``phone_series``; the latency table's row) and the size of the proof pair.
     """
+    verify = {height: phone_breakdown(phone[height]).get("verify") for height in HEIGHTS if height in phone}
+    bottom = {height: {"verify_ms": verify.get(height), **vega_native.get(height, {})} for height in HEIGHTS}
     vega = [name for name in DEVICE_LABELS if name.endswith(VEGA_SUFFIX) and name in devices]
     vega += [name for name in sorted(devices) if name.endswith(VEGA_SUFFIX) and name not in vega]
     rows = (("Sig. proof (ms)", "sig_proof_ms"), ("Accum. proof (ms)", "acc_proof_ms"))
@@ -746,9 +745,8 @@ def build_zk_table_vega(
             for field in csv_fields:
                 value = run.get(field)
                 record[f"{name}_{field}"] = "" if value is None else fmt(value)
-        native = vega_native.get(height, {})
         for field in ("verify_ms", "proof_kb"):
-            value = native.get(field)
+            value = bottom[height].get(field)
             record[field] = "" if value is None else fmt(value)
         records.append(record)
     fieldnames = ["h", "credentials"]
@@ -769,7 +767,7 @@ def build_zk_table_vega(
             lines.append(rf"\quad {row_label} & {cells} \\")
     lines.append(r"\hline")
     for row_label, field in (("Verification (ms)", "verify_ms"), ("Proof size (KB)", "proof_kb")):
-        cells = " & ".join(table_value(vega_native.get(height, {}).get(field)) for height in HEIGHTS)
+        cells = " & ".join(table_value(bottom[height].get(field)) for height in HEIGHTS)
         lines.append(rf"{row_label} & {cells} \\")
     lines[-1] = lines[-1].removesuffix(r" \\")
 
@@ -939,7 +937,7 @@ def main() -> None:
                  else "no direct and relayed pair, so the Oblivious HTTP row shows --"))
         build_network(args.out, phone, ohttp_bytes)
     if any(name.endswith(VEGA_SUFFIX) for name in devices) or vega_native:
-        build_zk_table_vega(args.out, devices, vega_native)
+        build_zk_table_vega(args.out, devices, vega_native, phone)
     else:
         print("  skipping zk-table.tex: no Vega run (make laptop)")
     # The Noir proofs are reported next to it (appendix), in a file of their own.

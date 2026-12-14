@@ -320,7 +320,7 @@ def build(folder: Path, price_per_hour: float, egress_per_gb: float) -> Numbers:
         n.put(f"Zk{device}SetupSeconds", None if setup is None else setup / 1000, dec(1), "s",
               f"deriving the proving keys, {device.lower()}, mean over the heights", f"{src}: mean {prefix}_setup_ms")
     n.put("ZkVerifyMsMax", agg(max, (num(zk.get(h), "verify_ms") for h in HEIGHTS)), up(0), "ms",
-          "verifying both proofs natively, slowest height", f"{src}: max verify_ms, rounded up")
+          "verifying both proofs on the server, slowest height", f"{src}: max verify_ms, rounded up")
     n.put("ZkProofKB", agg(max, (num(zk.get(h), "proof_kb") for h in HEIGHTS)), dec(0), "KB", "both proofs together", f"{src}: max proof_kb")
     return n
 
