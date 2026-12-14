@@ -10,7 +10,7 @@ The evaluation measures three things:
 
 ## Getting the code
 
-`vega/` (the Vega prover) is a git submodule, and nothing builds without it. Clone with `--recursive` on every machine you use:
+`vega/` (the Vega prover) is a git submodule. Clone with `--recursive` on every machine you use:
 
 ```bash
 git clone --recursive https://github.com/pps-lab/pirsona.git

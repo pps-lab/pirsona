@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the archive to upload to Zenodo: the repository at a commit, with the files of the
 # vega submodule at the commit pinned there. `git archive` and GitHub's release archives
-# leave submodules out, and nothing builds without vega/.
+# leave submodules out.
 #
 #   scripts/make_archive.sh [REF] [OUTPUT]
 #
