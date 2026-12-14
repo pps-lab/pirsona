@@ -173,11 +173,6 @@ The results behind the paper are in [results/paper](./results/paper/). `make pap
 | End to end from the laptop | `e2e/laptop-chrome/` | M5 Pro against a c8i.96xlarge, commit 5e41edf |
 | End to end on the phone | `e2e/iphone17pro-safari/` | iPhone 17 Pro against a c8i.96xlarge, commit 9685a6b |
 
-Notes on these runs:
-
-- **A full credential set.** Every stored run is against 2^height credentials. The PIR service then held 368 GiB at 2^28.
-- **Insertion** is measured into a full database with one free leaf.
-
 ## Contents
 
 | | |
