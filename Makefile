@@ -96,7 +96,7 @@ P = results/paper
 PD = $(CURDIR)/scripts/plots/data-paper
 paper-data:
 	rm -rf $(PD) && mkdir -p $(PD)
-	python3 scripts/plots/gen_plot_data.py --criterion $(P)/server/c8i-96x-2026-12-11/criterion \
+	python3 scripts/plots/gen_plot_data.py \
 	  --benchmarks $(P)/server/tables --zcash-tables $(P)/server/tables \
 	  --device-results $(P) --vega-native $(P)/native_vega_results.json --e2e-results $(P)/e2e \
 	  --pirsona-insertion $(P)/server/c8i-96x-2026-12-10b/criterion --out $(PD)

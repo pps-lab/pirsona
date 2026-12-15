@@ -299,7 +299,7 @@ if wanted tables; then
   # Only this checkout's own runs: whatever the parts wrote, now or in an earlier invocation.
   if [ "$fresh_pir" = 1 ]; then
     # The message sizes (scripts/network.tex), written into a copy of the stored tables. The
-    # times of the plot data are Criterion's own (target/criterion/full_protocol_*).
+    # server times of the plot data are the end-to-end runs' (e2e/results/).
     for f in latency.tex network.tex; do
       [ -f "scripts/$f" ] || run cp "results/paper/server/tables/$f" "scripts/$f"
     done

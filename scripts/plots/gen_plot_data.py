@@ -3,10 +3,10 @@
 
 Inputs, each optional (an output whose inputs are missing is skipped):
 
-- the ``full_protocol`` benchmark's Criterion estimates (``--criterion``) and the message sizes in
-  ``network.tex`` (``--benchmarks``): the server's time and traffic per request, ``server-pir.csv``;
 - the end-to-end runs (``--e2e-results``): the latency figures on the link, the latency table and
   the network table;
+- the same runs and the message sizes in ``network.tex`` (``--benchmarks``): the server's time and
+  traffic per request, ``server-pir.csv``;
 - the proving runs in the browser (``--device-results``) and the native Vega verification
   (``--vega-native``): the proof tables;
 - the Zcash table (``--zcash-tables``): the insertion comparison.
@@ -451,28 +451,21 @@ def build_latency(out_dir: Path, series: dict[int, dict]) -> None:
     write_latency_table(out_dir, records)
 
 
-def criterion_mean_s(criterion: Path, height: int, benchmark: str) -> Optional[float]:
-    """Mean time (s) of one step of the full_protocol benchmark at a height, from Criterion's
-    estimates (full_protocol_h_<height>_c_<cores>/<benchmark>); None without a run."""
-    runs = sorted(criterion.glob(f"full_protocol_h_{height}_c_*/{benchmark}/new/estimates.json"),
-                  key=lambda path: path.stat().st_mtime)
-    if not runs:
-        return None
-    return json.loads(runs[-1].read_text(encoding="utf-8"))["mean"]["point_estimate"] / 1e9
-
-
-def build_server_pir(criterion: Path, benchmarks: Path, out_dir: Path) -> None:
+def build_server_pir(benchmarks: Path, out_dir: Path, series: dict[int, dict]) -> None:
     """The server's own numbers for the cost of a request (server-pir.csv, the text's cost per
-    request): both PIR evaluations (s), Criterion's means of the server benchmark at full
-    precision, and both responses (MB), the message sizes in network.tex."""
+    request): both PIR evaluations (s) as the latency table has them, at full precision (the
+    medians of the phone's end-to-end series, empty at a height without one), and both responses
+    (MB), the message sizes in network.tex."""
     net_path = benchmarks / "network.tex"
     sizes = parse_table(net_path)
     net = {column: require(sizes, label, net_path)
            for column, label in (("kpir_response", "KPIR Response (MB)"), ("treepir_response", "TreePIR Response (MB)"))}
-    records = [{"h": height,
-                "kpir_eval": fmt(criterion_mean_s(criterion, height, "kpir_server_evaluation")),
-                "treepir_eval": fmt(criterion_mean_s(criterion, height, "treepir_server_evaluation")),
-                **{c: fmt(v[i]) for c, v in net.items()}} for i, height in enumerate(HEIGHTS)]
+    records = []
+    for i, height in enumerate(HEIGHTS):
+        steps = phone_breakdown(series[height]) if height in series else {}
+        records.append({"h": height,
+                        **{c: fmt(None if steps.get(c) is None else steps[c] / 1000) for c in ("kpir_eval", "treepir_eval")},
+                        **{c: fmt(v[i]) for c, v in net.items()}})
     write_csv(out_dir / "server-pir.csv", ["h", "kpir_eval", "treepir_eval", "kpir_response", "treepir_response"], records)
 
 
@@ -838,7 +831,7 @@ def main() -> None:
         "--criterion",
         type=Path,
         default=DEFAULT_CRITERION,
-        help=f"Criterion directory of the full_protocol benchmark (default: {DEFAULT_CRITERION})",
+        help=f"Criterion directory of the database benchmark (default: {DEFAULT_CRITERION})",
     )
     parser.add_argument(
         "--device-results",
@@ -898,9 +891,6 @@ def main() -> None:
         return bool(missing)
 
     benchmarks, criterion = args.benchmarks.expanduser().resolve(), args.criterion.expanduser().resolve()
-    server = (benchmarks / "network.tex").is_file() and any(criterion.glob("full_protocol_h_*"))
-    if not skip("server-pir.csv", [(server, "server run (make server)")]):
-        build_server_pir(criterion, benchmarks, args.out)
 
     devices: dict[str, dict[int, dict]] = {}
     if args.device_results.exists():
@@ -930,6 +920,9 @@ def main() -> None:
     if not skip("system-latency.csv", phone_need):
         print("  latency table (phone): " + ", ".join(f"2^{h}" for h in sorted(phone)) + "; -- at the other heights")
         build_latency(args.out, phone)
+    # The server's time per request is the two evaluation rows of that table.
+    if not skip("server-pir.csv", [((benchmarks / "network.tex").is_file(), "message sizes (make server)")] + phone_need):
+        build_server_pir(benchmarks, args.out, phone)
     if not skip("system-network.csv", phone_need):
         ohttp_bytes = ohttp_overhead_bytes(e2e_results)
         print("  network table (phone): " + ", ".join(f"2^{h}" for h in sorted(phone)) + "; "

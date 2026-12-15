@@ -12,7 +12,7 @@ plots/data/system-latency-link-*.csv, system-{latency,network}.csv
           v  pgfplots
 plots/figure-system-latency-link*.tex, table-{latency,network}.tex
 
-target/criterion/full_protocol_*       (the PIR benchmark's estimates)
+e2e/results/<device>/*.json, network.tex   (the same phone series; the message sizes)
           |
           v  plots/gen_plot_data.py
 plots/data/server-pir.csv              (server time and cost per request, in the text)
@@ -83,10 +83,10 @@ paper's runs are kept in `results/paper/` (same layout: `server/tables/`, the de
 paper `\input`s (paths are relative to `scripts/` here and to the paper's root there), so the
 PDF shows what the paper shows; citations and references into the paper's text stay unresolved.
 
-The server's time per request (`data/server-pir.csv`) is Criterion's mean of the two PIR
-evaluations of the `full_protocol` benchmark at full precision (`--criterion`, default
-`target/criterion/`); the response sizes next to it are the message sizes in `network.tex`
-(`--benchmarks`).
+The server's time per request (`data/server-pir.csv`) is the sum of the two PIR evaluations of
+the latency table (`data/system-latency.csv`: the PIR service's own timing, median over the
+phone's end-to-end series), at full precision, so the text agrees with the table's two rows; the
+response sizes next to it are the message sizes in `network.tex` (`--benchmarks`).
 
 ## Client-side proving
 
@@ -200,7 +200,7 @@ present.
 | `figure-zcash-insertion.tex` | The Zcash comparison; data in `data/zcash-insertion.csv` |
 | `data/system-latency.csv` | Per-step authentication latency on the phone, seconds |
 | `data/system-network.csv` | Per-message communication on the phone, megabytes |
-| `data/server-pir.csv` | The server benchmark's PIR evaluation times and responses, for the cost per request |
+| `data/server-pir.csv` | The PIR evaluation times of the latency table and the PIR responses, for the cost per request |
 | `plotstyle.tex` | Shared colors, axis style, helper macros (`\input` from `paper.tex`) |
 | `figure-system-latency-link-phone.tex` | `\label{fig:system:latency:link}`: on the constrained link through Oblivious HTTP, measured end to end on a phone; data in `data/system-latency-link-phone.csv` |
 | `figure-system-latency-link-laptop.tex` | `\label{fig:system:latency:link:laptop}` (appendix): the same figure with the laptop as the client, measured end to end from its headless Chrome against the server (`make server REMOTE=...`); data in `data/system-latency-link-laptop.csv` |
@@ -241,11 +241,11 @@ cores. The estimate bills the whole machine for that time at the on-demand price
 
     cost = (KPIR evaluation + TreePIR evaluation) x price per hour / 3600
 
-with the evaluation times of the server benchmark (`data/server-pir.csv`, `\evalServerSeconds...`) and the price of
+with the evaluation times of the latency table (`data/server-pir.csv`, `\evalServerSeconds...`) and the price of
 the benchmark's instance (`--price-per-hour`, default 18 USD for a c8i.96xlarge; `\evalCostCents...`).
 This is an upper bound: one request at a time, no sharing of idle cores, on-demand pricing. Proof
 verification (about 40 ms on one core) would add less than 0.001 cent and is left out. Traffic is
-billed for what leaves the server, the two PIR responses of the server benchmark (`data/server-pir.csv`), at
+billed for what leaves the server, the two PIR responses (`data/server-pir.csv`), at
 `--egress-per-gb` (default 0.09 USD; `\evalCostEgressCents...`); uploads are free.
 `\evalCostTotalCents...` is the sum.
 
