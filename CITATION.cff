@@ -24,6 +24,8 @@ authors:
     affiliation: University of Toronto
     orcid: "https://orcid.org/0009-0000-5603-1031"
 license: MIT
+version: 1.0.0
+date-released: 2026-12-15
 doi: 10.5281/zenodo.25212861
 repository-code: "https://github.com/pps-lab/pirsona"
 keywords:
