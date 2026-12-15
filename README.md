@@ -42,6 +42,8 @@ make local
 
 This builds the system and starts it on your machine with capacity for 2^20 credentials (`HEIGHT=22` for more). Open `http://localhost:3400/bench/e2e` and run presence checks with the built-in software key. You can also register your own passkey or security key on the page ([e2e/README.md](./e2e/README.md#with-your-own-passkey-or-security-key)). Nothing is recorded.
 
+Registration on this server is deliberately less strict than a deployment's, so that the flow can also be tested with a laptop's password manager: it stores a credential that comes without an attestation, and does not check who issued an attestation it does get. A real deployment must check that the attesting entity is one it trusts: require an `x5c` certificate chain, validate it against trust anchors (the FIDO Metadata Service or explicit roots), and reject self attestation.
+
 You need Rust, `wasm-pack` and Node 22 or later ([Tools](#tools)), or the [container](#container).
 
 ### 1. Laptop
