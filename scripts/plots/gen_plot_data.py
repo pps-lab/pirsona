@@ -88,7 +88,9 @@ E2E_LAPTOP = "laptop-chrome"
 # The steps of one authentication: (row label of the latency breakdown table, csv column of
 # system-latency.csv).
 LATENCY_TABLE_ROWS = (
+    ("PIR Client Load (ms)", "client_load"),
     ("Public Params (ms)", "pubparams"),
+    ("Public Params Upload (ms)", "upload"),
     ("KPIR Query (ms)", "kpir_query"),
     ("KPIR Eval (ms)", "kpir_eval"),
     ("KPIR Extract (ms)", "kpir_extract"),
@@ -98,6 +100,7 @@ LATENCY_TABLE_ROWS = (
     ("ZK Signature Proof (ms)", "sig_proof"),
     ("ZK Accumulator Proof (ms)", "acc_proof"),
     ("ZK Proof Verification (ms)", "verify"),
+    ("Network Transfer (ms)", "network"),
 )
 LATENCY_COLUMNS = [column for _, column in LATENCY_TABLE_ROWS]
 
@@ -434,15 +437,22 @@ def phone_breakdown(data: dict) -> dict[str, Optional[float]]:
             for column in LATENCY_COLUMNS + ["total"]}
 
 
-def build_latency(out_dir: Path, series: dict[int, dict]) -> None:
+def build_latency(out_dir: Path, series: dict[int, dict], link: dict[int, dict[str, float]]) -> None:
     """The steps of one authentication by tree height, in seconds (system-latency.csv and the latency
     table), measured end to end on the phone (``phone_series``); a height without a series is
-    empty."""
+    empty. The time off the processors is the latency figure's (``link``, ``e2e_segments``):
+    loading the PIR client, the parameter upload, and the transfer of the two PIR rounds and the
+    proof submission."""
     records = []
     for height in HEIGHTS:
         record: dict[str, object] = {"h": height, "label": tick_label(height), "credentials": 2**height,
                                      "device": series[height]["device"] if height in series else ""}
         steps = phone_breakdown(series[height]) if height in series else {}
+        seg = link.get(height)
+        if seg and seg["device"] == record["device"]:
+            steps |= {"client_load": seg["net_pir_client"] * 1000, "upload": seg["upload"] * 1000,
+                      "network": sum(seg[c] for c in ("net_kpir_query", "net_kpir_response", "net_treepir_query",
+                                                      "net_treepir_response", "net_proof")) * 1000}
         for column in LATENCY_COLUMNS + ["total"]:
             value = steps.get(column)
             record[column] = fmt(None if value is None else value / 1000)
@@ -909,8 +919,9 @@ def main() -> None:
     preferred = [d for d in args.e2e_device.split(",") if d]
     found = sorted(d.name for d in e2e_results.iterdir() if d.is_dir()) if e2e_results.is_dir() else []
     phones = [d for d in preferred + found if d != E2E_LAPTOP]
+    link: dict[str, dict[int, dict]] = {}
     for variant, clients, step in (("phone", phones, "make phone"), ("laptop", [E2E_LAPTOP], "make server REMOTE=...")):
-        series = e2e_segments(e2e_results, clients)
+        series = link[variant] = e2e_segments(e2e_results, clients)
         if not skip(f"system-latency-link-{variant}.csv", [(bool(series), f"end-to-end series on the constrained link ({step})")]):
             print(f"  link figure ({variant}): measured end to end at " + ", ".join(f"2^{h}" for h in sorted(series)))
             build_latency_measured(args.out, series, f"system-latency-link-{variant}.csv")
@@ -919,7 +930,7 @@ def main() -> None:
     phone_need = [(bool(phone), "end-to-end series on the constrained link on a phone (make phone)")]
     if not skip("system-latency.csv", phone_need):
         print("  latency table (phone): " + ", ".join(f"2^{h}" for h in sorted(phone)) + "; -- at the other heights")
-        build_latency(args.out, phone)
+        build_latency(args.out, phone, link["phone"])
     # The server's time per request is the two evaluation rows of that table.
     if not skip("server-pir.csv", [((benchmarks / "network.tex").is_file(), "message sizes (make server)")] + phone_need):
         build_server_pir(benchmarks, args.out, phone)

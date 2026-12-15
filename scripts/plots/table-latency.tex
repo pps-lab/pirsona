@@ -4,12 +4,13 @@
 % series through the relay on the constrained link, e2e/results/<device>/h<H>-constrained-relay.json).
 \begin{table}
   \centering
+  \resizebox{\columnwidth}{!}{%
   \begin{tabular}{l | c c c c c}
       $h$ & 20 & 22 & 24 & 26 & 28 \\
       \hline
       \hline
       \input{plots/data/latency-table}
-  \end{tabular}
-  \caption{A breakdown of the end-to-end latency of a single authentication under \oursystem{}, measured on the phone. PIR evaluation and proof verification are measured on the server-side.}
+  \end{tabular}}
+  \caption{A breakdown of the end-to-end latency of a single authentication under \oursystem{}, measured on the phone. PIR evaluation and proof verification are measured on the server-side. The signature proof runs in parallel with the Merkle-path PIR.}
   \label{fig:latency-benchmarks}
 \end{table}
